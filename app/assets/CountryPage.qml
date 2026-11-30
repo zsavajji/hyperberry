@@ -58,6 +58,7 @@ Page {
         ListView {
             property variant emojiStyle: nav.emojiStyle
             property string pressColor: nav.pressColor
+            property real rowZoom: zoom // the rows' zoom (list items can't see context properties)
             property variant lineColor: nav.lineColor
             layoutProperties: StackLayoutProperties {
                 spaceQuota: 1
@@ -68,6 +69,7 @@ Page {
             listItemComponents: ListItemComponent {
                 Container {
                     id: item
+                    property real zoom: item.ListItem.view.rowZoom
                     horizontalAlignment: HorizontalAlignment.Fill
                     background: item.ListItem.active ? Color.create(item.ListItem.view.pressColor) : Color.Transparent
                     Container {

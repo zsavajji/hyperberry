@@ -34,6 +34,7 @@ Page {
             property string loadingId: page.view ? page.view.mediaLoadingId : ""
             // The page colour for the tiles, which see no nav (Settings > Appearance > Dark background).
             property variant pageBackground: nav.pageBackground
+            property real rowZoom: zoom // the rows' zoom (list items can't see context properties)
             dataModel: ArrayDataModel {
                 id: album
             }

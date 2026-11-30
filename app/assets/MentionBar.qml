@@ -75,6 +75,7 @@ Container {
         property variant emojiStyle: nav.emojiStyle
         property int bodySize: nav.bodySize
         property string pressColor: nav.pressColor
+        property real rowZoom: zoom // the rows' zoom (list items can't see context properties)
         property variant lineColor: nav.lineColor
         // At most four rows (a row and its hairline); the rest scroll.
         preferredHeight: Math.min(bar.count, 4) * (zoom * ui.du(9.4) + ui.px(2))
@@ -84,6 +85,7 @@ Container {
             type: ""
             Container {
                 id: row
+                property real zoom: row.ListItem.view.rowZoom
                 horizontalAlignment: HorizontalAlignment.Fill
                 background: row.ListItem.active ? Color.create(row.ListItem.view.pressColor) : Color.Transparent
                 Container {

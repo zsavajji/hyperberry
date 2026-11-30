@@ -9,6 +9,8 @@ import bb.cascades 1.4
 // 2026-11-20): a TapHandler here fired for a touch only.
 Container {
     id: tile
+    // Context properties aren't visible in a list item (AlbumPage's grid): the view hands zoom over.
+    property real zoom: tile.ListItem.view.rowZoom
     property variant member
     property string more: ""
     // The chat list's mediaLoadingId: the member being fetched shows a spinner, as in MediaBubble.

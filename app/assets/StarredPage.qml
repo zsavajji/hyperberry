@@ -56,6 +56,7 @@ Page {
             property int bodySize: nav.bodySize
             property int smallSize: nav.smallSize
             property string pressColor: nav.pressColor
+            property real rowZoom: zoom // the rows' zoom (list items can't see context properties)
             property variant lineColor: nav.lineColor
             dataModel: rows
             onTriggered: page.openMessage(rows.data(indexPath))
@@ -63,6 +64,7 @@ Page {
                 type: ""
                 Container {
                     id: row
+                    property real zoom: row.ListItem.view.rowZoom
                     horizontalAlignment: HorizontalAlignment.Fill
                     background: row.ListItem.active ? Color.create(row.ListItem.view.pressColor) : Color.Transparent
                     Container {
