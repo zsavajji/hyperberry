@@ -148,6 +148,13 @@ Page {
                 }
             }
         },
+        // send()'s second half, after the field's clear has reached the input server (a 0 ms timer may run before it does).
+        Timer {
+            id: sendLater
+            interval: 50
+            singleShot: true
+            onTimeout: page.sendNow()
+        },
         // The tint of a quote's jump goes after a moment, unless a search took it over meanwhile.
         Timer {
             id: quoteFlash
@@ -377,11 +384,23 @@ Page {
     property bool recording: !!recorderObj && recorderObj.recording
     property bool mic: !recording && staged == "" && !typed
     // A staged file goes instead of a text (step 6.4).
+    property string sendingText
+    property variant sendingMentions: []
+    // The field is cleared first and the send goes a moment later: the keyboard types into the input server's copy of the
+    // text while the UI thread works, and a clear made after the send's work (the outbox's file, the new row) conflicted with
+    // what was typed meanwhile, which was dropped ("ClientDocument::Merge dropped due to conflict", the Q20, 2026-11-30).
     function send() {
-        var text = composer.text.trim()
-        if (staged == "" && text == "") {
+        if (sendLater.running || (staged == "" && composer.text.trim() == "")) {
             return
         }
+        sendingText = composer.text
+        sendingMentions = mentionBar.take(sendingText)
+        composer.text = ""
+        page.picking = false // sent, the emoji picker closes (the user's ask, 2026-11-17)
+        sendLater.start()
+    }
+    function sendNow() {
+        var text = sendingText.trim()
         var editing = ctl.editing
         // Before the send: the outbox puts the row in at once, inside it (it came with the engine's event before, after
         // this function), and a flag set after it stayed up for the next row, whoever's.
@@ -390,13 +409,14 @@ Page {
         // needs the engine now, and then the text stays in the composer.
         if (staged != "") {
             page.sendStaged(text)
-        } else if (!ctl.send(composer.text, mentionBar.take(composer.text))) {
+        } else if (!ctl.send(sendingText, sendingMentions)) {
+            // An edit with the engine down: the text goes back, with its mentions.
             page.followOwn = false
+            composer.text = sendingText
+            mentionBar.mentioned = sendingMentions
             notSent.show()
             return
         }
-        composer.text = ""
-        page.picking = false // sent, the emoji picker closes (the user's ask, 2026-11-17)
         page.unstage()
         ctl.cancelReply()
     }
