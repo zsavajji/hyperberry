@@ -316,7 +316,10 @@ Page {
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
+        // Filling: left alone it took its content's width, only the number's until the info came (the Q20, 2026-11-30).
         ScrollView {
+            horizontalAlignment: HorizontalAlignment.Fill
+            verticalAlignment: VerticalAlignment.Fill
             Container {
                 horizontalAlignment: HorizontalAlignment.Fill
                 // The tile, name and number; the chat's own until the engine answers.

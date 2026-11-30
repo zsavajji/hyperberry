@@ -126,7 +126,10 @@ Page {
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
+        // Filling: left alone it takes its content's width (ContactInfoPage, the Q20, 2026-11-30).
         ScrollView {
+            horizontalAlignment: HorizontalAlignment.Fill
+            verticalAlignment: VerticalAlignment.Fill
             Container {
                 horizontalAlignment: HorizontalAlignment.Fill
                 // The picture or the tile, the name and the number.
