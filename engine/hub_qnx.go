@@ -53,10 +53,10 @@ static int hb_uds_action(long long id, const char *action, const char *title, co
 	return rc;
 }
 
-// hb_uds_account adds the account with its three item actions, or removes it with its items.
-// An account that is already there is updated, and its actions are left as they are.
-static int hb_uds_account(long long id, int add, const char *markRead, const char *markUnread,
-		const char *del) {
+// hb_uds_account adds the account with its two item actions, or removes it with its items. The
+// Hub adds its own Delete (bb.action.DELETE). An account that is already there is updated, and
+// its actions are left as they are.
+static int hb_uds_account(long long id, int add, const char *markRead, const char *markUnread) {
 	uds_account_data_t *a;
 	int rc;
 	if (!add)
@@ -81,12 +81,8 @@ static int hb_uds_account(long long id, int add, const char *markRead, const cha
 	if ((rc = hb_uds_action(id, "com.zsavajji.hyperberry.MARKREAD", markRead, "tick_action.png", 1,
 			UDS_PLACEMENT_DEFAULT)) != 0)
 		return rc;
-	if ((rc = hb_uds_action(id, "com.zsavajji.hyperberry.MARKUNREAD", markUnread, "unread_action.png", 2,
-			UDS_PLACEMENT_DEFAULT)) != 0)
-		return rc;
-	// FIXED is the placement for a delete: without this action the Hub's Delete does nothing.
-	return hb_uds_action(id, "com.zsavajji.hyperberry.DELETE", del, "delete_action.png", 3,
-		UDS_PLACEMENT_FIXED);
+	return hb_uds_action(id, "com.zsavajji.hyperberry.MARKUNREAD", markUnread, "unread_action.png", 2,
+		UDS_PLACEMENT_DEFAULT);
 }
 
 // hb_uds_item adds or updates one chat's inbox item. The source id rides in the user data too.
@@ -170,15 +166,14 @@ func udsOpen(assets string) (fresh bool, err error) {
 // ponytail: the action titles follow the phone's language when the account is added; a later
 // change shows the old ones until a re-link.
 func udsAccount(add bool) error {
-	read, unread, del := "Mark as read", "Mark as unread", "Delete"
+	read, unread := "Mark as read", "Mark as unread"
 	if add && C.hb_italian() != 0 {
-		read, unread, del = "Segna come letta", "Segna come da leggere", "Elimina"
+		read, unread = "Segna come letta", "Segna come da leggere"
 	}
-	r, u, d := C.CString(read), C.CString(unread), C.CString(del)
+	r, u := C.CString(read), C.CString(unread)
 	defer C.free(unsafe.Pointer(r))
 	defer C.free(unsafe.Pointer(u))
-	defer C.free(unsafe.Pointer(d))
-	return udsErr(C.hb_uds_account(C.longlong(hubAccount), cbool(add), r, u, d))
+	return udsErr(C.hb_uds_account(C.longlong(hubAccount), cbool(add), r, u))
 }
 
 // udsItem adds or, with add false, updates one chat's item.

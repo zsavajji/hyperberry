@@ -16,7 +16,9 @@ const (
 	hubAccount    = 1212305497 // "HBRY"
 	hubMarkRead   = "com.zsavajji.hyperberry.MARKREAD"
 	hubMarkUnread = "com.zsavajji.hyperberry.MARKUNREAD"
-	hubDelete     = "com.zsavajji.hyperberry.DELETE"
+	// The Hub's own Delete, brokered by the item's MIME type. An action of ours beside it showed
+	// a second Delete in the item's menu (the user, 2026-12-01).
+	hubDelete = "bb.action.DELETE"
 	// The Hub's date divider: Mark Prior Read sends this to the account's target with the cut-off,
 	// epoch milliseconds as text ("1796104799999\n"), and leaves the walk to us.
 	hubMarkPrior = "bb.action.MARKPRIORREAD"
@@ -95,7 +97,7 @@ func hubActions(srv *Server, in <-chan invocation, remove func(chat string), pri
 		}
 		chat := hubChat(inv.uri + " " + string(inv.data))
 		if chat == "" {
-			log.Warnf("%s: no chat in the invocation", inv.action)
+			log.Warnf("%s: no chat in the invocation: uri %q data %q", inv.action, inv.uri, inv.data)
 			continue
 		}
 		if inv.action == hubDelete {

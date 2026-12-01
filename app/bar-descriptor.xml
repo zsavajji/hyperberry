@@ -64,11 +64,11 @@
             <mime-type>*</mime-type>
             <property var="uris" value="data://local"/>
         </filter>
-        <!-- The Hub items' Mark as read, Mark as unread and Delete. -->
+        <!-- The Hub items' Mark as read and Mark as unread (ours), and the Hub's own Delete. -->
         <filter>
             <action>com.zsavajji.hyperberry.MARKREAD</action>
             <action>com.zsavajji.hyperberry.MARKUNREAD</action>
-            <action>com.zsavajji.hyperberry.DELETE</action>
+            <action>bb.action.DELETE</action>
             <mime-type>application/vnd.zsavajji.hyperberry.chat</mime-type>
             <property var="uris" value="data://,pim:"/>
         </filter>
