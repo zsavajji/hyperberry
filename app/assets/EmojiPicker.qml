@@ -138,12 +138,14 @@ Container {
     }
     ListView {
         id: list
-        preferredHeight: pxZoom * ui.px(240)
+        // Three rows of square cells: 720 / 9 = 80 on the Q10, 1440 / 14 = 103 on the Passport (Tengram's be05b88, the user,
+        // 2026-12-01: "more columns + bigger emoji, like 150% on passport"). The strip already takes pxZoom.
+        preferredHeight: ui.px(screenWidth >= 1440 ? 308 : 240)
         dataModel: emojis
         // headerMode must be set: a grid's default (None) shows only the groups, as cells, and
         // never their emoji (Q10, 2026-10-31). StackListLayout's default is Standard.
         layout: GridListLayout {
-            columnCount: 9
+            columnCount: screenWidth >= 1440 ? 14 : 9
             cellAspectRatio: 1.0
             headerMode: ListHeaderMode.Standard
         }
@@ -171,8 +173,9 @@ Container {
                     ImageView {
                         horizontalAlignment: HorizontalAlignment.Center
                         verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: pxZoom * ui.px(54)
-                        preferredHeight: pxZoom * ui.px(54)
+                        // 81 px on the Passport, the PNGs' own size (54 on the Q10, scaled down).
+                        preferredWidth: ui.px(screenWidth >= 1440 ? 81 : 54)
+                        preferredHeight: ui.px(screenWidth >= 1440 ? 81 : 54)
                         imageSource: ListItemData.image
                     }
                 }

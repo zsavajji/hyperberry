@@ -19,7 +19,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 from PIL import Image
 
-CELL = 54  # the picker's cell image: 6 du on the Q10
+CELL = 81  # the picker's cell image: 81 px on the Passport (1440 px), drawn at 54 (6 du) on the Q10
 
 PPEM = 32  # the size Cascades draws emoji in body text on the Q10 (measured 2026-10-29)
 
