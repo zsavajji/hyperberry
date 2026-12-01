@@ -148,9 +148,8 @@
     <asset path="assets/images/hub_unread.png" public="true">hub_unread.png</asset>
     <asset path="assets/images/hub_read.png" public="true">hub_read.png</asset>
     <asset path="assets/images/hub_account.png" public="true">hub_account.png</asset>
-    <asset path="assets/images/tick_action.png" public="true">tick_action.png</asset>
-    <asset path="assets/images/unread_action.png" public="true">unread_action.png</asset>
-    <asset path="assets/images/delete_action.png" public="true">delete_action.png</asset>
+    <asset path="assets/images/markread_action.png" public="true">markread_action.png</asset>
+    <asset path="assets/images/markunread_action.png" public="true">markunread_action.png</asset>
 
     <permission system="true">run_native</permission>
     <permission>access_internet</permission>

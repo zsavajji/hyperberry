@@ -1,6 +1,6 @@
 """Draws the chat list's small marks into app/assets/images/: ticks, clock, mute, pin and mic,
 the action bar's record icon, the row menu's pin and mute, the voice bubble's play, pause and
-retry discs, and the Hub's: the item menu's tick_action, unread_action and delete_action, and
+retry discs, and the Hub's: the item menu's markread_action and markunread_action, and
 the items' hub_read.png and hub_unread.png (grey and yellow, hub.png the grey again for the items older
 builds wrote) and the account's white hub_account.png, and the Active Frame's cover_glyph.png.
 The phone has only the trash can among the info page's and chat menu's icons (user's choice,
@@ -70,7 +70,7 @@ def main(out):
     img, d = canvas(H)
     d.line(pts((0.14, 0.52), (0.38, 0.76), (0.86, 0.26)), white, w, joint="curve")
     save(img, out, "tick")
-    action(img, out, "tick")  # the Hub item menu's Mark as read
+    action(img, out, "tick")
 
     # A question mark in a ring: the swipe-down menu's About (the user's choice, 2026-11-07).
     img, d = canvas(H)
@@ -159,12 +159,21 @@ def main(out):
     save(img, out, "mute")
     action(img, out, "mute")
 
-    # A filled disc: the Hub item menu's Mark as unread, as the unread dot of a chat.
+    # Two envelopes, the Hub item menu's Mark as unread (closed: the flap is a V from the top corners down to about
+    # the middle) and Mark as read (open: the flap stands up over the body as an inverted V, a shallow V inside), as
+    # Tengram's (the user, 2026-12-01: the envelope, not the tick and the dot). New names, as the Hub caches pictures
+    # by file name.
     img, d = canvas(H)
-    d.ellipse(pts((0.22, 0.22), (0.78, 0.78)), white)
-    action(img, out, "unread")
+    d.line(pts((0.10, 0.24), (0.90, 0.24), (0.90, 0.80), (0.10, 0.80), (0.10, 0.24)), white, w, joint="curve")
+    d.line(pts((0.10, 0.24), (0.5, 0.54), (0.90, 0.24)), white, w, joint="curve")
+    action(img, out, "markunread")
+    img, d = canvas(H)
+    d.line(pts((0.10, 0.40), (0.5, 0.08), (0.90, 0.40), (0.90, 0.88), (0.10, 0.88), (0.10, 0.40)), white, w,
+           joint="curve")
+    d.line(pts((0.10, 0.40), (0.5, 0.66), (0.90, 0.40)), white, w, joint="curve")
+    action(img, out, "markread")
 
-    # A trash can: the Hub item menu's Delete. A lid line with a handle, a body that narrows
+    # A trash can: the story viewer's Delete. A lid line with a handle, a body that narrows
     # toward the bottom, and three slits.
     img, d = canvas(H)
     d.line(pts((0.14, 0.24), (0.86, 0.24)), white, round(0.08 * H * S))

@@ -78,10 +78,10 @@ static int hb_uds_account(long long id, int add, const char *markRead, const cha
 		return rc;
 	}
 	uds_account_data_destroy(a);
-	if ((rc = hb_uds_action(id, "com.zsavajji.hyperberry.MARKREAD", markRead, "tick_action.png", 1,
+	if ((rc = hb_uds_action(id, "com.zsavajji.hyperberry.MARKREAD", markRead, "markread_action.png", 1,
 			UDS_PLACEMENT_DEFAULT)) != 0)
 		return rc;
-	return hb_uds_action(id, "com.zsavajji.hyperberry.MARKUNREAD", markUnread, "unread_action.png", 2,
+	return hb_uds_action(id, "com.zsavajji.hyperberry.MARKUNREAD", markUnread, "markunread_action.png", 2,
 		UDS_PLACEMENT_DEFAULT);
 }
 
