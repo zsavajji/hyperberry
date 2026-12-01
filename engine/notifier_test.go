@@ -434,7 +434,7 @@ func runHub(st *Store, invs ...invocation) {
 		in <- i
 	}
 	close(in)
-	hubActions(st.srv, in, st.nt.removeItem, waLog.Noop)
+	hubActions(st.srv, in, st.nt.removeItem, st.unreadBefore, waLog.Noop)
 }
 
 func TestHubActions(t *testing.T) {
@@ -489,4 +489,22 @@ func TestPrefsPersist(t *testing.T) {
 	if n.notifyPreview() {
 		t.Error("a new engine on the same dir lost notifyPreview")
 	}
+}
+
+func TestHubMarkPriorRead(t *testing.T) {
+	hubPace = 0
+	s, st, _, _ := hubSim(t)
+	a, b := simChats[3].jid, simChats[4].jid
+	msg(s, 3, "one")
+	msg(s, 4, "two")
+	flush(t, st)
+	q := "SELECT count(*) FROM chats WHERE jid IN (?, ?) AND unread != 0"
+	eventually(t, st, 2, q, a, b)
+	past := time.Now().Add(-time.Hour).UnixMilli()
+	runHub(st, invocation{action: hubMarkPrior, data: []byte(fmt.Sprintf("%d\n", past))},
+		invocation{action: hubMarkPrior, data: []byte("junk")})
+	flush(t, st)
+	eventually(t, st, 2, q, a, b) // nothing that old
+	runHub(st, invocation{action: hubMarkPrior, data: []byte(fmt.Sprintf("%d\n", time.Now().UnixMilli()+1000))})
+	eventually(t, st, 0, q, a, b)
 }

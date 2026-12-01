@@ -152,9 +152,9 @@ type hubState struct {
 }
 
 // hubActionSet is what an account is added with: 1 was Mark read/unread, 2 adds Delete, 3 the
-// white icon hub_account.png. The Hub fixes them when the account is added (it refuses an account
+// white icon hub_account.png, 4 the service as target name (Mark Prior Read). The Hub fixes them when the account is added (it refuses an account
 // update, uds 501 on the Q10), so a newer set means adding it again.
-const hubActionSet = 3
+const hubActionSet = 4
 
 // Notifier keeps the Hub account and its items from one goroutine, so UDS calls never run
 // inside the store's writer and always on the same thread.

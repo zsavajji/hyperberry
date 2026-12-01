@@ -98,7 +98,7 @@ func TestHubActionsReadded(t *testing.T) {
 		t.Errorf("old account: %s", got)
 	}
 	var hs hubState
-	if b, _ := os.ReadFile(state); json.Unmarshal(b, &hs) != nil || !hs.Account || hs.Actions != 3 || len(hs.Items) != 0 {
+	if b, _ := os.ReadFile(state); json.Unmarshal(b, &hs) != nil || !hs.Account || hs.Actions != hubActionSet || len(hs.Items) != 0 {
 		t.Errorf("hub.json after: %+v", hs)
 	}
 	if got := ops(notifier(h, dir, func(n *Notifier) { n.link() })); got != "open" {

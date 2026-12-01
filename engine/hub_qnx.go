@@ -66,7 +66,10 @@ static int hb_uds_account(long long id, int add, const char *markRead, const cha
 	uds_account_data_set_name(a, "HyperBerry");
 	uds_account_data_set_description(a, "WhatsApp");
 	uds_account_data_set_icon(a, "hub_account.png"); // white: the lock screen and the instant preview draw it
-	uds_account_data_set_target_name(a, "com.zsavajji.hyperberry");
+	// The service, not the UI: the Hub sends the account's target its date divider's Mark Prior
+	// Read, and an application target opened the app (Q10/Q20 report, 2026-12-01). Item taps
+	// find the UI by action and MIME type, not by this name.
+	uds_account_data_set_target_name(a, "com.zsavajji.hyperberry.service");
 	uds_account_data_set_supports_compose(a, false);
 	uds_account_data_set_type(a, UDS_ACCOUNT_TYPE_IM);
 	if ((rc = uds_account_added(hb_uds, a)) != 0) {

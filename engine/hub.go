@@ -3,6 +3,9 @@ package main
 import (
 	"encoding/hex"
 	"regexp"
+	"strconv"
+	"strings"
+	"time"
 
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
@@ -14,7 +17,14 @@ const (
 	hubMarkRead   = "com.zsavajji.hyperberry.MARKREAD"
 	hubMarkUnread = "com.zsavajji.hyperberry.MARKUNREAD"
 	hubDelete     = "com.zsavajji.hyperberry.DELETE"
+	// The Hub's date divider: Mark Prior Read sends this to the account's target with the cut-off,
+	// epoch milliseconds as text ("1796104799999\n"), and leaves the walk to us.
+	hubMarkPrior = "bb.action.MARKPRIORREAD"
 )
+
+// hubPace spaces the item updates of a Mark Prior Read: a burst of a few dozen UDS calls hangs
+// the Hub.
+var hubPace = 250 * time.Millisecond
 
 // invocation is what the navigator delivers to the engine: a Hub item's action.
 type invocation struct {
@@ -56,9 +66,27 @@ func hubChat(s string) string {
 }
 
 // hubActions turns the Hub items' Mark as read and Mark as unread into chat.set, as if the UI
-// had asked, and its Delete into remove: the item goes, the chat stays.
-func hubActions(srv *Server, in <-chan invocation, remove func(chat string), log waLog.Logger) {
+// had asked, and its Delete into remove: the item goes, the chat stays. Mark Prior Read marks
+// read each chat prior gives for the cut-off, one at hubPace.
+func hubActions(srv *Server, in <-chan invocation, remove func(chat string), prior func(ms int64) []string,
+	log waLog.Logger) {
 	for inv := range in {
+		if inv.action == hubMarkPrior {
+			ms, err := strconv.ParseInt(strings.TrimSpace(string(inv.data)), 10, 64)
+			if err != nil {
+				log.Warnf("%s: no cut-off in %q", inv.action, inv.data)
+				continue
+			}
+			for i, chat := range prior(ms) {
+				if i > 0 {
+					time.Sleep(hubPace)
+				}
+				if _, err := srv.Call("chat.set", map[string]any{"chat": chat, "unread": false}); err != nil {
+					log.Warnf("%s %s: %v", inv.action, chat, err)
+				}
+			}
+			continue
+		}
 		if inv.action != hubMarkRead && inv.action != hubMarkUnread && inv.action != hubDelete {
 			continue // START, TIMER_FIRED and the like need nothing
 		}
@@ -79,4 +107,23 @@ func hubActions(srv *Server, in <-chan invocation, remove func(chat string), log
 			log.Warnf("%s %s: %v", inv.action, chat, err)
 		}
 	}
+}
+
+// unreadBefore is what Mark Prior Read covers: the chats whose Hub item shows unread (not
+// archived, muted or a channel) and whose last message is not newer than ms.
+func (st *Store) unreadBefore(ms int64) []string {
+	rows, err := st.db.Query(`SELECT jid FROM chats WHERE unread != 0 AND archived = 0 AND muted_until <= ?
+		AND last_ts * 1000 <= ?`, time.Now().Unix(), ms)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var chats []string
+	for rows.Next() {
+		var jid string
+		if rows.Scan(&jid) == nil && !isChannel(jid) {
+			chats = append(chats, jid)
+		}
+	}
+	return chats
 }

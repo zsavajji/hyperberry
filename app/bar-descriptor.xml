@@ -72,6 +72,13 @@
             <mime-type>application/vnd.zsavajji.hyperberry.chat</mime-type>
             <property var="uris" value="data://,pim:"/>
         </filter>
+        <!-- The Hub's date divider: Mark Prior Read, sent to the account's target name with the
+             cut-off as data and no MIME type (engine/hub.go). -->
+        <filter>
+            <action>bb.action.MARKPRIORREAD</action>
+            <mime-type>*</mime-type>
+            <property var="uris" value="data://,pim:"/>
+        </filter>
     </invoke-target>
     <!-- The UI, opened by a tap on a chat's item in the Hub (engine/hub_qnx.go). Without the pim:
          uri a tap matches nothing. -->
