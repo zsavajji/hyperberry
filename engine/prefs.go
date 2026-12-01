@@ -17,6 +17,7 @@ type prefs struct {
 	Language      *string `json:"language,omitempty"`
 	CacheMB       *int    `json:"cacheMB,omitempty"`
 	CloudflareDNS *bool   `json:"cloudflareDNS,omitempty"` // off until set: the network's own DNS
+	HubDeleteChat *bool   `json:"hubDeleteChat,omitempty"` // off until set: the Hub's Delete takes only the item
 	// The translation service (translate.go): google, deepl or libre; google until set.
 	TranslateProvider *string `json:"translateProvider,omitempty"`
 	DeeplKey          *string `json:"deeplKey,omitempty"`
@@ -30,6 +31,13 @@ func (n *Notifier) notifyPreview() bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.prefs.NotifyPreview == nil || *n.prefs.NotifyPreview
+}
+
+// hubDeletesChat is whether the Hub's Delete also deletes the chat; off until set.
+func (n *Notifier) hubDeletesChat() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.prefs.HubDeleteChat != nil && *n.prefs.HubDeleteChat
 }
 
 // mediaOnMobile is whether live media downloads on mobile data; on until set otherwise.
@@ -99,9 +107,9 @@ func (n *Notifier) translateSettings() (ts transSettings, lang string) {
 func (n *Notifier) setPrefs(req json.RawMessage) (langChanged bool, err error) {
 	var r prefs
 	if json.Unmarshal(req, &r) != nil || r.NotifyPreview == nil && r.MediaOnMobile == nil && r.AutoPhoto == nil && r.AutoAudio == nil &&
-		r.AutoVideo == nil && r.AutoDoc == nil && r.Language == nil && r.CacheMB == nil && r.CloudflareDNS == nil &&
+		r.AutoVideo == nil && r.AutoDoc == nil && r.Language == nil && r.CacheMB == nil && r.CloudflareDNS == nil && r.HubDeleteChat == nil &&
 		r.TranslateProvider == nil && r.DeeplKey == nil && r.GoogleKey == nil && r.LibreURL == nil && r.LibreKey == nil {
-		return false, &Error{"bad_request", "prefs.set needs notifyPreview, mediaOnMobile, autoPhoto, autoAudio, autoVideo, autoDoc, language, cacheMB, cloudflareDNS, translateProvider, deeplKey, googleKey, libreURL or libreKey"}
+		return false, &Error{"bad_request", "prefs.set needs notifyPreview, mediaOnMobile, autoPhoto, autoAudio, autoVideo, autoDoc, language, cacheMB, cloudflareDNS, hubDeleteChat, translateProvider, deeplKey, googleKey, libreURL or libreKey"}
 	}
 	if r.CacheMB != nil && (*r.CacheMB < cacheDefaultMB || *r.CacheMB > cacheMaxMB) {
 		return false, &Error{"bad_request", "cacheMB is 64 to 512"}
@@ -136,6 +144,9 @@ func (n *Notifier) setPrefs(req json.RawMessage) (langChanged bool, err error) {
 	}
 	if r.CacheMB != nil {
 		n.prefs.CacheMB = r.CacheMB
+	}
+	if r.HubDeleteChat != nil {
+		n.prefs.HubDeleteChat = r.HubDeleteChat
 	}
 	if r.CloudflareDNS != nil {
 		n.prefs.CloudflareDNS = r.CloudflareDNS

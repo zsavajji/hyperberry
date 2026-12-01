@@ -434,7 +434,7 @@ func runHub(st *Store, invs ...invocation) {
 		in <- i
 	}
 	close(in)
-	hubActions(st.srv, in, st.nt.removeItem, st.unreadBefore, waLog.Noop)
+	hubActions(st.srv, in, st.nt.removeItem, st.nt.hubDeletesChat, st.unreadBefore, waLog.Noop)
 }
 
 func TestHubActions(t *testing.T) {

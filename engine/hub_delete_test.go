@@ -47,6 +47,12 @@ func TestHubDelete(t *testing.T) {
 		invocation{action: hubDelete, uri: "pim:nothing"})
 	flush(t, st)
 	only(t, h.take(), "remove")
+	// With "Hub Delete deletes the chat" on, the chat goes too, as the chat list's Delete.
+	if _, err := st.nt.setPrefs([]byte(`{"hubDeleteChat":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	runHub(st, invocation{action: hubDelete, uri: "pim:" + hubItemID(chat)})
+	eventually(t, st, 0, "SELECT count(*) FROM messages WHERE chat = ?", chat)
 }
 
 func TestHubChatDeleted(t *testing.T) {

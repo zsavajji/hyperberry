@@ -2850,6 +2850,14 @@ Po instalacji HyperBerry zamknie się raz: otwórz go ponownie.</translation>
         <source>Brings HyperBerry back within 6 minutes of a reboot, or if it stops, with the app closed.</source>
         <translation>Przywraca HyperBerry w ciągu 6 minut po restarcie lub zatrzymaniu, także przy zamkniętej aplikacji.</translation>
     </message>
+    <message>
+        <source>Hub Delete deletes the chat</source>
+        <translation>Usuń w Hubie usuwa czat</translation>
+    </message>
+    <message>
+        <source>Off, the Hub&apos;s Delete only removes the item from the Hub. On, it also deletes the chat, as the chat list&apos;s Delete does.</source>
+        <translation>Gdy wyłączone, Usuń w Hubie usuwa tylko element z Huba. Gdy włączone, usuwa też czat, jak Usuń na liście czatów.</translation>
+    </message>
 </context>
 <context>
     <name>DataSettingsPage</name>

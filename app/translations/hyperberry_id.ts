@@ -2844,6 +2844,14 @@ Setelah pemasangan, HyperBerry menutup sekali: buka lagi.</translation>
         <source>Brings HyperBerry back within 6 minutes of a reboot, or if it stops, with the app closed.</source>
         <translation>Menjalankan kembali HyperBerry dalam 6 menit setelah ponsel di-reboot, atau jika berhenti, saat aplikasi ditutup.</translation>
     </message>
+    <message>
+        <source>Hub Delete deletes the chat</source>
+        <translation>Hapus di Hub menghapus chat</translation>
+    </message>
+    <message>
+        <source>Off, the Hub&apos;s Delete only removes the item from the Hub. On, it also deletes the chat, as the chat list&apos;s Delete does.</source>
+        <translation>Jika nonaktif, Hapus di Hub hanya menghapus item dari Hub. Jika aktif, chat juga dihapus, seperti Hapus di daftar chat.</translation>
+    </message>
 </context>
 <context>
     <name>DataSettingsPage</name>

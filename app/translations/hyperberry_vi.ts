@@ -2844,6 +2844,14 @@ Sau khi cài, HyperBerry sẽ đóng một lần: hãy mở lại.</translation>
         <source>Brings HyperBerry back within 6 minutes of a reboot, or if it stops, with the app closed.</source>
         <translation>Đưa HyperBerry hoạt động trở lại trong vòng 6 phút sau khi khởi động lại máy, hoặc nếu nó dừng, kể cả khi ứng dụng đã đóng.</translation>
     </message>
+    <message>
+        <source>Hub Delete deletes the chat</source>
+        <translation>Xóa trong Hub sẽ xóa đoạn chat</translation>
+    </message>
+    <message>
+        <source>Off, the Hub&apos;s Delete only removes the item from the Hub. On, it also deletes the chat, as the chat list&apos;s Delete does.</source>
+        <translation>Khi tắt, Xóa trong Hub chỉ gỡ mục khỏi Hub. Khi bật, đoạn chat cũng bị xóa, như Xóa trong danh sách chat.</translation>
+    </message>
 </context>
 <context>
     <name>DataSettingsPage</name>

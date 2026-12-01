@@ -54,6 +54,7 @@ bool Settings::autoVideo() const { return m_file.value("autoVideo", false).toBoo
 bool Settings::autoDoc() const { return m_file.value("autoDoc", false).toBool(); }
 bool Settings::earSensor() const { return m_file.value("earSensor", true).toBool(); }
 bool Settings::cloudflareDns() const { return m_file.value("cloudflareDNS", false).toBool(); }
+bool Settings::hubDeleteChat() const { return m_file.value("hubDeleteChat", false).toBool(); }
 int Settings::cacheLimit() const { return qBound(64, m_file.value("cacheLimit", 64).toInt(), 512); }
 // Larger (3, 140 %) went at the user's word (2026-11-01); a saved 3 reads as Large.
 int Settings::textSize() const { return qBound(0, m_file.value("textSize", 1).toInt(), 2); }
@@ -232,6 +233,14 @@ void Settings::setCloudflareDns(bool on)
         return;
     storePref("cloudflareDNS", on);
     emit cloudflareDnsChanged();
+}
+
+void Settings::setHubDeleteChat(bool on)
+{
+    if (on == hubDeleteChat())
+        return;
+    storePref("hubDeleteChat", on);
+    emit hubDeleteChatChanged();
 }
 
 void Settings::setAutoPhoto(bool on)

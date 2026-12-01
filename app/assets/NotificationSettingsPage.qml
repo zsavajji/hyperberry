@@ -72,6 +72,34 @@ Page {
                         onCheckedChanged: settings.startAtBoot = checked
                     }
                 }
+                Container {
+                    topMargin: zoom * ui.du(3)
+                    layout: StackLayout {
+                        orientation: LayoutOrientation.LeftToRight
+                    }
+                    Container {
+                        layoutProperties: StackLayoutProperties {
+                            spaceQuota: 1
+                        }
+                        verticalAlignment: VerticalAlignment.Center
+                        Label {
+                            text: qsTr("Hub Delete deletes the chat")
+                            bottomMargin: 0
+                        }
+                        Label {
+                            text: qsTr("Off, the Hub's Delete only removes the item from the Hub. On, it also deletes the chat, as the chat list's Delete does.")
+                            multiline: true
+                            topMargin: 0
+                            textStyle.base: SystemDefaults.TextStyles.SubtitleText
+                            textStyle.color: ui.palette.secondaryTextOnPlain
+                        }
+                    }
+                    ToggleButton {
+                        verticalAlignment: VerticalAlignment.Center
+                        checked: settings.hubDeleteChat
+                        onCheckedChanged: settings.hubDeleteChat = checked
+                    }
+                }
             }
         }
     }

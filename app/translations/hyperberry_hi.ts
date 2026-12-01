@@ -2847,6 +2847,14 @@ After the install, HyperBerry closes once: open it again.</source>
         <source>Brings HyperBerry back within 6 minutes of a reboot, or if it stops, with the app closed.</source>
         <translation>रीबूट के बाद या रुक जाने पर, ऐप बंद होने के बावजूद, 6 मिनट के भीतर HyperBerry को वापस चालू कर देता है।</translation>
     </message>
+    <message>
+        <source>Hub Delete deletes the chat</source>
+        <translation>Hub में डिलीट करने से चैट डिलीट होती है</translation>
+    </message>
+    <message>
+        <source>Off, the Hub&apos;s Delete only removes the item from the Hub. On, it also deletes the chat, as the chat list&apos;s Delete does.</source>
+        <translation>बंद होने पर Hub का डिलीट सिर्फ़ Hub से आइटम हटाता है। चालू होने पर यह चैट भी डिलीट करता है, जैसे चैट सूची का डिलीट।</translation>
+    </message>
 </context>
 <context>
     <name>DataSettingsPage</name>

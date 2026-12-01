@@ -25,6 +25,7 @@ class Settings : public QObject
     // Off for a phone whose proximity sensor misreads: voice notes stay on the speaker, the call screen never blanks.
     // The engine's lookups through Cloudflare (1.1.1.1, 1.0.0.1) instead of the network's DNS; off by default.
     Q_PROPERTY(bool cloudflareDns READ cloudflareDns WRITE setCloudflareDns NOTIFY cloudflareDnsChanged)
+    Q_PROPERTY(bool hubDeleteChat READ hubDeleteChat WRITE setHubDeleteChat NOTIFY hubDeleteChatChanged)
     Q_PROPERTY(bool earSensor READ earSensor WRITE setEarSensor NOTIFY earSensorChanged)
     Q_PROPERTY(int cacheLimit READ cacheLimit WRITE setCacheLimit NOTIFY cacheLimitChanged)         // MB
     Q_PROPERTY(int textSize READ textSize WRITE setTextSize NOTIFY textSizeChanged) // 0..2
@@ -63,6 +64,7 @@ public:
     bool autoDoc() const;
     bool earSensor() const;
     bool cloudflareDns() const;
+    bool hubDeleteChat() const;
     int cacheLimit() const;
     int textSize() const;
     qreal textScale() const;
@@ -87,6 +89,7 @@ public:
     void setAutoVideo(bool on);
     void setAutoDoc(bool on);
     void setCloudflareDns(bool on);
+    void setHubDeleteChat(bool on);
     void setEarSensor(bool on);
     void setCacheLimit(int mb);
     void setTextSize(int size);
@@ -115,6 +118,7 @@ signals:
     void startAtBootChanged();
     void mediaOnMobileChanged();
     void cloudflareDnsChanged();
+    void hubDeleteChatChanged();
     void autoDownloadChanged();
     void earSensorChanged();
     void cacheLimitChanged();
