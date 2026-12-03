@@ -3,12 +3,14 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	waLog "github.com/polymorfa/hypermeow/util/log"
@@ -17,6 +19,7 @@ import (
 // What the notifier calls on the Hub; tests swap them for a recorder.
 var (
 	hubOpenFn    = udsOpen
+	hubCloseFn   = udsClose
 	hubAccountFn = udsAccount
 	hubItemFn    = udsItem
 	hubRemoveFn  = udsRemove
@@ -167,6 +170,7 @@ type Notifier struct {
 	state   string // hub.json
 	assets  string // our public assets, where the Hub looks for the icons
 	open    func(assets string) (fresh bool, err error)
+	drop    func() // closes the connection, after the Hub restarted
 	account func(add bool) error
 	item    func(it hubItem, add bool) error
 	remove  func(id string) error
@@ -174,6 +178,13 @@ type Notifier struct {
 	mu     sync.Mutex
 	prefs  prefs
 	closed bool
+
+	// The Hub restarted and came back without our account (reconnect): nothing more goes to it
+	// this run, hub.json says forgotten so the next start adds the account, and the link body
+	// says hubLost to the first three UI runs (told), which ask for a restart of the phone.
+	lost   atomic.Bool
+	told   atomic.Int32
+	onLost func() // the session's: a link event to the UIs open now. Set before any Hub work.
 
 	// Only the run goroutine touches these.
 	ready   bool            // registered with the Hub
@@ -188,7 +199,11 @@ func newNotifier(dir string, log waLog.Logger) *Notifier {
 		// dir is /accounts/1000/appdata/<pkg>/data on the phone, and the Hub reads the public
 		// assets from /apps/<pkg>/public/.
 		assets: "/apps/" + filepath.Base(filepath.Dir(dir)) + "/public/",
-		open:   hubOpenFn, account: hubAccountFn, item: hubItemFn, remove: hubRemoveFn, items: map[string]bool{}}
+		open:   hubOpenFn, drop: hubCloseFn, items: map[string]bool{}}
+	account, item, remove := hubAccountFn, hubItemFn, hubRemoveFn
+	n.account = func(add bool) error { return n.reconnect(func() error { return account(add) }) }
+	n.item = func(it hubItem, add bool) error { return n.reconnect(func() error { return item(it, add) }) }
+	n.remove = func(id string) error { return n.reconnect(func() error { return remove(id) }) }
 	if b, err := os.ReadFile(n.path); err == nil && json.Unmarshal(b, &n.prefs) == nil {
 		if n.prefs.Language != nil {
 			setLanguage(*n.prefs.Language)
@@ -219,6 +234,9 @@ func (n *Notifier) run() {
 // opened registers with the Hub on first use, and again on each use until that works. A
 // registration the Hub has never seen means it holds nothing of ours, whatever hub.json says.
 func (n *Notifier) opened() bool {
+	if n.lost.Load() {
+		return false
+	}
 	if n.ready {
 		return true
 	}
@@ -234,6 +252,57 @@ func (n *Notifier) opened() bool {
 	}
 	n.log.Infof("hub: registered, new to the Hub: %v", fresh)
 	return true
+}
+
+// errHubLost is what a Hub call says once the Hub is lost for the run.
+var errHubLost = errors.New("the Hub is lost until the next start")
+
+// reconnect runs call, and when the connection turns out dead registers again and runs it once
+// more. The Hub (sys.pim.messages) restarts now and then, and UDS is a PPS object it serves:
+// every call after that fails with errno 6 (ENXIO) and the library never reconnects (Tengram
+// b33fa1e: a Classic got nothing in the Hub for two days after its Hub restarted, 2026-12-03). A
+// Hub that comes back without our account (registration new) is not filled again (the user,
+// 2026-12-03: "just add the reconnect part"): it is lost until the next start.
+func (n *Notifier) reconnect(call func() error) error {
+	if n.lost.Load() {
+		return errHubLost
+	}
+	err := call()
+	if !hubDead(err) {
+		return err
+	}
+	n.log.Warnf("hub: %v, the Hub is gone: registering again", err)
+	n.drop()
+	n.ready = false
+	fresh, oerr := n.open(n.assets)
+	if oerr != nil {
+		n.log.Warnf("hub: register: %v", oerr)
+		return err
+	}
+	n.ready = true
+	if !fresh {
+		return call()
+	}
+	n.log.Warnf("hub: the Hub came back without our account: no more Hub calls until the next start")
+	n.lost.Store(true)
+	n.acct, n.items = false, map[string]bool{}
+	n.save()
+	if n.onLost != nil {
+		n.onLost()
+	}
+	return errHubLost
+}
+
+// hubLost puts hubLost in a link body while the UI runs told are fewer than three; hello says
+// whether this body counts as one (a hello's does).
+func (n *Notifier) hubLost(b map[string]any, hello bool) map[string]any {
+	if n.lost.Load() && n.told.Load() < 3 {
+		b["hubLost"] = true
+		if hello {
+			n.told.Add(1)
+		}
+	}
+	return b
 }
 
 // save writes hub.json; tmp and rename, as prefs.json.

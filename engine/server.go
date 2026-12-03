@@ -142,26 +142,29 @@ func (s *Server) Serve() error {
 	}
 }
 
-// Emit sends an event to every authenticated client. It never blocks: a client whose queue
-// is full is closed, and the UI reconnects and re-reads chats.db.
-func (s *Server) Emit(ev string, body map[string]any) {
+// Emit sends an event to every authenticated client, and says to how many. It never blocks: a
+// client whose queue is full is closed, and the UI reconnects and re-reads chats.db.
+func (s *Server) Emit(ev string, body map[string]any) int {
 	line := s.eventLine(ev, body)
 	if line == nil {
-		return
+		return 0
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	sent := 0
 	for c := range s.clients {
 		if !c.authed.Load() {
 			continue
 		}
 		select {
 		case c.out <- line:
+			sent++
 		default:
 			s.log.Warnf("UI too slow, dropping it")
 			c.close()
 		}
 	}
+	return sent
 }
 
 // eventLine is the line of an event, nil when it can't be encoded.

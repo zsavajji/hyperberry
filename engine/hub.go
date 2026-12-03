@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -32,6 +34,18 @@ var hubPace = 250 * time.Millisecond
 type invocation struct {
 	action, mime, uri string
 	data              []byte
+}
+
+// udsError is a UDS call's non-zero return: an errno, or one of UDS's own codes from 501.
+type udsError int
+
+func (e udsError) Error() string { return fmt.Sprintf("uds %d", int(e)) }
+
+// hubDead is true for an error that means the connection to the Hub is gone: an errno (ENXIO, 6,
+// after the Hub restarted) or UDS_ERROR_DISCONNECTED (502).
+func hubDead(err error) bool {
+	var e udsError
+	return errors.As(err, &e) && (e == 502 || e > 0 && e < 500)
 }
 
 // hubItem is one chat's item in the Hub's inbox: ts in milliseconds, alert for sound, LED and

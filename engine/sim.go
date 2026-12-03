@@ -49,6 +49,7 @@ const simMe = "390000000000@s.whatsapp.net"
 
 func newSim(srv *Server, st *Store, log waLog.Logger) *Sim {
 	s := &Sim{srv: srv, store: st, log: log, link: linkUnlinked}
+	st.nt.onLost = func() { go s.hubLost() } // off the notifier: it takes s.mu
 	// The account is linked while its chats are in: sim.link writes them, and sim.removed and
 	// link.logout empty chats.db. So an engine restart keeps the state, with no file to write.
 	var n int
@@ -105,12 +106,19 @@ func newSim(srv *Server, st *Store, log waLog.Logger) *Sim {
 func (s *Sim) hello() any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.body()
+	return s.store.nt.hubLost(s.body(), true)
+}
+
+// hubLost is Session.hubLost's.
+func (s *Sim) hubLost() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.store.nt.told.Add(int32(s.srv.Emit("link", s.body())))
 }
 
 // body is the link body of docs/protocol.md.
 func (s *Sim) body() map[string]any {
-	b := map[string]any{"state": s.link, "conn": "offline", "memMB": memMB}
+	b := s.store.nt.hubLost(map[string]any{"state": s.link, "conn": "offline", "memMB": memMB}, false)
 	if s.syncing {
 		b["syncing"] = true
 	}

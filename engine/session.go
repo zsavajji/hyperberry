@@ -69,6 +69,7 @@ func newSession(container *sqlstore.Container, srv *Server, store *Store, log wa
 	s.initCalls()
 	s.photos = newPhotoQueue(store, func() photoFetch { return clientFetch(s.client()) })
 	store.historyIn = func() { go s.endSync() } // off the writer: endSync takes s.mu
+	store.nt.onLost = func() { go s.hubLost() } // off the notifier: it takes s.mu
 	s.cli = s.newClient(device)
 	if s.cli.Store.ID != nil {
 		s.link, s.conn = linkReady, "connecting"
@@ -157,11 +158,18 @@ func (s *Session) openChat() string {
 func (s *Session) hello() any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.linkBody()
+	return s.store.nt.hubLost(s.linkBody(), true)
+}
+
+// hubLost tells the UIs open now that the Hub lost our account; each counts as one told.
+func (s *Session) hubLost() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.store.nt.told.Add(int32(s.srv.Emit("link", s.linkBody())))
 }
 
 func (s *Session) linkBody() map[string]any {
-	b := map[string]any{"state": s.link, "conn": s.conn, "memMB": memMB}
+	b := s.store.nt.hubLost(map[string]any{"state": s.link, "conn": s.conn, "memMB": memMB}, false)
 	if s.syncing {
 		b["syncing"] = true
 	}

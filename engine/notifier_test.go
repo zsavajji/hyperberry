@@ -25,12 +25,17 @@ type fakeHub struct {
 	calls []hubCall
 	fresh bool   // what open says: the Hub never saw the app
 	deny  string // the item op, add or update, that the Hub refuses
+	dead  int    // the next calls that fail as after a Hub restart (ENXIO)
 }
 
 func (h *fakeHub) rec(op string, it hubItem) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.calls = append(h.calls, hubCall{op, it})
+	if h.dead > 0 && op != "open" {
+		h.dead--
+		return udsError(6)
+	}
 	if op == h.deny {
 		return errors.New("refused")
 	}
@@ -387,6 +392,51 @@ func TestHubStateKept(t *testing.T) {
 	// Only a note that may create the item makes one.
 	if got := ops(notifier(h, t.TempDir(), func(n *Notifier) { n.send(map[string]note{chat: {unread: 0}}) })); got != "open" {
 		t.Errorf("a read of a chat with no item: %s", got)
+	}
+}
+
+// kill makes the next call fail as after a Hub restart; fresh is whether the Hub comes back
+// without our account.
+func (h *fakeHub) kill(fresh bool) {
+	h.mu.Lock()
+	h.dead, h.fresh = 1, fresh
+	h.mu.Unlock()
+}
+
+func TestHubReconnect(t *testing.T) {
+	h := &fakeHub{}
+	h.install(t)
+	dir, chat := t.TempDir(), "a@s.whatsapp.net"
+	one := map[string]note{chat: {add: true, title: "A", preview: "hi", unread: 1, ts: 100}}
+	notifier(h, dir, func(n *Notifier) { n.send(one) })
+	// The Hub restarted with our account: register again and run the call once more.
+	got := notifier(h, dir, func(n *Notifier) {
+		n.queue(func() { n.opened(); h.kill(false) }, "")
+		n.send(one)
+	})
+	if ops(got) != "open update open update" {
+		t.Errorf("Hub back with our account: %s", ops(got))
+	}
+	// Back without it: lost for the run, nothing more goes to it, and hub.json forgets.
+	var lost *Notifier
+	got = notifier(h, dir, func(n *Notifier) {
+		lost = n
+		n.queue(func() { n.opened(); h.kill(true) }, "")
+		n.send(one)
+		n.send(one)
+		n.callEnd(chat)
+	})
+	if ops(got) != "open update open" {
+		t.Errorf("Hub back without our account: %s", ops(got))
+	}
+	for i := 0; i < 4; i++ {
+		if b := lost.hubLost(map[string]any{}, true); (b["hubLost"] == true) != (i < 3) {
+			t.Errorf("hello %d: %v", i+1, b)
+		}
+	}
+	h.set(false, "")
+	if got := ops(notifier(h, dir, func(n *Notifier) { n.send(one) })); got != "open account+ add" {
+		t.Errorf("the next start: %s", got)
 	}
 }
 

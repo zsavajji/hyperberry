@@ -2298,6 +2298,10 @@
 <context>
     <name>main</name>
     <message>
+        <source>The Hub crashed: you may need to restart your phone to see notifications.</source>
+        <translation>Hub uległ awarii: aby zobaczyć powiadomienia, może być konieczne ponowne uruchomienie telefonu.</translation>
+    </message>
+    <message>
         <location filename="../assets/main.qml" line="29" />
         <source>Profile</source>
         <translation>Profil</translation>

@@ -2295,6 +2295,10 @@
 <context>
     <name>main</name>
     <message>
+        <source>The Hub crashed: you may need to restart your phone to see notifications.</source>
+        <translation>Der Hub ist abgestürzt: Möglicherweise musst du dein Telefon neu starten, um Benachrichtigungen zu sehen.</translation>
+    </message>
+    <message>
         <location filename="../assets/main.qml" line="29" />
         <source>Profile</source>
         <translation>Profil</translation>

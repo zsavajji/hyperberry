@@ -250,6 +250,10 @@ TabbedPane {
                 },
                 SystemToast {
                     id: memToast
+                },
+                SystemToast {
+                    id: hubToast
+                    body: qsTr("The Hub crashed: you may need to restart your phone to see notifications.")
                 }
             ]
             onPopTransitionEnded: {
@@ -271,9 +275,21 @@ TabbedPane {
                 invites.chatLinked.connect(nav.numberRequested)
                 openRequests.link.connect(nav.linkRequested)
                 memPatch.finished.connect(nav.memFinished)
+                engine.linkChanged.connect(nav.checkHub)
                 // setCover, as the skills have it: cover belongs to Application, not to a page.
                 Application.setCover(coverDef.createObject())
                 show()
+                checkHub()
+            }
+
+            // The Hub restarted and came back without our account (hubLost in the link body): the engine stops writing
+            // to it until its next start, so the user is asked for a restart. Once a run; the engine says it to three runs.
+            property bool hubTold: false
+            function checkHub() {
+                if (engine.link.hubLost && !hubTold) {
+                    hubTold = true
+                    hubToast.show()
+                }
             }
 
             // Settings > Data and storage's button: the explanation, or why there is no install without root.

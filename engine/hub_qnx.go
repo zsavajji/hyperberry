@@ -34,6 +34,15 @@ static int hb_uds_open(const char *assets, int *fresh) {
 	return 0;
 }
 
+// hb_uds_close drops the connection, so the next hb_uds_open starts a new one: after the Hub
+// restarted, the old one only fails.
+static void hb_uds_close(void) {
+	if (hb_uds) {
+		uds_close(&hb_uds);
+		hb_uds = NULL;
+	}
+}
+
 // hb_uds_action registers one of the item menu's actions, shown for the items whose context
 // state has a bit of mask. They go to the engine's headless target.
 static int hb_uds_action(long long id, const char *action, const char *title, const char *image,
@@ -131,16 +140,13 @@ static int hb_italian(void) {
 */
 import "C"
 
-import (
-	"fmt"
-	"unsafe"
-)
+import "unsafe"
 
 func udsErr(rc C.int) error {
 	if rc == 0 {
 		return nil
 	}
-	return fmt.Errorf("uds %d", int(rc))
+	return udsError(rc)
 }
 
 func cbool(b bool) C.int {
@@ -161,6 +167,9 @@ func udsOpen(assets string) (fresh bool, err error) {
 	}
 	return f != 0, nil
 }
+
+// udsClose drops the connection to the Hub; the next udsOpen registers again.
+func udsClose() { C.hb_uds_close() }
 
 // udsAccount adds the Hub account, with the item menu's actions, or removes it with its items.
 // ponytail: the action titles follow the phone's language when the account is added; a later
