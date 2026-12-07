@@ -1,9 +1,9 @@
-"""Derives HyperBerry's emoji font from Google's Noto Color Emoji (PLAN.md §7, step 0.7).
+"""Derives HyperBerry's emoji font from Google's Noto Color Emoji.
 
 Cascades draws text with Monotype iType, which loads a font through a FontFaceRule but
 applies none of its GSUB. On the Q10 the original took 15 s and 177 MB to draw. So:
-  - keep only the glyphs the cmap reaches: the sequence glyphs need GSUB (user, 2026-10-29:
-    no substitutions), and so does nothing else
+  - keep only the glyphs the cmap reaches: the sequence glyphs need GSUB, which the font goes
+    without (no substitutions), and nothing else needs it
   - drop the cmap below U+0100 (digits, #, *, space, (c), (R)), so text never takes them from
     here instead of Slate Pro; the keycap's combining frame U+20E3 draws nothing
   - write each code point's bitmap as a CELL px PNG for the picker, from the original size

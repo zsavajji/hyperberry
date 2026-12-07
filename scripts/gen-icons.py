@@ -3,8 +3,7 @@ the action bar's record icon, the row menu's pin and mute, the voice bubble's pl
 retry discs, and the Hub's: the item menu's markread_action and markunread_action, and
 the items' hub_read.png and hub_unread.png (grey and yellow, hub.png the grey again for the items older
 builds wrote) and the account's white hub_account.png, and the Active Frame's cover_glyph.png.
-The phone has only the trash can among the info page's and chat menu's icons (user's choice,
-2026-11-01), so these are drawn as action icons too: contacts_action (two people), save_action
+The phone has only the trash can among the info page's and chat menu's icons so these are drawn as action icons too: contacts_action (two people), save_action
 (a floppy disk), block_action (the "forbidden" sign), attach_action (a paperclip), plus_action
 (a plus, which the phone has only beside a contact, a place or an event), megaphone_action and
 help_action (a question mark in a ring, for About), back_action (a thin "<" chevron, the chat
@@ -14,7 +13,7 @@ It also draws the app's icon, in every size, and the splash.
 
 They're white on transparent, so QML tints them with ImageView.filterColor (grey, or the
 primary colour for read). Each is drawn at 8x and scaled down to its size on the Q10: 3 du,
-27 px tall (PLAN.md §7). Run by hand when a mark changes, in the image fetch-emoji.sh builds:
+27 px tall. Run by hand when a mark changes, in the image fetch-emoji.sh builds:
     docker run --rm -v "$PWD:/src" hyperberry-font python -I /src/scripts/gen-icons.py /src/app/assets/images
 """
 import math
@@ -43,8 +42,7 @@ def save(img, out, name):
 
 
 def action(img, out, name):
-    """A mark as an action icon: 80% of an 81 px box, since the marks carry their own margin.
-    The row menu showed the 27 px marks small beside the system's icons (Q10, 2026-11-01)."""
+    """A mark as an action icon: 80% of an 81 px box, since the marks carry their own margin."""
     B = 81
     box = Image.new("RGBA", (B, B), (0, 0, 0, 0))
     m = img.resize((round(0.8 * B * img.width / img.height), round(0.8 * B)), Image.LANCZOS)

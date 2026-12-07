@@ -1,11 +1,11 @@
-"""Draws the call screen's images (step 7.4) into app/assets/images/, in the stock BB10 Phone
-app's look (measured from the user's screenshots, 720x720, 1 du = 9 px): call_bg (the gradient with
+"""Draws the call screen's images into app/assets/images/, in the stock BB10 Phone
+app's look (measured from its screen at 720x720, 1 du = 9 px): call_bg (the gradient with
 the default-contact silhouette), call_fade (a photo's fade to black), call_track (the answer bar:
 capsule, green and red arcs, the red handset, the chevrons; 665x148), call_knob, call_btn (the
 round button's disc) and the white glyphs call_message, call_speaker, call_mute,
 call_unmute, call_end, call_video, call_video_off, call_switch, call_preview and call_preview_off, which QML tints with
 ImageView.filterColor. Everything is drawn at 8x and scaled down. The people drawer's
-(step 7e V3) are call_drawer_shadow (the shadow the page casts on the sidebar: 12x8, clear at its
+are call_drawer_shadow (the shadow the page casts on the sidebar: 12x8, clear at its
 left, black at 20 % at its right, stretched vertically) and the hint's (Hint.qml, the lock screen's tutorial look): call_hint_info (the white
 disc with the italic "i") and call_hint_chevrons (two white chevrons pointing up, turned in QML).
 Run by hand when one changes, in the image fetch-emoji.sh builds:
@@ -76,8 +76,7 @@ SHADE = [(0, 0x45, 0x41, 0x52), (190, 0x45, 0x41, 0x52), (192, 0x43, 0x3f, 0x50)
 
 
 def accent(rgb):
-    """The stock screen's purple turned to HyperBerry's primary colour, #1bd862 (the user's ask,
-    2026-11-07): its hue, with the stock colour's own saturation and brightness kept."""
+    """The stock screen's purple turned to HyperBerry's primary colour, #1bd862: its hue, with the stock colour's own saturation and brightness kept."""
     h, s, v = colorsys.rgb_to_hsv(*[c / 255 for c in rgb])
     hue = colorsys.rgb_to_hsv(0x1b / 255, 0xd8 / 255, 0x62 / 255)[0]
     return tuple(c * 255 for c in colorsys.hsv_to_rgb(hue, s, v))
@@ -206,7 +205,7 @@ def unmute(out):
 
 
 def hangup(color, k=1.0):
-    """The stock End call glyph (the user's screenshot, 2026-11-20): a wide, shallow handset, thick on
+    """The stock End call glyph: a wide, shallow handset, thick on
     top, its ear and mouth pads ovals tipped outward, and the cradle's short bar between them; 60x32
     at k = 1, returned at 8x."""
     w = 60
