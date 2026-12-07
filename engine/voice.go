@@ -4,7 +4,7 @@ package main
 #cgo LDFLAGS: -lopus -lm
 #include <opus/opus.h>
 
-// opus_encoder_ctl is variadic, which cgo can't call. A voice note's encoder (PLAN.md §7):
+// opus_encoder_ctl is variadic, which cgo can't call. A voice note's encoder:
 // VOIP, voice, 20 kbps (more costs upload time and a phone microphone gains nothing),
 // complexity 5 (about half the CPU of 10, no audible difference on speech).
 static OpusEncoder *hb_encoder(int rate, int *lookahead, int *err) {

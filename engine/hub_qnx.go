@@ -76,7 +76,7 @@ static int hb_uds_account(long long id, int add, const char *markRead, const cha
 	uds_account_data_set_description(a, "WhatsApp");
 	uds_account_data_set_icon(a, "hub_account.png"); // white: the lock screen and the instant preview draw it
 	// The service, not the UI: the Hub sends the account's target its date divider's Mark Prior
-	// Read, and an application target opened the app (Q10/Q20 report, 2026-12-01). Item taps
+	// Read, and an application target opens the app. Item taps
 	// find the UI by action and MIME type, not by this name.
 	uds_account_data_set_target_name(a, "com.zsavajji.hyperberry.service");
 	uds_account_data_set_supports_compose(a, false);
@@ -104,7 +104,7 @@ static int hb_uds_item(long long account, int add, const char *source, const cha
 	uds_inbox_item_data_set_user_data(i, source);
 	uds_inbox_item_data_set_name(i, name);
 	uds_inbox_item_data_set_description(i, desc);
-	// The Hub is light (a white glyph vanished, Q10, 0.0.1.100) and tints nothing: yellow unread, grey read.
+	// The Hub is light, so a white glyph vanishes, and it tints nothing: yellow unread, grey read.
 	uds_inbox_item_data_set_icon(i, unread > 0 ? "hub_unread.png" : "hub_read.png");
 	uds_inbox_item_data_set_mime_type(i, HB_MIME);
 	uds_inbox_item_data_set_unread_count(i, unread);
