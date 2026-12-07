@@ -63,13 +63,9 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// connectNavigator tells the navigator the engine is up: it slays a headless app that hasn't
-// connected within 6 s of launch (Q10, 2026-10-29). NAVIGATOR_EXIT, sent before a reinstall
-// with 3 s to go, becomes a SIGTERM on stop. Each invoke goes to invoked, copied into Go
-// memory; invoked runs on the BPS thread and must not block. Each network status event goes to
-// netChanged as a key of the default interface and its gateway ("" with no network); it runs on
-// the BPS thread too. Started from a shell there's no navigator to connect to, and the engine
-// runs on without it.
+// connectNavigator: the navigator kills a headless app not connected within 6 s of launch, and
+// sends NAVIGATOR_EXIT 3 s before a reinstall. invoked and netChanged run on the BPS thread and must
+// not block. Started from a shell there is no navigator, and the engine runs on without it.
 func connectNavigator(stop chan<- os.Signal, invoked func(invocation), netChanged func(key string), log waLog.Logger) {
 	go func() {
 		// BPS is per thread: the init, the request and every bps_get_event on this one.

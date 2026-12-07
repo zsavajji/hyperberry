@@ -9,7 +9,7 @@ func TestNetWatch(t *testing.T) {
 		want bool
 	}{
 		{"", false},
-		{"wifi|1", true}, // the first network: harmless, there is no call yet
+		{"wifi|1", true},
 		{"wifi|1", false},
 		{"", false},
 		{"wifi|1", true}, // back after a drop

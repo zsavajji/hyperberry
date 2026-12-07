@@ -12,20 +12,18 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// hubCall is one call the notifier made on the Hub: op is open, account+, account-, add, update
-// or remove (item has just the id).
+// hubCall: op is open, account+, account-, add, update or remove (item has just the id).
 type hubCall struct {
 	op   string
 	item hubItem
 }
 
-// fakeHub stands in for the Hub: it records the calls and answers them as set.
 type fakeHub struct {
 	mu    sync.Mutex
 	calls []hubCall
-	fresh bool   // what open says: the Hub never saw the app
+	fresh bool
 	deny  string // the item op, add or update, that the Hub refuses
-	dead  int    // the next calls that fail as after a Hub restart (ENXIO)
+	dead  int    // the next calls that fail with ENXIO
 }
 
 func (h *fakeHub) rec(op string, it hubItem) error {
@@ -48,7 +46,7 @@ func (h *fakeHub) set(fresh bool, deny string) {
 	h.mu.Unlock()
 }
 
-// install points the notifier at h until the test ends. Call it before the notifier is made.
+// install: call it before the notifier is made.
 func (h *fakeHub) install(t *testing.T) {
 	open, account, item, remove := hubOpenFn, hubAccountFn, hubItemFn, hubRemoveFn
 	hubOpenFn = func(string) (bool, error) {
@@ -73,7 +71,6 @@ func (h *fakeHub) install(t *testing.T) {
 	t.Cleanup(func() { hubOpenFn, hubAccountFn, hubItemFn, hubRemoveFn = open, account, item, remove }) // after the store's own
 }
 
-// take returns the calls since the last take.
 func (h *fakeHub) take() []hubCall {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -82,7 +79,6 @@ func (h *fakeHub) take() []hubCall {
 	return c
 }
 
-// wait polls until n calls are in.
 func (h *fakeHub) wait(t *testing.T, n int) {
 	t.Helper()
 	for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
@@ -96,7 +92,6 @@ func (h *fakeHub) wait(t *testing.T, n int) {
 	t.Fatalf("fewer than %d calls: %v", n, h.take())
 }
 
-// ops lists the calls' ops: "open account+ add".
 func ops(c []hubCall) string {
 	s := make([]string, len(c))
 	for i, x := range c {
@@ -105,7 +100,6 @@ func ops(c []hubCall) string {
 	return strings.Join(s, " ")
 }
 
-// only wants exactly one call, of op, and gives its item.
 func only(t *testing.T, c []hubCall, op string) hubItem {
 	t.Helper()
 	if len(c) != 1 || c[0].op != op {
@@ -114,7 +108,6 @@ func only(t *testing.T, c []hubCall, op string) hubItem {
 	return c[0].item
 }
 
-// flush waits until everything queued on the store so far has reached the Hub's calls.
 func flush(t *testing.T, st *Store) {
 	t.Helper()
 	done := make(chan struct{})
@@ -126,8 +119,6 @@ func flush(t *testing.T, st *Store) {
 	}
 }
 
-// hubSim is a linked sim whose notifier talks to a fakeHub. The link opens the Hub, clears it
-// (the wipe) and adds the account; the seed makes no items.
 func hubSim(t *testing.T) (*Sim, *Store, *conn, *fakeHub) {
 	h := &fakeHub{}
 	h.install(t)
@@ -144,8 +135,6 @@ func msg(s *Sim, n int, text string) {
 	s.handleMsg([]byte(fmt.Sprintf(`{"n":%d,"text":%q}`, n, text)))
 }
 
-// item is what the Hub should have been told of simChats[n] with these values; the time is
-// the message's, checked apart.
 func item(t *testing.T, got hubItem, n int, body string, unread int, alert bool) {
 	t.Helper()
 	if age := time.Now().UnixMilli() - got.ts; age < 0 || age > 60000 {
@@ -169,8 +158,6 @@ func TestHubLiveMessage(t *testing.T) {
 
 func TestHubSilentItems(t *testing.T) {
 	s, st, _, h := hubSim(t)
-	// Muted chats and the chat on screen get their item, but the Hub doesn't alert; a muted
-	// chat's item shows read.
 	msg(s, 11, "forever") // muted always, 41 unread
 	msg(s, 14, "8 hours") // muted for a while
 	flush(t, st)
@@ -197,8 +184,6 @@ func TestHubSilentItems(t *testing.T) {
 	item(t, only(t, h.take(), "update"), 0, "unseen", 2, true)
 }
 
-// An archived chat has no Hub item: its messages add none, archiving takes the item away, and
-// unarchiving brings it back, silently, only with something unread.
 func TestHubArchivedNoItem(t *testing.T) {
 	s, st, _, h := hubSim(t)
 	n := -1
@@ -247,7 +232,6 @@ func TestHubArchivedNoItem(t *testing.T) {
 	item(t, only(t, h.take(), "add"), n, "back", 1, true)
 }
 
-// What a build before this rule left: an archived chat that still has its item goes at the next connect.
 func TestHubArchivedItemTidied(t *testing.T) {
 	s, st, _, h := hubSim(t)
 	msg(s, 2, "an item")
@@ -312,7 +296,6 @@ func TestHubSimRemoved(t *testing.T) {
 	if got := ops(h.take()); got != "account-" {
 		t.Fatalf("after the removal: %s", got)
 	}
-	// Linking again brings the account back, and a message the item, which is new again.
 	next(t, c, "link") // unlinked
 	s.handleQR(nil)
 	next(t, c, "link") // qr
@@ -358,7 +341,6 @@ func TestHubBacklog(t *testing.T) {
 	item(t, only(t, h.take(), "update"), 3, "three", 2, true)
 }
 
-// notifier runs f on a new notifier over dir and gives the calls it made.
 func notifier(h *fakeHub, dir string, f func(*Notifier)) []hubCall {
 	n := newNotifier(dir, waLog.Noop)
 	f(n)
@@ -375,28 +357,22 @@ func TestHubStateKept(t *testing.T) {
 	if got := ops(notifier(h, dir, send)); got != "open account+ add" {
 		t.Errorf("first message: %s", got)
 	}
-	// A new engine on the same dir: the account is there, and the item is known.
 	if got := ops(notifier(h, dir, send)); got != "open update" {
 		t.Errorf("after a restart: %s", got)
 	}
-	// The Hub never saw this registration: it holds nothing, whatever the file says.
 	h.set(true, "")
 	if got := ops(notifier(h, dir, send)); got != "open account+ add" {
 		t.Errorf("fresh registration: %s", got)
 	}
 	h.set(false, "")
-	// An unlink takes the account, and the next message brings it and the item back.
 	if got := ops(notifier(h, dir, func(n *Notifier) { n.unlink(); n.send(one) })); got != "open account- account+ add" {
 		t.Errorf("unlink: %s", got)
 	}
-	// Only a note that may create the item makes one.
 	if got := ops(notifier(h, t.TempDir(), func(n *Notifier) { n.send(map[string]note{chat: {unread: 0}}) })); got != "open" {
 		t.Errorf("a read of a chat with no item: %s", got)
 	}
 }
 
-// kill makes the next call fail as after a Hub restart; fresh is whether the Hub comes back
-// without our account.
 func (h *fakeHub) kill(fresh bool) {
 	h.mu.Lock()
 	h.dead, h.fresh = 1, fresh
@@ -409,7 +385,6 @@ func TestHubReconnect(t *testing.T) {
 	dir, chat := t.TempDir(), "a@s.whatsapp.net"
 	one := map[string]note{chat: {add: true, title: "A", preview: "hi", unread: 1, ts: 100}}
 	notifier(h, dir, func(n *Notifier) { n.send(one) })
-	// The Hub restarted with our account: register again and run the call once more.
 	got := notifier(h, dir, func(n *Notifier) {
 		n.queue(func() { n.opened(); h.kill(false) }, "")
 		n.send(one)
@@ -417,7 +392,6 @@ func TestHubReconnect(t *testing.T) {
 	if ops(got) != "open update open update" {
 		t.Errorf("Hub back with our account: %s", ops(got))
 	}
-	// Back without it: lost for the run, nothing more goes to it, and hub.json forgets.
 	var lost *Notifier
 	got = notifier(h, dir, func(n *Notifier) {
 		lost = n
@@ -447,12 +421,10 @@ func TestHubRefusals(t *testing.T) {
 	send := func(add bool) func(*Notifier) {
 		return func(n *Notifier) { n.send(map[string]note{chat: {add: add, title: "A", unread: 1, ts: 100}}) }
 	}
-	// An item the Hub has already, that we don't remember, is updated when the add is refused.
 	h.set(false, "add")
 	if got := ops(notifier(h, dir, send(true))); got != "open account+ add update" {
 		t.Errorf("add refused: %s", got)
 	}
-	// One the Hub lost is added again for a message, but a plain change leaves it be.
 	h.set(false, "update")
 	if got := ops(notifier(h, dir, send(true))); got != "open update add" {
 		t.Errorf("update refused: %s", got)
@@ -477,7 +449,6 @@ func TestHubChat(t *testing.T) {
 	}
 }
 
-// runHub delivers the Hub's invocations to hubActions, which returns once it has handled them.
 func runHub(st *Store, invs ...invocation) {
 	in := make(chan invocation, len(invs))
 	for _, i := range invs {
@@ -502,15 +473,13 @@ func TestHubActions(t *testing.T) {
 	unread(-1)
 	run(invocation{action: hubMarkRead, data: []byte(`{"id":"` + hubItemID(chat) + `"}`)})
 	unread(0)
-	// Neither an action of another kind nor one with no chat in it changes anything.
 	run(invocation{action: "com.zsavajji.hyperberry.START", uri: "pim:" + hubItemID(chat)},
 		invocation{action: hubMarkUnread, uri: "pim:nothing"})
 	flush(t, st)
 	unread(0)
-	if c := h.take(); len(c) != 0 { // no item for the chat: the changes made no calls
+	if c := h.take(); len(c) != 0 { // no item for the chat
 		t.Errorf("calls %v", c)
 	}
-	// With an item, the change reaches the Hub: marked unread by hand counts as one.
 	msg(s, 3, "one")
 	flush(t, st)
 	h.take()

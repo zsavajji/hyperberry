@@ -24,25 +24,14 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// History sync, a chat at a time. The phone caps the engine at about 30 MB, and hypermeow's own
-// way is to acknowledge a chunk before it has downloaded it, then hold the blob, its inflated
-// copy and the decoded whole in memory at once: a big chunk would kill the engine and, being
-// acknowledged, never come again. So Store.handle gives the notifications to historyQueue
-// instead (hypermeow only dispatches them: session.go turns its own handling off), and a chunk
-// goes like this, one at a time, in the order it came:
-//
-//	data/history/<id>.notif  the notification, written first: a crash can resume from it
-//	data/history/<id>.z      the blob, streamed to disk
-//	pass 1                   everything but the chats, which hypermeow stores for its side effects
-//	                         (LID mappings, contacts, push names, ...); it has to come first, so
-//	                         the chats' keys resolve LIDs
-//	pass 2                   the chats, each alone through hypermeow and then the writer
-//	the end                  the chunk's HistorySync event, once its chats are in chats.db, then
-//	                         the receipt to the phone, then the files go
-//
+// History sync, a chat at a time. The phone caps the engine at about 30 MB, and hypermeow acks a
+// chunk before downloading it and then holds blob, inflated copy and decoded whole at once: a big
+// chunk would kill the engine and never come again. Per chunk: <id>.notif is written first, the
+// blob streams to <id>.z, pass 1 stores all but the chats (it must come first so chat keys resolve
+// LIDs), pass 2 sends each chat alone through hypermeow and the writer, then the receipt goes.
 // A crash leaves the files; the next Connected queues the chunk again, once (<id>.retry).
 
-// The fields of waHistorySync.HistorySync that the stream tells apart.
+// Field numbers of waHistorySync.HistorySync.
 const (
 	hsSyncType      protowire.Number = 1
 	hsConversations protowire.Number = 2
@@ -50,17 +39,12 @@ const (
 	hsProgress      protowire.Number = 6
 )
 
-// histFieldMax is the longest field the stream will hold: a chat longer than this couldn't be
-// decoded within the engine's memory anyway, so it is skipped (and logged) instead of killing
-// the engine. A var for the test.
-// ponytail: one chat is decoded whole, so a huge group's 90 days can be several MB at once; if
-// that bites, stream the chat's own messages field the same way (scanHistory over its bytes).
+// histFieldMax: a longer chat could not be decoded within the engine's memory, so it is skipped.
+// ponytail: one chat is decoded whole (several MB for a huge group); stream its messages field too if that bites.
 var histFieldMax = 16 << 20
 
-// scanHistory walks the top-level fields of the zlib-compressed HistorySync in the file at path
-// as a stream: the blob is never whole in memory. A field keep refuses is discarded unread. each
-// gets a kept field's number and its raw bytes, tag and length included, as they are in the blob;
-// raw is reused once each returns, and is nil for a kept field longer than histFieldMax.
+// scanHistory streams the top-level fields of a zlib HistorySync file. each gets a kept field's
+// raw bytes, tag and length included; raw is reused after each returns, and is nil past histFieldMax.
 func scanHistory(path string, keep func(protowire.Number) bool, each func(num protowire.Number, raw []byte) error) error {
 	f, err := os.Open(path)
 	if err != nil {
@@ -128,7 +112,6 @@ func scanHistory(path string, keep func(protowire.Number) bool, each func(num pr
 	}
 }
 
-// readVarint reads a varint from r, appending its bytes to raw.
 func readVarint(r io.ByteReader, raw *[]byte) (uint64, error) {
 	start := len(*raw)
 	for range 10 { // a varint is at most 10 bytes
@@ -148,7 +131,6 @@ func readVarint(r io.ByteReader, raw *[]byte) (uint64, error) {
 	return 0, errors.New("history: varint too long")
 }
 
-// readRaw reads n bytes from r, appending them to raw.
 func readRaw(r io.Reader, raw *[]byte, n int) error {
 	l := len(*raw)
 	*raw = slices.Grow(*raw, n)[:l+n]
@@ -156,8 +138,7 @@ func readRaw(r io.Reader, raw *[]byte, n int) error {
 	return err
 }
 
-// zlibBytes compresses parts, joined, the way a history blob comes: hypermeow's parser takes
-// nothing else. The fastest level, since the CPU on the phone is dear and the bytes never travel.
+// zlibBytes: hypermeow's parser takes only zlib. BestSpeed, as the bytes never travel.
 func zlibBytes(parts ...[]byte) []byte {
 	var b bytes.Buffer
 	w, _ := zlib.NewWriterLevel(&b, zlib.BestSpeed)
@@ -174,7 +155,7 @@ type histChunk struct {
 	notif *waE2E.HistorySyncNotification
 }
 
-// historyQueue works the chunks of Store.hist: one worker, so one chunk at a time.
+// historyQueue has one worker, so one chunk at a time.
 type historyQueue struct {
 	st      *Store
 	dir     string
@@ -194,15 +175,12 @@ func (q *historyQueue) path(id, ext string) string {
 	return filepath.Join(q.dir, fileSafe.Replace(id)+ext)
 }
 
-// remove takes everything of a chunk off the disk.
 func (q *historyQueue) remove(id string) {
 	for _, ext := range []string{".notif", ".z", ".z.tmp", ".retry"} {
 		os.Remove(q.path(id, ext))
 	}
 }
 
-// takeHistory is handle's first look at an event: a history-sync notification doesn't go to the
-// writer but to the chunk queue. It reports whether it took the event.
 func (st *Store) takeHistory(cli *whatsmeow.Client, evt any) bool {
 	e, ok := evt.(*events.Message)
 	if !ok || !e.Info.IsFromMe {
@@ -216,9 +194,7 @@ func (st *Store) takeHistory(cli *whatsmeow.Client, evt any) bool {
 	return true
 }
 
-// add queues a chunk, unless it is queued or being worked already. A live chunk is written to
-// disk first. A resumed one (found on disk after a crash or a failure) gets its .retry marker,
-// or, with the marker there already, it has failed twice and is dropped.
+// add: a resumed chunk gets a .retry marker; one that has it already has failed twice and is dropped.
 func (q *historyQueue) add(cli *whatsmeow.Client, id string, notif *waE2E.HistorySyncNotification, resumed bool) {
 	if cli == nil {
 		return
@@ -251,8 +227,7 @@ func (q *historyQueue) add(cli *whatsmeow.Client, id string, notif *waE2E.Histor
 	}
 }
 
-// resume queues the chunks left on disk. It runs at every Connected, and the chunks queued or
-// being worked are skipped, so a reconnect doesn't count as a retry.
+// resume runs at every Connected; chunks already queued are skipped, so a reconnect is no retry.
 func (q *historyQueue) resume(cli *whatsmeow.Client) {
 	ents, _ := os.ReadDir(q.dir)
 	for _, ent := range ents {
@@ -300,8 +275,7 @@ func (q *historyQueue) run() {
 	}
 }
 
-// runOp has the writer run f and waits for it, so what the worker reads next doesn't pile up in
-// st.ops behind it.
+// runOp waits for the writer, so what the worker reads next doesn't pile up in st.ops.
 func (st *Store) runOp(f func(*storeTx)) error {
 	done := make(chan struct{})
 	select {
@@ -317,7 +291,7 @@ func (st *Store) runOp(f func(*storeTx)) error {
 	}
 }
 
-// fetch puts the chunk's blob in the file blob, whole or not at all.
+// fetch writes blob whole or not at all.
 func (q *historyQueue) fetch(c histChunk, blob string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), mediaTimeout)
 	defer cancel()
@@ -331,10 +305,8 @@ func (q *historyQueue) fetch(c histChunk, blob string) error {
 	return err
 }
 
-// process works one chunk. An error leaves its files, and no receipt goes: it is for a retry.
-// ponytail: an Unlink while a chunk is worked can still write its chats into the new, empty
-// chats.db (hypermeow's own path had the same gap); a generation counter bumped in Store.clear
-// would stop it.
+// process: an error leaves the files and sends no receipt, for a retry.
+// ponytail: an Unlink mid-chunk can write its chats into the new chats.db; a generation counter bumped in Store.clear would stop it.
 func (q *historyQueue) process(c histChunk) error {
 	st, cli, id := q.st, c.cli, c.id
 	ctx, t0, blob := context.Background(), time.Now(), q.path(id, ".z")
@@ -351,10 +323,8 @@ func (q *historyQueue) process(c histChunk) error {
 	}
 	st.log.Infof("history chunk %s: %d bytes compressed, %v to get, %s", id, fi.Size(), time.Since(t0).Round(time.Millisecond), memUsage())
 
-	// Pass 1: all but the chats. header (the sync type, the chunk order, the progress) goes with
-	// each chat later, so hypermeow sees a chunk of one chat.
-	// ponytail: the rest (status messages, push names, contacts, ...) is held and decoded whole;
-	// it is small beside the chats. If an account's isn't, scan its big fields apart too.
+	// header goes with each chat later, so hypermeow sees a chunk of one chat.
+	// ponytail: the non-chat rest is decoded whole; scan its big fields apart if an account's is large.
 	var rest, header []byte
 	err = scanHistory(blob, func(n protowire.Number) bool { return n != hsConversations }, func(n protowire.Number, raw []byte) error {
 		rest = append(rest, raw...)
@@ -366,8 +336,7 @@ func (q *historyQueue) process(c histChunk) error {
 	if err != nil {
 		return fmt.Errorf("pass 1: %w", err)
 	}
-	// Downloads nothing (the payload is inline), and with synchronousStorage it has stored the
-	// LID mappings, contacts, push names and the rest before it returns.
+	// Downloads nothing (inline payload); with synchronousStorage it has stored everything on return.
 	hs0, err := cli.DownloadHistorySync(ctx, &waE2E.HistorySyncNotification{InitialHistBootstrapInlinePayload: zlibBytes(rest)}, true)
 	rest = nil
 	if err != nil {
@@ -375,8 +344,7 @@ func (q *historyQueue) process(c histChunk) error {
 	}
 	st.log.Infof("history chunk %s: all but the chats read, %s", id, memUsage())
 
-	// Pass 2: the chats, one at a time. hypermeow stores a chat's message secrets and parses it;
-	// the writer gets it as one op, and the next chat is read only once that op has run.
+	// The next chat is read only once the writer has run this one's op.
 	chats, skipped := 0, 0
 	err = scanHistory(blob, func(n protowire.Number) bool { return n == hsConversations }, func(_ protowire.Number, raw []byte) error {
 		if raw == nil {
@@ -403,8 +371,8 @@ func (q *historyQueue) process(c histChunk) error {
 		return fmt.Errorf("pass 2 (%d chats in): %w", chats, err)
 	}
 
-	// The end: hs0 has no chats, so it writes none, and handle fires historyIn after its commit,
-	// which now means the chunk's chats are all in. The receipt waits for that commit.
+	// hs0 has no chats; handle fires historyIn after its commit, when all the chunk's chats are in.
+	// The receipt waits for that commit.
 	st.handle(cli, &events.HistorySync{Data: hs0, Notification: c.notif, MessageID: id})
 	committed := make(chan struct{})
 	st.afterCommit(func() { close(committed) })
@@ -420,7 +388,7 @@ func (q *historyQueue) process(c histChunk) error {
 	if err := cli.SendProtocolMessageReceipt(rctx, id, types.ReceiptTypeHistorySync); err != nil {
 		st.log.Warnf("history chunk %s: receipt: %v", id, err)
 	}
-	if c.notif.InitialHistBootstrapInlinePayload == nil { // as hypermeow does: the server needn't keep it
+	if c.notif.InitialHistBootstrapInlinePayload == nil { // the server needn't keep it
 		if err := cli.DeleteMedia(rctx, whatsmeow.MediaHistory, c.notif.GetDirectPath(), c.notif.GetFileEncSHA256(), c.notif.GetEncHandle()); err != nil {
 			st.log.Warnf("history chunk %s: media delete: %v", id, err)
 		}

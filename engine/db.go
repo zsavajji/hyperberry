@@ -8,8 +8,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-// These numbers are stored in chats.db and read by the UI. They are part of the UI contract
-// (docs/protocol.md, step 1.11) and are never renumbered.
+// These numbers are stored in chats.db and read by the UI: never renumber, only append.
 const (
 	chatUser = iota
 	chatGroup
@@ -26,8 +25,7 @@ const (
 	msgSticker
 	msgService
 	msgOther
-	msgAudio // audio that isn't a voice note (step 6.1); appended: the iota is never reordered
-	// Step 6.5: a kind per type the UI words itself (docs/protocol.md). Appended, like msgAudio.
+	msgAudio // audio that isn't a voice note
 	msgLocation
 	msgContact
 	msgPoll
@@ -44,9 +42,8 @@ const (
 	stateFailed
 )
 
-// chats.db is the only copy of the history (PLAN.md §4), so a shipped step is never edited,
-// only new ones appended. Element i takes PRAGMA user_version from i to i+1.
-// Times (last_ts, ts) are unix seconds, WhatsApp's own resolution.
+// chats.db is the only copy of the history: never edit a shipped step, only append.
+// Element i takes PRAGMA user_version from i to i+1. Times (last_ts, ts) are unix seconds.
 var migrations = []string{
 	`CREATE TABLE chats(
   jid TEXT PRIMARY KEY,
@@ -69,25 +66,21 @@ CREATE TABLE messages(
   deleted INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(chat, id));
 CREATE INDEX messages_by_time ON messages(chat, ts);`,
-	// Voice notes (step 4.3a). media_state: 0 none, 1 on the server, 2 here as voice/<id>.ogg,
-	// 3 the download failed. media is the download details as JSON, real account only. played:
-	// ours, they played it; theirs, we did.
+	// media_state: 0 none, 1 on the server, 2 here as voice/<id>.ogg, 3 the download failed.
+	// media is the download details as JSON. played: ours, they played it; theirs, we did.
 	`ALTER TABLE messages ADD COLUMN duration INTEGER;
 ALTER TABLE messages ADD COLUMN waveform BLOB;
 ALTER TABLE messages ADD COLUMN media TEXT;
 ALTER TABLE messages ADD COLUMN media_state INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE messages ADD COLUMN played INTEGER NOT NULL DEFAULT 0;`,
-	// Photos, videos, audio files and documents (step 6.1). thumb is a JPEG: the inline one
-	// (for a photo we send, the UI's). path is the downloaded file.
+	// thumb is a JPEG. path is the downloaded file.
 	`ALTER TABLE messages ADD COLUMN thumb BLOB;
 ALTER TABLE messages ADD COLUMN width INTEGER;
 ALTER TABLE messages ADD COLUMN height INTEGER;
 ALTER TABLE messages ADD COLUMN size INTEGER;
 ALTER TABLE messages ADD COLUMN path TEXT;`,
-	// Reactions (step 5.11), one row per reactor and message; a removal deletes the row. msg is the
-	// reacted message's id. sender is the reactor's key as messages.sender has it (in a 1:1 chat
-	// that is the chat's own key), '' for us; sender_name is NULL for us. A plain table: the UI's
-	// SQLite is Qt 4.8's.
+	// One row per reactor and message; a removal deletes the row. sender is as messages.sender
+	// (the chat's key in a 1:1), '' for us. Plain tables only: the UI's SQLite is Qt 4.8's.
 	`CREATE TABLE reactions(
   chat TEXT NOT NULL, msg TEXT NOT NULL,
   sender TEXT NOT NULL,
@@ -95,10 +88,8 @@ ALTER TABLE messages ADD COLUMN path TEXT;`,
   emoji TEXT NOT NULL,
   ts INTEGER NOT NULL,
   PRIMARY KEY(chat, msg, sender));`,
-	// Every message type (step 6.5). extra is each kind's own details as JSON (docs/protocol.md),
-	// NULL when there are none. poll_votes is one row per voter and poll, keyed as reactions are:
-	// msg is the poll's id, sender '' is us, options is the chosen options' indices joined by ","
-	// ("0,2"); a vote that chooses nothing deletes the row. A plain table: the UI's SQLite is Qt 4.8's.
+	// extra is each kind's details as JSON, NULL when none. poll_votes is keyed as reactions;
+	// options is the chosen indices joined by "," ("0,2"); an empty vote deletes the row.
 	`ALTER TABLE messages ADD COLUMN extra TEXT;
 CREATE TABLE poll_votes(
   chat TEXT NOT NULL, msg TEXT NOT NULL,
@@ -107,15 +98,10 @@ CREATE TABLE poll_votes(
   options TEXT NOT NULL,
   ts INTEGER NOT NULL,
   PRIMARY KEY(chat, msg, sender));`,
-	// Calls (step 7.2): the Calls tab lists the call rows (kind 13, id call-<call id>) of every chat.
+	// The Calls tab lists call rows (kind 13, id call-<call id>) across chats.
 	`CREATE INDEX messages_by_kind ON messages(kind, ts);`,
-	// Stories, WhatsApp's status posts (stories.go): the Stories tab's rows, apart from messages so that
-	// status@broadcast is no chat in the list. poster is the poster's chat key (identity.go), so a
-	// reply opens their 1:1 chat; name is theirs at receive time. kind is a messages.kind (text, photo
-	// or video), text the caption or a text story's text, extra a text story's colours and font as JSON
-	// (docs/protocol.md). thumb is the inline JPEG, media and media_state are messages' own, path is
-	// the downloaded file in data/stories. seen is ours, set when the viewer shows the story. A story
-	// lives 24 h: ts is the post's time, unix seconds.
+	// Stories live apart from messages so status@broadcast is no chat. poster is the poster's chat
+	// key; kind is a messages.kind; extra is a text story's colours and font as JSON. A story lives 24 h.
 	`CREATE TABLE stories(
   poster TEXT NOT NULL, id TEXT NOT NULL,
   ts INTEGER NOT NULL,
@@ -128,37 +114,29 @@ CREATE TABLE poll_votes(
   seen INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY(poster, id));
 CREATE INDEX stories_by_time ON stories(ts);`,
-	// Who viewed our stories (stories.go): one row per story of ours (stories.poster = 'me') and viewer, from the read
-	// receipt their phone sends. id is the story's, viewer their chat key (as chats.jid), name theirs when the receipt
-	// came (NULL when none is known), ts when they viewed it, unix seconds. The rows go with their story.
+	// One row per story of ours (stories.poster = 'me') and viewer, from their read receipt; viewer is
+	// a chats.jid. The rows are deleted with their story.
 	`CREATE TABLE story_views(
   id TEXT NOT NULL, viewer TEXT NOT NULL,
   name TEXT,
   ts INTEGER NOT NULL,
   PRIMARY KEY(id, viewer));`,
-	// The engine's own small facts (store.go's stateInt), one integer per key; the UI never reads it.
-	// appstate_resync: a chat list that exists was linked before the full app-state sync emitted stars,
-	// muted stories and "Keep chats archived" (session.go), so it fetches the app state once more; a fresh
-	// link has none yet and gets them with its own first sync.
+	// The UI never reads engine_state. appstate_resync makes an existing link fetch the full app state
+	// once more; a fresh link gets it with its first sync.
 	`CREATE TABLE engine_state(key TEXT PRIMARY KEY, value INTEGER NOT NULL);
 INSERT INTO engine_state SELECT 'appstate_resync', 1 WHERE EXISTS (SELECT 1 FROM chats);`,
-	// The posters whose status updates the phone muted (UserStatusMute), mirrored from it: the Stories tab greys
-	// them and leaves them out of its badge. poster is the poster's chat key, as stories.poster has it.
+	// Mirrors the phone's UserStatusMute; poster is as stories.poster.
 	`CREATE TABLE story_muted(poster TEXT PRIMARY KEY);`,
-	// Starred messages (star.go), as the phone's app state has them. ponytail: the Starred page scans messages for
-	// starred = 1, with no index since the UI's SQLite is Qt 4.8's; add one if that gets slow.
+	// ponytail: the Starred page scans messages for starred = 1 unindexed; add an index if that gets slow.
 	`ALTER TABLE messages ADD COLUMN starred INTEGER NOT NULL DEFAULT 0;`,
-	// Translation (translate.go). tr is the translation, '' when there is nothing to show (already in that language,
-	// or no letters), NULL when not asked; tr_lang the language it was made for, tr_from the one the service
-	// detected ('' unknown). An edit clears all three. chats.translate is the language a chat's incoming messages
-	// are shown in, '' off.
+	// tr is '' when there is nothing to show, NULL when not asked; tr_from '' is unknown. An edit
+	// clears all three. chats.translate '' is off.
 	`ALTER TABLE messages ADD COLUMN tr TEXT;
 ALTER TABLE messages ADD COLUMN tr_lang TEXT;
 ALTER TABLE messages ADD COLUMN tr_from TEXT;
 ALTER TABLE chats ADD COLUMN translate TEXT NOT NULL DEFAULT '';`,
-	// Stickers (stickers.go). sticker is the base64 plaintext SHA-256 of a sticker row's file, the name WhatsApp's app
-	// state gives a favourite by; sticker_faves mirrors the phone's favourites, media a mediaInfo as messages.media has
-	// it. The refetch brings the favourites set before this version, as the settings' step did.
+	// sticker is the base64 plaintext SHA-256 of the file, the key app-state favourites use; the
+	// appstate_resync fetches favourites set earlier.
 	`ALTER TABLE messages ADD COLUMN sticker TEXT;
 UPDATE messages SET sticker = json_extract(media, '$.fileSha256') WHERE kind = 5 AND media IS NOT NULL;
 CREATE INDEX messages_sticker ON messages(sticker);
@@ -172,8 +150,7 @@ func openChats(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
-	// ponytail: one connection serialises the engine's own reads and writes; open a separate
-	// read pool if engine-side reads ever wait on writes.
+	// ponytail: one connection serialises reads and writes; add a read pool if reads wait on writes.
 	db.SetMaxOpenConns(1)
 	if err := migrate(db); err != nil {
 		db.Close()

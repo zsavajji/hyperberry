@@ -156,8 +156,7 @@ func cbool(b bool) C.int {
 	return 0
 }
 
-// udsOpen registers the app with the Hub, whose view of our public assets (assets) it needs.
-// fresh is true when the Hub had never seen the app, so nothing of ours is in it.
+// udsOpen: fresh means the Hub had never seen the app, so it holds nothing of ours.
 func udsOpen(assets string) (fresh bool, err error) {
 	a := C.CString(assets)
 	defer C.free(unsafe.Pointer(a))
@@ -168,12 +167,9 @@ func udsOpen(assets string) (fresh bool, err error) {
 	return f != 0, nil
 }
 
-// udsClose drops the connection to the Hub; the next udsOpen registers again.
 func udsClose() { C.hb_uds_close() }
 
-// udsAccount adds the Hub account, with the item menu's actions, or removes it with its items.
-// ponytail: the action titles follow the phone's language when the account is added; a later
-// change shows the old ones until a re-link.
+// ponytail: action titles follow the phone's language when the account is added; re-add it on a locale change if needed.
 func udsAccount(add bool) error {
 	read, unread := "Mark as read", "Mark as unread"
 	if add && C.hb_italian() != 0 {
@@ -185,7 +181,6 @@ func udsAccount(add bool) error {
 	return udsErr(C.hb_uds_account(C.longlong(hubAccount), cbool(add), r, u))
 }
 
-// udsItem adds or, with add false, updates one chat's item.
 func udsItem(it hubItem, add bool) error {
 	id, title, body := C.CString(it.id), C.CString(it.title), C.CString(it.body)
 	defer C.free(unsafe.Pointer(id))
@@ -195,7 +190,6 @@ func udsItem(it hubItem, add bool) error {
 		C.int(it.unread), C.longlong(it.ts), cbool(it.alert)))
 }
 
-// udsRemove takes one chat's item out of the Hub.
 func udsRemove(id string) error {
 	s := C.CString(id)
 	defer C.free(unsafe.Pointer(s))

@@ -5,14 +5,11 @@ import (
 	"strings"
 )
 
-// callItemID is the Hub id of the item for a ringing call from chat: apart from the chat's own
-// item, which a missed call later updates through its row. hubChat finds the chat in both.
+// callItemID is apart from the chat's own item, which a missed call later updates.
 func callItemID(chat string) string { return "call_" + hex.EncodeToString([]byte(chat)) }
 
-// callRing puts the "Incoming voice call" item (a group's: "Incoming group voice call") in the
-// Hub, alerting. Like the chat items it lives on the notifier's thread; unlike them it isn't kept
-// in hub.json: it lasts as long as the ringing. ponytail: an engine that dies while ringing leaves the item behind; it goes with the
-// account on the next unlink.
+// callRing's item isn't kept in hub.json: it lasts as long as the ringing.
+// ponytail: an engine that dies while ringing leaves the item until the account goes at the next unlink.
 func (n *Notifier) callRing(chat, title string, ts int64, group bool) {
 	n.queue(func() {
 		n.ensureAccount()
@@ -43,7 +40,6 @@ func (n *Notifier) callRing(chat, title string, ts int64, group bool) {
 	}, "the call item")
 }
 
-// callEnd takes the ringing call's item out.
 func (n *Notifier) callEnd(chat string) {
 	n.queue(func() {
 		if !n.opened() {

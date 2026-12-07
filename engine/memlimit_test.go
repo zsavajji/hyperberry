@@ -17,7 +17,6 @@ func TestGoMemLimit(t *testing.T) {
 	}
 }
 
-// The test process has some limit or none; reading must not fail or raise it above the hard one.
 func TestReadMemMB(t *testing.T) {
 	if n := readMemMB(waLog.Noop); n < 0 {
 		t.Errorf("%d", n)

@@ -7,12 +7,11 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// memMB is the engine's RLIMIT_DATA in MiB as it started, after raising the soft limit to the hard one; 0 for none
-// or unread. The link body carries it: the UI offers the headless-mem addon when it is below 128 (30 is the stock cap).
+// memMB is RLIMIT_DATA in MiB after the raise, 0 for none or unread. The UI offers the headless-mem
+// addon below 128 (30 is the stock cap).
 var memMB int
 
-// readMemMB reads RLIMIT_DATA, raises the soft limit to the hard one when it is lower, logs both, and returns the
-// soft limit in MiB (0 for infinity or unreadable). syscall has RLIMIT_DATA, Setrlimit and RLIM_INFINITY on qnx too.
+// readMemMB raises the soft limit to the hard one and returns it in MiB, 0 for infinity or unreadable.
 func readMemMB(log waLog.Logger) int {
 	var r syscall.Rlimit
 	if err := syscall.Getrlimit(syscall.RLIMIT_DATA, &r); err != nil {
@@ -44,8 +43,7 @@ func readMemMB(log waLog.Logger) int {
 	return int(r.Cur >> 20)
 }
 
-// goMemLimit is Go's soft memory limit for a cap of memMB: four fifths of it, so the collector works harder well
-// before the OS kills us (30 MiB gives 24, 128 gives 102). 24 MiB when the cap is unknown.
+// goMemLimit is four fifths of the cap, so the collector works harder well before the OS kills us.
 func goMemLimit(memMB int) int64 {
 	if memMB > 0 {
 		return int64(memMB) << 20 / 5 * 4

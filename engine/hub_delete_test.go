@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// The Hub's Delete (step 5.8c): the item goes, the chat stays. The fake hub and helpers are in
-// notifier_test.go.
-
-// hubItems reads the chats hub.json says have an item.
 func hubItems(t *testing.T, st *Store) []string {
 	t.Helper()
 	var hs hubState
@@ -27,7 +23,6 @@ func TestHubDelete(t *testing.T) {
 	msg(s, 3, "one")
 	flush(t, st)
 	h.take()
-	// The Hub's Delete takes the item and nothing else: the chat keeps its row and unread count.
 	runHub(st, invocation{action: hubDelete, uri: "pim:" + hubItemID(chat)})
 	flush(t, st)
 	if it := only(t, h.take(), "remove"); it.id != hubItemID(chat) {
@@ -37,17 +32,14 @@ func TestHubDelete(t *testing.T) {
 		t.Errorf("hub.json still has %v", items)
 	}
 	eventually(t, st, 1, "SELECT count(*) FROM chats WHERE jid = ? AND unread = 1", chat)
-	// Its next message brings the item back as a new one.
 	msg(s, 3, "two")
 	flush(t, st)
 	item(t, only(t, h.take(), "add"), 3, "two", 2, true)
-	// The Hub asked, so the remove goes even for an item hub.json lost track of; an invocation
-	// with no chat in it does nothing.
+	// The remove goes even for an item hub.json lost track of.
 	runHub(st, invocation{action: hubDelete, data: []byte(`{"id":"` + hubItemID(simChats[2].jid) + `"}`)},
 		invocation{action: hubDelete, uri: "pim:nothing"})
 	flush(t, st)
 	only(t, h.take(), "remove")
-	// With "Hub Delete deletes the chat" on, the chat goes too, as the chat list's Delete.
 	if _, err := st.nt.setPrefs([]byte(`{"hubDeleteChat":true}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +74,6 @@ func TestHubGoneNote(t *testing.T) {
 	if !n.gone {
 		t.Errorf("note %+v: want gone", n)
 	}
-	// Merged with the add before it, it still adds nothing for a chat with no item.
 	h := &fakeHub{}
 	h.install(t)
 	if got := ops(notifier(h, t.TempDir(), func(nt *Notifier) { nt.send(map[string]note{"a": n}) })); got != "open" {
@@ -90,7 +81,7 @@ func TestHubGoneNote(t *testing.T) {
 	}
 }
 
-// An account added by an older build has the old actions: it is added again, once.
+// An account with old actions is added again, once.
 func TestHubActionsReadded(t *testing.T) {
 	h := &fakeHub{}
 	h.install(t)
@@ -110,7 +101,6 @@ func TestHubActionsReadded(t *testing.T) {
 	if got := ops(notifier(h, dir, func(n *Notifier) { n.link() })); got != "open" {
 		t.Errorf("current account: %s", got)
 	}
-	// A change to a chat whose item went with the old account does nothing; a message adds it.
 	os.WriteFile(state, []byte(old), 0o600)
 	nt := note{title: "A", unread: 1, ts: 100}
 	if got := ops(notifier(h, dir, func(n *Notifier) { n.send(map[string]note{chat: nt}) })); got != "open account- account+" {
