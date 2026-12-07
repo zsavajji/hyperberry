@@ -8,13 +8,11 @@
 #define NV12_NEON 1
 #endif
 
-// Turning a linear NV12 picture upright (step 7c.3): the peer's frames come with the quarter turns
-// that make them upright, and Screen's window draws a buffer as it is. Header-only and free of Qt so
-// app/tests/rotate_test.cpp builds on the Mac.
+// Turns a linear NV12 picture upright: Screen's window draws a buffer as it is. Header-only and free
+// of Qt so app/tests/rotate_test.cpp builds on the Mac.
 
-// The destination's columns x0..x1-1 of rows y0..y1-1, one element at a time. It is read off in
-// order, row by row, because the window's buffer is write-only to the CPU and a scattered write is
-// the slow one; the source is walked by steps that are set once per turn.
+// The destination's columns x0..x1-1 of rows y0..y1-1, written in order: the window's buffer is
+// write-only to the CPU and a scattered write is the slow one.
 template <typename T>
 inline void rotateRect(const unsigned char *first, ptrdiff_t perX, ptrdiff_t perY, int x0, int x1,
                        int y0, int y1, unsigned char *dst, int dstStride)

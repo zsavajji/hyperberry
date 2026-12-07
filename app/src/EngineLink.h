@@ -13,31 +13,25 @@
 #include <QTimer>
 #include <QVariantMap>
 
-// v with the doubles that are whole numbers made integers, in maps and lists too: what the engine's JSON needs of QML's
-// numbers. EngineLink::send does it to every request, and Outbox to the entries it writes.
+// Whole-number doubles made integers, in maps and lists too: the engine's integer fields refuse QML's doubles.
 QVariant wholeNumbers(const QVariant &v);
 
-// The UI's side of the engine link, following docs/protocol.md. It reconnects and restarts the
-// engine by itself: it retries every 500 ms and sends START at most every 1 s.
+// Reconnects and restarts the engine by itself; START goes at most every 1 s.
 class EngineLink : public QObject
 {
     Q_OBJECT
     // True once the engine answered hello; false while it's down or restarting.
     Q_PROPERTY(bool connected READ connected NOTIFY connectedChanged)
-    // The link body of docs/protocol.md (state, conn, qr, code, me, name), as last received.
+    // The link body (state, conn, qr, code, me, name), as last received.
     Q_PROPERTY(QVariantMap link READ link NOTIFY linkChanged)
-    // The connection to WhatsApp: offline, connecting or ready.
+    // offline, connecting or ready.
     Q_PROPERTY(QString conn READ conn NOTIFY connChanged)
-    // True when the last link state was ready. Kept in settings.ini, so a cold start shows the
-    // chat list at once, before the engine answers (PLAN.md §12).
+    // Kept in settings.ini so a cold start shows the chat list before the engine answers.
     Q_PROPERTY(bool linked READ linked NOTIFY linkedChanged)
-    // The last request that failed, {cmd, code, message}: the engine's error code, or "no_engine"
-    // when the engine was down or went down before replying; message is English, for logs. A
-    // property so that pages bind to it and nothing stays connected to a destroyed page. Empty
-    // until a failure; request() of the same cmd clears it.
+    // {cmd, code, message}: code is the engine's or "no_engine"; message is English, for logs. A property
+    // so nothing stays connected to a destroyed page. request() of the same cmd clears it.
     Q_PROPERTY(QVariantMap failure READ failure NOTIFY failureChanged)
-    // The live call, the last `call` event's {id, chat, out, state, reason, since} (docs/plan/phase7.md);
-    // empty until the first call. After state "ended" it stays until the next call.
+    // The last `call` event's {id, chat, out, state, reason, since}; after "ended" it stays until the next call.
     Q_PROPERTY(QVariantMap call READ call NOTIFY callChanged)
 public:
     explicit EngineLink(QObject *parent = 0);
@@ -55,7 +49,7 @@ public:
     bool linked() const;
     QVariantMap failure() const;
     QVariantMap call() const;
-    // Where the engine listens and the token its hello wants, as last read from engine.json (0 and "" before the first read): the audio link (CallAudio) says hello itself.
+    // As last read from engine.json (0 and "" before); the call links say hello with them.
     int port() const { return m_port; }
     QString token() const { return m_token; }
     // Whether the app is on screen full size; thumbnail and invisible both mean false.
@@ -64,19 +58,15 @@ public:
     // The chat page on screen, "" for none. Sends ui.state.
     void setOpenChat(const QString &jid);
 
-    // Connects, starting the engine first when it isn't running. Call once, from main().
+    // Call once, from main().
     void start();
 
-
-    // Sends a request (docs/protocol.md "Requests"); a failure shows in failure. Returns the
-    // request id, "" when the engine isn't connected. The sends that make a message of ours go through Outbox.
+    // A failure shows in failure. Returns the request id, "" when the engine isn't connected.
+    // Message sends go through Outbox.
     Q_INVOKABLE QString request(const QString &cmd, const QVariantMap &args);
-    // request() for something the user didn't ask for (a sticker fetched as its row is drawn): a
-    // failure, and an engine that's down, are logged but never put in failure, so no page shows them.
-    // Returns the request id, "" when the engine isn't connected (then nothing was sent).
+    // For background fetches: failures are logged, never put in failure. "" when not connected.
     QString requestQuiet(const QString &cmd, const QVariantMap &args);
-    // Shows a failure of cmd as the one the UI reports (failure): what request() does for an error, for a caller that sent
-    // quietly and decides itself which failures are the user's to see.
+    // Puts a failure in failure, for a caller that sent quietly.
     void fail(const QString &cmd, const QString &code, const QString &message);
 
 signals:
@@ -97,16 +87,14 @@ signals:
     void typing(const QString &chat, const QString &who, bool on, bool voice);
     // A presence event; lastSeen in unix seconds, 0 when hidden.
     void presence(const QString &chat, bool online, qint64 lastSeen);
-    // A media.progress event: the file of message id of the chat has done of size bytes (size 0 when unknown).
+    // A media.progress event; size 0 when unknown.
     void mediaProgress(const QString &chat, const QString &id, qint64 done, qint64 size);
     // A photo event: a group member's small picture arrived, "" when they have none.
     void photo(const QString &jid, const QString &path);
-    // A successful reply to a request, hello's excepted: its id (request()'s return value), the
-    // cmd and the result. For C++ objects only: a connection ends with its object, so nothing
-    // stays connected to a destroyed page (as with failure).
+    // A successful reply, hello's excepted. For C++ objects only: a connection ends with its object, so
+    // nothing stays connected to a destroyed page.
     void replied(const QString &id, const QString &cmd, const QVariant &result);
-    // A failed request, every one (the quiet ones too, which `failure` leaves out): its id, the cmd and the engine's
-    // error code, or "no_engine" when the engine went down before it replied. For C++ objects only, as `replied`.
+    // Every failed request, quiet ones too; code is the engine's or "no_engine". For C++ objects only.
     void failed(const QString &id, const QString &cmd, const QString &code);
     void linkedChanged();
     void failureChanged();
@@ -134,7 +122,7 @@ private:
 
     QTcpSocket m_socket;
     QTimer m_retry;
-    int m_retryDelay; // ms; see RetryMinMs in EngineLink.cpp
+    int m_retryDelay; // ms, doubled per refused START
     bb::system::InvokeManager *m_invoker;
     QElapsedTimer m_invokedAt;
     QString m_token;

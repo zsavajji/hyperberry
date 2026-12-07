@@ -6,9 +6,7 @@
 #include <QDebug>
 #include <QMutexLocker>
 
-// The output side of VideoDecoder: the port's description, its buffers, and the thread that hands
-// the decoded pictures to the sink.
-
+// VideoDecoder's output side: the port, its buffers, and the thread that hands pictures to the sink.
 
 void VideoDecoder::readOutputPort()
 {
@@ -105,8 +103,7 @@ void VideoDecoder::deliver(const Filled &filled)
     }
 }
 
-// Every output buffer is back with us (FillBufferDone puts each in m_filled, the port being
-// disabled returns the ones the decoder held). False after ms.
+// Disabling the port makes the decoder return the buffers it holds into m_filled. False after ms.
 bool VideoDecoder::waitOutputReturned(int ms)
 {
     const double end = nowMs() + ms;
@@ -120,10 +117,8 @@ bool VideoDecoder::waitOutputReturned(int ms)
     return true;
 }
 
-// The decoder learned the real picture size (or its crop). A crop alone keeps the port: read the
-// new size. Else disable the output port, free its buffers once the decoder has handed them all
-// back (freeing one it still held stalled the disable on the Q10, 0.0.1.202: the picture stopped
-// after one frame), read the new definition, enable it and allocate again (what h264il did; 270 ms).
+// A crop alone keeps the port. Otherwise the buffers are freed only once the decoder has handed them all
+// back: freeing one it still holds stalls the disable. The whole reconfiguration takes about 270 ms.
 void VideoDecoder::reconfigureOutput(unsigned index)
 {
     if (index == OMX_IndexConfigCommonOutputCrop) {

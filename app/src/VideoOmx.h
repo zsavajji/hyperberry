@@ -1,8 +1,7 @@
 #ifndef VIDEOOMX_H
 #define VIDEOOMX_H
 
-// Small helpers VideoDecoder's two source files share.
-
+// Helpers shared by VideoDecoder's two source files.
 
 #include "VideoDecoder.h"
 

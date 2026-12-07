@@ -9,21 +9,18 @@
 
 class EngineLink;
 
-// The audio of the live call (docs/plan/phase7.md, "The audio link"): the microphone and the
-// speaker belong to the UI process, the engine keeps the codec. start() opens a second loopback
-// connection to the engine, says hello with the call's id, then two threads move raw PCM (16 kHz
-// mono s16le, 60 ms frames of 1920 bytes) between that socket and libasound. Nothing here runs or
-// blocks on the UI thread except stop(), which joins the threads (at most about one frame).
+// Mic and speaker live in the UI process, the codec in the engine: two threads move raw PCM (16 kHz
+// mono s16le, 60 ms frames of 1920 bytes) between a second loopback link and libasound.
+// Only stop() blocks the UI thread, for at most about one frame.
 class CallAudio : public QObject
 {
     Q_OBJECT
-    // While true the microphone's frames are sent as zeros.
+    // While true the microphone's frames are still sent, as zeros.
     Q_PROPERTY(bool muted READ muted WRITE setMuted NOTIFY mutedChanged)
-    // Route to the loudspeaker; false is the earpiece (the handset, voice calls' default).
+    // false is the earpiece, voice calls' default.
     Q_PROPERTY(bool speaker READ speaker WRITE setSpeaker NOTIFY speakerChanged)
     // True from the engine's hello reply until both threads have ended.
     Q_PROPERTY(bool running READ running NOTIFY runningChanged)
-    // The call the audio belongs to; "" when not running.
     Q_PROPERTY(QString callId READ callId NOTIFY runningChanged)
 public:
     explicit CallAudio(EngineLink *engine, QObject *parent = 0);
@@ -36,7 +33,7 @@ public:
     void setMuted(bool on);
     void setSpeaker(bool on);
 
-    // Replaces any earlier audio. Returns at once: the connection and the devices open on the thread.
+    // Replaces any earlier audio; returns at once, the link and the devices open on the thread.
     Q_INVOKABLE void start(const QString &callId);
     // Safe to call twice, and when nothing runs.
     Q_INVOKABLE void stop();
@@ -50,7 +47,6 @@ private slots:
     void setRunning(bool on);
 
 private:
-    // One QThread type for both loops; run() calls back into the owner.
     class Worker : public QThread
     {
     public:
@@ -67,7 +63,7 @@ private:
     void captureLoop();
     bool openLink();
     void closeLink();
-    // Opens the PCM of one direction; false after logging why. frag is the fragment size in bytes.
+    // Logs why on failure; *frag gets the granted fragment size in bytes.
     bool openPcm(bool capture, void **pcm, unsigned int *handle, int *frag);
     void closePcm(bool capture, void **pcm, unsigned int *handle);
     void applyRoute(unsigned int handle);

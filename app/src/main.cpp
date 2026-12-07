@@ -50,15 +50,11 @@
 
 using namespace bb::cascades;
 
-// qDebug and qWarning, QML's errors included, go nowhere on the phone by themselves: they go to
-// the system log, where `slog2info -b hyperberry` shows them, and to data/logs/ui.log. The file
-// outlives the process: the system recycles a closed app's log within minutes, and a freeze on
-// 0.0.1.132 left nothing to read (Q10, 2026-11-02).
+// qDebug and qWarning, QML's errors included, go to slog2 (`slog2info -b hyperberry`) and to data/logs/ui.log,
+// which outlives the process: the system recycles a closed app's slog2 buffer within minutes.
 static slog2_buffer_t logBuffer;
 static bool toSlog = false;
-// A start whose scene is set later than this (ms) is slow, and the address book's first read then waits SlowBookWaitMs.
-// Through the launcher the scene is set at 1.3 to 1.5 s (Tengram on the Classic, 1.0.2.129, two starts; HyperBerry's own
-// have not been taken).
+// A start whose scene is set later than this (ms) is slow; the address book's first read then waits SlowBookWaitMs.
 static const int SlowStartMs = 2000;
 static const int SlowBookWaitMs = 15000;
 static FILE *logFile = 0;
@@ -90,7 +86,7 @@ static void startLog()
     toSlog = slog2_register(&config, &logBuffer, 0) == 0;
     const QString path = QDir::homePath() + "/logs/ui.log";
     QDir().mkpath(QFileInfo(path).path());
-    // ponytail: rotated at start only, so one long run can pass 256 KB; the UI writes little.
+    // ponytail: rotated at start only, so one long run can pass 256 KB; rotate on write if that matters.
     if (QFileInfo(path).size() > 256 * 1024) {
         QFile::remove(path + ".1");
         QFile::rename(path, path + ".1");
@@ -116,8 +112,7 @@ static int sinceLaunch()
     return int((qint64(now.tv_sec) * 1000000000LL + now.tv_nsec - qint64(info.start_time)) / 1000000);
 }
 
-// A QML error otherwise quits the app at start with nothing to show: write it where the user
-// can find it (File Manager > misc, or the app's data folder).
+// A QML error otherwise quits the app at start with nothing to show: written to shared/misc, else the data folder.
 static bool loaded(QmlDocument *document, const char *name)
 {
     if (!document->hasErrors())
@@ -136,23 +131,18 @@ Q_DECL_EXPORT int main(int argc, char **argv)
 {
     Application app(argc, argv);
     startLog();
-    // The sources are UTF-8; Qt 4 reads tr() and C-string literals as Latin-1 unless told, and
-    // "typing…" showed as "typingà|" (Q10, 2026-10-31).
+    // The sources are UTF-8; Qt 4 reads tr() and C-string literals as Latin-1 unless told.
     QTextCodec::setCodecForTr(QTextCodec::codecForName("UTF-8"));
     QTextCodec::setCodecForCStrings(QTextCodec::codecForName("UTF-8"));
-    // The phone's language, once at start (no live switching): the .qm is in the bar's assets, and
-    // English, the source text, has none. Before the QML loads, whose qsTr reads it then.
-    // Not applicationDirPath(): that is the launcher's /bin now; the bar's folder is app/native under
-    // the working directory.
+    // Once at start, before the QML loads; English, the source text, has no .qm. Not applicationDirPath():
+    // that is the launcher's /bin; the bar's folder is app/native under the working directory.
     QTranslator translator;
     const QString language = bb::system::LocaleHandler(bb::system::LocaleType::Messages).locale().name().section('_', 0, 0);
     if (translator.load("hyperberry_" + language, QDir::currentPath() + "/app/native/assets/translations"))
         app.installTranslator(&translator);
     EngineLink engine(&app);
     engine.setLanguage(language); // before engine.start(): the hello sends it
-    // Nothing else starts the engine (no boot start, user 2026-10-29), so the UI starts it on open, and
-    // again whenever the link drops. First of all, before the models and the QML: the engine comes up
-    // while they load (it went last, and connected 1.2 s after the scene was set; Q10, 0.1.1.307).
+    // Nothing else starts the engine. First of all, so it comes up while the models and the QML load.
     engine.start();
     Outbox outbox(&engine, &app);
     ContactBook book(&engine, &app);
@@ -169,14 +159,13 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     QrImage qr(&app);
     Settings settings(&engine, &app);
     MemoryPatch memPatch(&app);
-    // Our camera's size and aspect follow Settings > Data and storage > Calls, also during a call.
+    // The camera's size and aspect follow the settings, also during a call.
     callVideo.setQuality(settings.videoQuality());
     QObject::connect(&settings, SIGNAL(videoQualityChanged(int)), &callVideo, SLOT(setQuality(int)));
     callVideo.setCrop(settings.cameraCrop());
     QObject::connect(&settings, SIGNAL(cameraCropChanged(bool)), &callVideo, SLOT(setCrop(bool)));
-    // With a Hub account (step 5.7) instant previews become possible, but BB10 starts them off,
-    // and 5.6's try left the LED off: both on by default, as BBTelega does. apply() leaves alone
-    // what the user has changed in Settings -> Notifications (Q10, 0.0.1.100).
+    // BB10 starts instant previews and the LED off: both on by default. apply() leaves alone what was
+    // changed in Settings -> Notifications.
     bb::platform::NotificationDefaultApplicationSettings notifyDefaults;
     notifyDefaults.setPreview(bb::platform::NotificationPriorityPolicy::Allow);
     notifyDefaults.setLed(bb::platform::NotificationPolicy::Allow);
@@ -185,7 +174,7 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     OpenRequests openRequests(engine.invoker(), &app);
     Invites invites(&engine, &app);
 
-    // bb.cascades has no Timer: the call screen's clock and its 2 s close (step 7.4).
+    // bb.cascades has no Timer.
     qmlRegisterType<QTimer>("hyperberry", 1, 0, "Timer");
     qmlRegisterType<ChatController>("hyperberry", 1, 0, "ChatController");
     qmlRegisterType<ChatRows>("hyperberry", 1, 0, "ChatRows");
@@ -214,8 +203,7 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     document->documentContext()->setContextProperty("screenWidth", bb::device::DisplayInfo().pixelSize().width());
     // How far a tall screen (the Z10's 1280) runs above that stage: the caller's picture fills it.
     document->documentContext()->setContextProperty("screenHeight", bb::device::DisplayInfo().pixelSize().height());
-    // The Passport's fifth bigger (CardStyle.h): every ui.du and font percentage takes zoom, every
-    // ui.px from 3 px pxZoom.
+    // The Passport's fifth bigger: every ui.du and font percentage takes zoom, every ui.px from 3 px pxZoom.
     document->documentContext()->setContextProperty("zoom", Card::zoom());
     document->documentContext()->setContextProperty("pxZoom", Card::pxZoom());
     document->setContextProperty("proximity", &proximity);
@@ -236,12 +224,9 @@ Q_DECL_EXPORT int main(int argc, char **argv)
         return 1;
     app.setScene(root);
     const int sceneAt = sinceLaunch();
-    // The address book's first read makes the phone's contacts service work at a higher priority than the UI thread:
-    // on a start that is already slow it stalled the UI over a second (Tengram, the Classic, 2026-11-24: the plain
-    // executable's scene at 5.8 to 7.2 s against 4.0 to 4.8; HyperBerry's own have not been taken). Such a start
-    // reads the book once things have settled.
-    // ponytail: SlowStartMs is from Tengram's two starts through the launcher, and no slow one has been seen yet: set it
-    // again from measured starts (sceneAt; its line is gone from ui.log) if a "stalled" line follows a start it let through.
+    // The address book's first read runs the contacts service above the UI thread's priority and stalls an
+    // already slow start for over a second, so such a start reads it once things have settled.
+    // ponytail: SlowStartMs is a guess; retune it from sceneAt if a "stalled" line follows a start it let through.
     const bool slow = sceneAt > SlowStartMs;
     if (slow)
         qDebug("ui: a slow start, the contact book waits %d s", SlowBookWaitMs / 1000);

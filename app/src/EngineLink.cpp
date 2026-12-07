@@ -13,9 +13,7 @@
 using namespace bb::data;
 using namespace bb::system;
 
-// The wait before the next try at reaching the engine. A background app can't invoke, so while
-// the engine was down a try every 500 ms kept the phone busy for 18 hours (Q10, 2026-11-03: 55,560
-// refused STARTs). Each refusal doubles the wait, and coming back to fullscreen retries at once.
+// A background app can't invoke, so each refused START doubles the wait; coming back fullscreen retries at once.
 static const int RetryMinMs = 500;
 static const int RetryMaxMs = 60000;
 
@@ -29,9 +27,7 @@ EngineLink::EngineLink(QObject *parent)
     , m_conn("offline")
     , m_fullscreen(true) // the app opens fullscreen
 {
-    // Qt 4.8's QElapsedTimer has no constructor: left alone it holds stack garbage, which can
-    // read as "a START went out just now" on every retry, and the engine never starts (Q10,
-    // 2026-10-31: stuck on "Starting…" until the app was reopened).
+    // Qt 4.8's QElapsedTimer has no constructor: its garbage can read as "a START just went out" forever.
     m_invokedAt.invalidate();
     m_linked = QSettings(QDir::homePath() + "/settings.ini", QSettings::IniFormat).value("linked").toBool();
     m_retry.setSingleShot(true);
@@ -99,9 +95,8 @@ void EngineLink::setOpenChat(const QString &jid)
     sendUiState();
 }
 
-// openChat counts only while fullscreen: the notifier must speak up for a chat that's open but
-// minimised. Skipped while down, and before linking, when the engine refuses it (unlinked) and
-// that failure would hide the linking page's own; the hello and the link turning ready send it.
+// openChat counts only while fullscreen, so the notifier speaks for a minimised chat. Skipped before
+// linking: the engine refuses it and that failure would hide the linking page's own.
 void EngineLink::sendUiState()
 {
     if (!m_connected || !m_linked)
@@ -114,7 +109,6 @@ void EngineLink::sendUiState()
 
 void EngineLink::tryConnect()
 {
-    // Resets a socket left by the last try.
     m_socket.abort();
     int port = 0;
     QFile file(QDir::homePath() + "/engine.json");
@@ -149,8 +143,7 @@ void EngineLink::socketConnected()
 
 void EngineLink::startEngine()
 {
-    // A START that reaches an engine still exiting is lost (2.2: about 0.5 s), so another goes
-    // soon; a spare one is harmless.
+    // A START that reaches an engine still exiting (about 0.5 s) is lost, so another may follow; a spare is harmless.
     if (m_invokedAt.isValid() && m_invokedAt.elapsed() < 1000)
         return;
     InvokeRequest request;
@@ -374,9 +367,6 @@ QString EngineLink::post(const QString &cmd, const QVariantMap &args)
     return id;
 }
 
-// QML hands every number over as a double, which JsonDataAccess doesn't write as a plain
-// integer, and the engine's integer fields refuse anything else: the 8-hour mute's unix time
-// never took (Q10, 0.0.1.87). Whole numbers go as integers.
 QVariant wholeNumbers(const QVariant &v)
 {
     if (v.type() == QVariant::Double) {

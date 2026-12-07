@@ -66,15 +66,11 @@ static const char *statusName(camera_devstatus_t s)
     }
 }
 
-// The knob for a picture the peer sees sideways: added to the quarter turns the camera's native
-// orientation gives. The Q10 hasn't told us yet (the camera reported frameorientation 0 in portrait,
-// and the SDK says rotation 0 gives upright buffers on a phone whose native orientation is 90, so
-// the true count may be less than native/90): if the peer sees us turned, try 1, 2 or 3 (3 is -1).
+// Added to the native orientation's quarter turns; if the peer sees us turned, try 1, 2 or 3 (3 is -1).
 static const int CalibrationTurns = 0;
 
-// Where the NAL units of an Annex-B buffer are: the payload start (past the 3-byte start code) of
-// each, so the type is the byte there & 31. ponytail: a start code is 00 00 01; the extra leading
-// zero of a 4-byte one stays in the previous NAL's tail, harmless to the decoder.
+// The payload start of each NAL unit (past the 00 00 01), so the type is the byte there & 31.
+// ponytail: 3-byte start codes only; a 4-byte one's extra zero stays in the previous NAL's tail.
 static QList<int> nalStarts(const QByteArray &d)
 {
     QList<int> out;
@@ -162,9 +158,8 @@ bool CameraEncoder::start(bool front, int width, int height, int fps, int bitrat
         return false;
     }
     qDebug("camera: opened the %s camera", front ? "front" : "rear");
-    // How far clockwise the sensor sits from the screen: the peer turns our frames back by it. If
-    // the camera won't say, a guess stands in: a phone's rear sensor sits 90 degrees clockwise, its
-    // front one 270 (unverified on the Q10).
+    // How far clockwise the sensor sits from the screen; the peer turns our frames back by it.
+    // Fallback guess: rear 90 degrees, front 270.
     uint32_t native = 0;
     if (camera_get_native_orientation(m_handle, &native) == CAMERA_EOK) {
         qDebug("camera: native orientation %u degrees", unsigned(native));
@@ -179,8 +174,7 @@ bool CameraEncoder::start(bool front, int width, int height, int fps, int bitrat
     m_pps.clear();
     resetStats();
 
-    // Rotation 0: the sensor's own orientation. What the camera says it is goes out per frame
-    // (frameorientation, logged for the first), and a call sends it as our orientation.
+    // Rotation 0: the sensor's own orientation.
     const uint32_t w = width, h = height, rotation = 0;
     const double rate = fps;
     if (!camera_has_feature(m_handle, CAMERA_FEATURE_VIDEO)) {
@@ -192,8 +186,7 @@ bool CameraEncoder::start(bool front, int width, int height, int fps, int bitrat
         fail("camera_set_vf_mode(VIDEO)", e); // not fatal: the default mode may take video too
     }
     logCapabilities();
-    // The viewfinder window is made by the library in our group, named for the control. A preview
-    // that is the video (this camera's PREVIEWISVIDEO) must match it in size and rotation.
+    // With PREVIEWISVIDEO the viewfinder must match the video in size and rotation.
     if ((e = camera_set_vf_property(m_handle,
                                     CAMERA_IMGPROP_WIN_GROUPID, group.constData(),
                                     CAMERA_IMGPROP_WIN_ID, vfId.constData(),
@@ -216,8 +209,7 @@ bool CameraEncoder::start(bool front, int width, int height, int fps, int bitrat
         stop();
         return false;
     }
-    // Baseline for the peer's decoders; the interval is in frames. Rate control and level stay the
-    // camera's own (a refused profile is logged, not fatal).
+    // Baseline for the peer's decoders; the interval is in frames. A refusal is logged, not fatal.
     if ((e = camera_set_videoencoder_parameter(m_handle,
                                                CAMERA_H264AVC_PROFILE, CAMERA_H264AVC_PROFILE_BASELINE,
                                                CAMERA_H264AVC_BITRATE, bitrate,

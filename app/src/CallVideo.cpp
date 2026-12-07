@@ -17,22 +17,18 @@
 #include <QMetaObject>
 #include <QMutexLocker>
 
-// The picture both ways. Each is a knob. A size or frame rate the decoder isn't told right costs a
-// 270 ms output reconfiguration. Width and Height are the decoder's and the window's, and stay: the
-// decoder follows the peer's size by itself (their camera is another Q10, or a phone whose encoder
-// meowcaller negotiated down to 640x480). Our camera's size is the step's (Steps), at the same frame
-// rate and keyframe interval.
+// The decoder's and window's size; the decoder follows the peer's size by itself, but a size or frame
+// rate it isn't told right costs a 270 ms output reconfiguration.
 static const int Width = 640, Height = 480;
 static const int Fps = 15;               // the peer's, for the decoder
-// Our camera: 30 fps while the allowance holds 640x480 or more, 15 at the low step, where 30 would halve
-// each frame's bits (the user found 15 choppy, 2026-11-20; the camera lists 30 down to 5).
+// 15 fps at the low step, where 30 would halve each frame's bits; the camera lists 30 down to 5.
 static const int CameraFps = 30, LowStepFps = 15;
-// Our IDR interval; also the longest a lost frame shows when the peer doesn't ask for one. 4 s, not 2:
-// at 128 kbit/s an IDR every 2 s took most of the budget (2026-11-20).
+// Our IDR interval, also the longest a lost frame shows when the peer doesn't ask for one; at
+// 128 kbit/s an IDR every 2 s takes most of the budget.
 static const int KeyframeSeconds = 4;
 static const int MaxUnit = 256 * 1024;  // sizes the decoder's input buffers: a 640x480 IDR is a few tens of KB
 
-// A record is a 16-byte little-endian header and the payload (docs/protocol2.md); a longer one ends the link.
+// A record is a 16-byte little-endian header and the payload; a longer one ends the link.
 static const int HeaderBytes = 16;
 static const quint32 MaxRecord = 1 << 20;
 
@@ -40,13 +36,9 @@ static const int PollMs = 20;           // how often the camera thread looks at 
 static const int RetryMs = 3000;        // a camera that would not open is not tried again sooner
 static const int TickMs = 500;          // picture size check
 
-// Our camera follows the bandwidth the peer allows us (the engine's type-3 record, WhatsApp's RTCP PRST
-// about every 5 s), in steps of size. floorBps: below it for StepDownMs, the camera goes down a step.
-// enterBps: the allowance it needs, for StepUpMs, to come up into this step from the one below it.
-// capBps: the most the camera is set to at this step. Settings' videoQuality caps the size: the step
-// never has a lower index than it. With the 9:16 crop on, every step's camera is the portrait size
-// below, so a step then changes the bit rate only. The floors, entries, caps and StepDownMs are
-// Tengram's (its Gate V3), where they follow Telegram's estimate.
+// Our camera follows the peer's allowance (WhatsApp's RTCP PRST, about every 5 s) in steps of size.
+// floorBps: below it for StepDownMs, go down a step. enterBps: needed for StepUpMs to come up into this
+// step from the one below. capBps: the most the camera is set to at this step.
 struct Step
 {
     int width, height;
@@ -58,15 +50,13 @@ static const Step Steps[] = {
     { 320, 240, 300000, 0, 0 },
 };
 static const int StepCount = 3;
-static const int PortraitWidth = 352, PortraitHeight = 640; // the camera's own 9:16 size (listed by the Q10's front camera)
-static const int StartStep = 1;         // the camera starts at 640x480 (or at the cap, if that is smaller)
+static const int PortraitWidth = 352, PortraitHeight = 640; // the camera's own 9:16 size
+static const int StartStep = 1;         // or the cap, if that is smaller
 static const int StepDownMs = 2000;     // the allowance below the floor this long
-// Android's estimate for our video starts low and ramps up about 35 % every 5 s (157k, 212k, 316k, 425k,
-// 627k bit/s on 2026-11-20): at 157k the 250k floor sent us to 320x240 after 2 s, and we never came back
-// before the call ended. So no step down in the first WarmupMs after the call's first allowance (the bit
-// rate follows it all the same). WarmupMs is ours, not Tengram's.
+// Android's allowance starts low and ramps up about 35 % every 5 s, so no step down in the first
+// WarmupMs after the call's first allowance (the bit rate follows it all the same).
 static const int WarmupMs = 10000;
-static const int StepUpMs = 4000;       // the allowance at the entry this long (Tengram's was 8 s; Android's allowance ramps, so we climb sooner)
+static const int StepUpMs = 4000;       // the allowance at the entry this long
 static const int StepHoldMs = 8000;     // between two changes of size; the first change after a start isn't held
 static const int MinBitrate = 100000;
 static const int RateEveryMs = 2000;    // the camera's bit rate is changed at most this often,
@@ -147,8 +137,7 @@ void CallVideo::setQuality(int quality)
     m_quality = qBound(0, quality, 2);
 }
 
-// Queued from the camera thread each time a camera starts: the self-view's shape is the running step's,
-// not the setting's (the step is below the cap while the allowance is low).
+// Queued from the camera thread at each camera start: the self-view's shape is the running step's, not the setting's.
 void CallVideo::setWide(bool on)
 {
     if (m_wide == on)
@@ -188,8 +177,7 @@ void CallVideo::start(const QString &callId, const QStringList &remoteWindowIds,
     stop();
     signal(SIGPIPE, SIG_IGN); // a send to a closed link must fail, not kill the app
     const bb::cascades::Window *main = bb::cascades::Application::instance()->mainWindow();
-    // Tile 0 is the 1:1 call's picture: without its window there is no video. A window of the
-    // others that can't be made leaves that tile without a picture, and its records are dropped.
+    // Without tile 0's window there is no video; another tile without a window drops its records.
     for (int i = 0; i < Tiles; i++) {
         Tile &t = m_tile[i];
         t.state = Tile::Idle;
@@ -276,7 +264,7 @@ void CallVideo::tick()
         summarize();
 }
 
-// One line per open decoder, as many as there are tiles with a picture coming in; tile 0's always.
+// One line per open decoder; tile 0's always.
 void CallVideo::summarize()
 {
     CameraEncoder::Stats e;
@@ -307,8 +295,7 @@ void CallVideo::summarize()
     m_recordsIn = 0;
 }
 
-// Connects and says hello, as the audio link does. m_fd is set from the first moment so stop() can
-// shut it down while we wait (the reply has a 3 s timeout besides).
+// m_fd is set before connecting so stop() can shut it down while we wait (the reply also times out in 3 s).
 bool CallVideo::openLink()
 {
     const int port = m_engine->port();
@@ -349,9 +336,7 @@ void CallVideo::closeLink()
     m_fd = -1;
 }
 
-// Opens a tile's decoder on the reader thread; false after logging why when it won't (the tile's
-// records are then dropped, our picture still goes out). midStream: the stream is already running,
-// so the engine is asked for the tile's next keyframe (flags' high byte = the tile, no payload).
+// Reader thread. midStream asks the engine for the tile's next keyframe (flags' high byte = the tile, no payload).
 bool CallVideo::openTile(int tile, bool midStream)
 {
     Tile &t = m_tile[tile];
@@ -366,7 +351,6 @@ bool CallVideo::openTile(int tile, bool midStream)
     return true;
 }
 
-// The reader thread: opens the link and tile 0's decoder, then the engine's records to the decoders.
 void CallVideo::readLoop()
 {
     if (openLink()) {
@@ -394,10 +378,8 @@ void CallVideo::readLoop()
                 if (tile >= Tiles || !m_tile[tile].hasWindow)
                     continue;
                 Tile &t = m_tile[tile];
-                // The turn is the frame's own, and takes effect for the pictures decoded after it
-                // (the decoder holds a few frames, so a change shows a few pictures late: harmless).
-                // WhatsApp counts its quarter turns anticlockwise, the window clockwise: turned as
-                // sent, Android's front camera (1) was upside down and its rear one (3) too (Q10, 0.0.1.206).
+                // WhatsApp counts quarter turns anticlockwise, the window clockwise. The decoder holds a
+                // few frames, so a change shows a few pictures late.
                 t.window.setRotation((4 - (unsigned char)head[5]) & 3);
                 if (t.state == Tile::Idle) {
                     openTile(tile, true); // the first record of a tile after 0
@@ -410,8 +392,7 @@ void CallVideo::readLoop()
             } else if (type == 2) {
                 m_keyframeWanted = 1; // passed to the encoder by the camera thread, which owns its handle
             } else if (type == 3 && length >= 4) {
-                // The peer's allowance for our video (u32, bit/s), for the camera thread. 0 means "none yet"
-                // there, so an allowance of 0 is 1: below every floor.
+                // The peer's allowance (u32, bit/s). 0 means "none yet" there, so an allowance of 0 is 1: below every floor.
                 const quint32 bps = quint32(getLe(payload.constData(), 4));
                 m_target = int(qBound<quint32>(1, bps, 100000000));
             }
@@ -423,7 +404,7 @@ void CallVideo::readLoop()
     QMetaObject::invokeMethod(this, "setRunning", Qt::QueuedConnection, Q_ARG(bool, false));
 }
 
-// The bit rate the camera is set to at a step: the allowance, capped by the step; before any, 2/3 of the cap.
+// Before any allowance, 2/3 of the step's cap.
 static int bitrateFor(int step, int target)
 {
     const int cap = Steps[step].capBps;
@@ -432,20 +413,12 @@ static int bitrateFor(int step, int target)
     return qMax(MinBitrate, qMin(target, cap));
 }
 
-// The size our camera runs at in a step: the step's, or the camera's own portrait size with the crop on.
 static int widthFor(int step, bool crop) { return crop ? PortraitWidth : Steps[step].width; }
 static int heightFor(int step, bool crop) { return crop ? PortraitHeight : Steps[step].height; }
 static int fpsFor(int step) { return step == StepCount - 1 ? LowStepFps : CameraFps; }
 
-// The camera thread: the camera is open while we send and the link is up, and only then. Opening it
-// takes seconds, so it can't happen on the UI thread; the encoder's callbacks come on its own.
-// It also chooses the step (the size) and the bit rate from the peer's allowance: the step goes down
-// when the allowance stays below its floor (not in the first WarmupMs of the call's allowance) and up
-// when it stays at the next step's entry, never above the cap (m_quality; a cap that is now below the
-// step brings it down at once). A step that changes the size restarts the camera, as the front/rear
-// switch and the crop do; with the crop on every step is the same size, so a step then changes the
-// bit rate only. The bit rate is applied at each start and, while encoding, when the allowance has
-// moved it by RatePercent, if the phone takes that (CameraEncoder::setBitrate).
+// Opening the camera takes seconds, so it runs here, not on the UI thread; the encoder's callbacks come
+// on the camera library's own thread. A step that changes the size restarts the camera.
 void CallVideo::cameraLoop()
 {
     QElapsedTimer clock;
@@ -453,13 +426,13 @@ void CallVideo::cameraLoop()
     bool front = true;
     bool crop = false;                  // the crop the running camera was started with
     int step = qMax(StartStep, int(m_quality)); // the step the camera runs at, or ran at last
-    int runW = 0, runH = 0, runFps = 0; // the size and rate of the last start: another one restarts the camera; 0 before the first
-    int cameraBps = 0;                  // what the camera is set to
+    int runW = 0, runH = 0, runFps = 0; // of the last start; 0 before the first
+    int cameraBps = 0;
     bool midEncodeRefused = false;      // the phone won't take a bit rate while encoding: not tried again this call
     qint64 lowSince = -1, highSince = -1; // since when the allowance is below the floor / at the entry; -1: it isn't
-    qint64 firstTargetAt = -1;          // when this call's first allowance came; -1 before it
+    qint64 firstTargetAt = -1;
     qint64 changedAt = -StepHoldMs, rateAt = 0;
-    int cooldown = 0; // polls left before another try, after a failure
+    int cooldown = 0; // polls left before another try after a failure
     while (!m_stopping) {
         const qint64 now = clock.elapsed();
         const bool want = m_sending && m_linked;
@@ -545,13 +518,13 @@ void CallVideo::cameraLoop()
     m_encoder.stop(); // returns once no callback runs
 }
 
-// On the camera library's thread: one record, the encoder's unit as it is.
+// On the camera library's thread.
 void CallVideo::accessUnit(const QByteArray &annexB, qint64 tsUs, bool keyframe, int orientation)
 {
     sendRecord(1, orientation, keyframe ? 1 : 0, tsUs, annexB);
 }
 
-// One record to the engine, from the camera library's thread or the reader's.
+// From the camera library's thread or the reader's.
 void CallVideo::sendRecord(int type, int orientation, int flags, qint64 tsUs, const QByteArray &payload)
 {
     if (!m_linked || quint32(payload.size()) > MaxRecord)

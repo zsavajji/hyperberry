@@ -14,17 +14,15 @@
 #include <QDebug>
 #include <QMetaObject>
 
-// How the call routes. AUDIO_TYPE_VOICE sends the sound to the earpiece and the microphone to
-// the voice path; if the Q10 echoes on the loudspeaker, AUDIO_TYPE_VIDEO_CHAT is the one to try
-// instead (docs/plan/phase7.md, Risks). The only place the type is named.
+// AUDIO_TYPE_VOICE routes to the earpiece and the voice microphone path; AUDIO_TYPE_VIDEO_CHAT is
+// the alternative if the loudspeaker echoes.
 static const audio_manager_audio_type_t CallAudioType = AUDIO_TYPE_VOICE;
 
-// The audio link's frame: 960 samples of 16 kHz mono s16le, 60 ms (the contract's framing).
+// The audio link's frame: 960 samples of 16 kHz mono s16le, 60 ms.
 static const int FrameBytes = 1920;
 static const int SampleRate = 16000;
-// The fragment asked for; the device grants its own (1024 bytes on the Q10, 2026-11-07), and all
-// reads and writes go a granted fragment at a time, as block mode wants. Up to 8 queued (256 ms)
-// let a burst of late packets in without blocking; what plays ahead is kept to two frames below.
+// The device grants its own fragment size (1024 bytes on the Q10); block mode reads and writes a
+// granted fragment at a time. Up to 8 queued (256 ms) absorb a burst of late packets.
 static const int FragAsk = 1024;
 static const int FragsMax = 8;
 // Two frames (120 ms) are in before playback starts, and again after it ran dry; more than four
@@ -133,8 +131,7 @@ void CallAudio::closeLink()
     m_fd = -1;
 }
 
-// Connects, says hello and reads the reply. m_fd is set from the first moment so stop() can shut
-// it down while we wait (the reply has a 3 s timeout besides).
+// m_fd is set before connecting so stop() can shut it down while we wait (the reply also times out in 3 s).
 bool CallAudio::openLink()
 {
     const int port = m_engine->port();
@@ -163,9 +160,8 @@ bool CallAudio::openLink()
 bool CallAudio::openPcm(bool capture, void **pcm, unsigned int *handle, int *frag)
 {
     const char *dir = capture ? "capture" : "playback";
-    // "voice" is the audio path named in the SDK's audio type names (/dev/snd/voicec and voicep on
-    // the Q10); "pcmPreferred", the system's default device, in case the voice path refuses an app.
-    // Unverified on the phone (2026-11-07): the log says which one opened.
+    // "voice" is the voice path (/dev/snd/voicec, voicep); "pcmPreferred", the default device, is the
+    // fallback in case the voice path refuses an app.
     char names[2][16] = { "voice", "pcmPreferred" };
     snd_pcm_t *h = 0;
     unsigned int am = 0;
@@ -240,8 +236,7 @@ void CallAudio::closePcm(bool capture, void **pcm, unsigned int *handle)
     *handle = 0;
 }
 
-// Brings a stopped channel (underrun, overrun, device change) back. Returns false if it can't.
-// The status it found goes into *what for the log (SND_PCM_STATUS_*).
+// Restarts a channel stopped by underrun, overrun or device change; *what gets SND_PCM_STATUS_* for the log.
 static bool recover(snd_pcm_t *pcm, int channel, int *what)
 {
     snd_pcm_channel_status_t status;
@@ -252,14 +247,12 @@ static bool recover(snd_pcm_t *pcm, int channel, int *what)
     return snd_pcm_plugin_prepare(pcm, channel) == 0;
 }
 
-// The capture thread: the microphone to the engine. The device gives fragments (1024 bytes on the
-// Q10), gathered here into the link's 60 ms frames; a short read keeps what it got.
+// Device fragments are gathered into the link's 60 ms frames; a short read keeps what it got.
 void CallAudio::captureLoop()
 {
     void *pcm = 0;
     int frag = FragAsk;
-    // Without a microphone the call still plays the other side (the engine sends silence for us),
-    // which tells the user more than a call that ends by itself; the log says why.
+    // Without a microphone the call still plays the other side; the engine sends silence for us.
     if (!openPcm(true, &pcm, &m_capHandle, &frag))
         return;
     snd_pcm_t *h = static_cast<snd_pcm_t *>(pcm);
@@ -299,8 +292,6 @@ done:
     closePcm(true, &pcm, &m_capHandle);
 }
 
-// The playback thread: opens the link, starts the capture thread, then the engine to the speaker,
-// a fragment at a time from what has come in.
 void CallAudio::session()
 {
     const bool linked = openLink();
@@ -335,8 +326,7 @@ void CallAudio::session()
                     errors = 0;
                     continue;
                 }
-                // Ran dry, or the device changed: start again once two frames are in, keeping
-                // what hasn't played.
+                // Ran dry or the device changed: start again once two frames are in, keeping what hasn't played.
                 int what = 0;
                 const bool ok = recover(h, SND_PCM_CHANNEL_PLAYBACK, &what);
                 underruns++;

@@ -11,12 +11,9 @@
 
 class EngineLink;
 
-// The Calls tab (step 7.4): the call rows (kind 13) of every chat, newest first, 200 at most. A flat
-// list of maps: jid, name, initials, color, photo, missed, detail ("Missed voice call", "Outgoing, 3:12")
-// and time. Read-only on chats.db, like ChatListModel; it reloads only while `active` (the tab is shown).
-// The Active Frame also reads from it what the tab has not shown yet: missedNew, our incoming missed calls since
-// the tab was last shown ("callsSeen" in settings.ini), and missedLast, the newest one's "Name · time". That is
-// counted whether the tab is shown or not.
+// The call rows (kind 13) of every chat, newest first, 200 at most; reloads only while `active`.
+// missedNew and missedLast ("Name · time") count incoming missed calls since the tab was last shown,
+// whether it is shown or not.
 class CallsModel : public bb::cascades::DataModel
 {
     Q_OBJECT
@@ -55,7 +52,7 @@ private:
     bool m_active;
     QTimer m_soon;
     QTimer m_countSoon;
-    QSettings m_file; // settings.ini, as Settings opens it
+    QSettings m_file; // settings.ini
     int m_missedNew;
     QString m_missedLast;
     bb::system::LocaleHandler m_region;

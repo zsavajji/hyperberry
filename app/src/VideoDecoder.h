@@ -10,11 +10,9 @@
 #include <OMX_Core.h>
 #include <OMX_Component.h>
 
-// The Q10's hardware H.264 decoder, through OpenMAX IL (docs/plan/phase7.md, "Video calls: the
-// hardware-decode gate", third round): Qualcomm's OMX.qcom.video.decoder.avc from the phone's own
-// libOmxCore.so, one Annex-B access unit per feed(). The receiving half of a call (CallVideo).
-// The IL work runs on the caller of feed()/open()/close() (never the UI thread) and
-// on one thread of its own, which hands each decoded frame to the Sink and gives the buffer back.
+// Qualcomm's hardware H.264 decoder through OpenMAX IL, one Annex-B access unit per feed(). The IL work
+// runs on the caller of open()/feed()/close() (never the UI thread) and on an output thread that hands
+// each frame to the Sink.
 class VideoDecoder
 {
 public:
@@ -50,8 +48,7 @@ public:
         double firstFrameMs;      // first feed() to the first picture; -1 until there is one
         double latencyMeanMs;     // feed() to the picture's arrival, per frame, since resetStats()
         double latencyMaxMs;
-        double cpuMs, wallMs;     // this whole process's CPU time (clock_gettime, process) and the
-                                  // time elapsed, both since open() or resetStats()
+        double cpuMs, wallMs;     // the whole process's CPU time, and wall time, since open() or resetStats()
     };
 
     explicit VideoDecoder(Sink *sink);
@@ -67,16 +64,13 @@ public:
     // Safe to call twice, and when nothing is open.
     void close();
     bool isOpen() const { return m_open; }
-    // An output reconfiguration that didn't complete: the decoder gives no more pictures. The
-    // feeder closes and opens it again (CallVideo); the next IDR starts the picture.
+    // An output reconfiguration didn't complete: no more pictures until the feeder reopens it.
     bool broken() const;
 
     Stats stats() const;
     void resetStats();
 
-    // Splits an Annex-B stream into access units (3- or 4-byte start codes). ponytail: a unit ends
-    // where a slice has been seen and the next NAL is a slice, SEI, SPS, PPS or delimiter, so one
-    // slice per picture; a multi-slice stream would need first_mb_in_slice read.
+    // 3- or 4-byte start codes. ponytail: one slice per picture assumed; multi-slice needs first_mb_in_slice read.
     static QList<QByteArray> splitAccessUnits(const QByteArray &annexB);
     // De-tiles a TiledNV12 frame into linear NV12 planes: y (height rows) and uv (height/2 rows),
     // each with its own stride of at least width. False if the frame is too short for its size.
