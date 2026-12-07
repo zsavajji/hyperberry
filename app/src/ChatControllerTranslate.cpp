@@ -4,8 +4,7 @@
 
 #include <QLocale>
 
-// The long-press Translate dialog's request: one message, one reply (docs/plan/translate.md). The
-// connections are made at the first use, so a chat that never translates carries none.
+// The connections are made at the first use, so a chat that never translates carries none.
 
 void ChatController::translate(const QString &id, const QString &to)
 {
@@ -30,7 +29,7 @@ void ChatController::onTranslateReplied(const QString &id, const QString &cmd, c
         return;
     m_translateId.clear();
     const QVariantList items = result.toMap()["items"].toList();
-    // Left out of the items: not a text or a caption, nothing to translate.
+    // Left out of the items: not a text or a caption.
     if (items.isEmpty()) {
         emit translateFailed("translate_failed");
         return;

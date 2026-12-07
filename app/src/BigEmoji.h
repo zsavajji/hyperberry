@@ -7,14 +7,12 @@
 #include <QString>
 #include <QVector>
 
-// How many emoji `text` is when it is one to three emoji and nothing else (white space aside), which Telegram's apps draw
-// big; 0 otherwise. An emoji starts with one of emojiTable.h's first code points and takes its skin tone, variation
-// selectors, tags and ZWJ-joined parts; a flag (two regional indicators) and a keycap count as one.
-// Test: app/tests/bigemoji_test.cpp.
+// How many emoji `text` is when it is one to three emoji and nothing else (white space aside); 0 otherwise. An emoji starts
+// with one of emojiTable.h's first code points and takes its skin tone, variation selectors, tags and ZWJ-joined parts; a flag
+// (two regional indicators) and a keycap count as one.
 inline int bigEmoji(const QString &text)
 {
-    // The first code point of each emoji in the picker's table: the ones an emoji can start with. ASCII ones (a keycap's
-    // digit, # or *) count only before U+20E3, below.
+    // Which code points an emoji can start with. ASCII ones (a keycap's digit, # or *) count only before U+20E3, below.
     static QSet<uint> starts;
     if (starts.isEmpty()) {
         for (unsigned g = 0; g < sizeof kEmojiTable / sizeof kEmojiTable[0]; ++g) {
@@ -50,7 +48,7 @@ inline int bigEmoji(const QString &text)
         if (c >= 0x1F1E6 && c <= 0x1F1FF) {
             flagOpen = !flagOpen;
             if (!flagOpen)
-                continue; // a flag's second letter
+                continue;
         } else if ((c >= '0' && c <= '9') || c == '#' || c == '*') {
             int j = i + 1;
             if (j < cps.size() && cps.at(j) == 0xFE0F)

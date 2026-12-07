@@ -2,11 +2,6 @@
 
 #include "colors.h"
 
-// The group info page's data: group.info's result with what the page draws added, and a member's
-// picture arriving after it.
-
-// Adds what the page draws to each participant: the tile's initials and the colour the name
-// has in the chat. The engine adds the photo, when there is one.
 void ChatController::takeGroupInfo(QVariantMap info)
 {
     QVariantList people;
@@ -24,8 +19,6 @@ void ChatController::takeGroupInfo(QVariantMap info)
     emit statusChanged();
 }
 
-// A member's picture that came after group.info (a photo event): on their row, and the page
-// redraws that row.
 void ChatController::onPhoto(const QString &jid, const QString &path)
 {
     if (m_groupInfo.isEmpty())

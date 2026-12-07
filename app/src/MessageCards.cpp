@@ -26,16 +26,16 @@ VisualNode *MessageCards::createItem(ListView *list, const QString &type)
         m_list = list;
         if (!connect(list, SIGNAL(textScaleChanged()), this, SIGNAL(itemUpdatesNeeded())))
             qWarning("cards: the list has no textScaleChanged");
-        // A theme switch too: the colours are set, not bound (Bright's stayed on Dark, the user, 2026-11-17).
-        // Not every list of cards has the flag (Starred's): those keep Dark's colours.
+        // A theme switch too: the colours are set, not bound. Not every list of cards has the flag (Starred's): those keep Dark's
+        // colours.
         connect(list, SIGNAL(brightChanged()), this, SIGNAL(itemUpdatesNeeded()));
     }
     if (type == "header")
         return new Header();
     if (type == "service")
         return new ServiceCard(list);
-    // "text" is the light card; "picture" the full one with a photo, video or map across it; "msg", and
-    // anything else, the full one.
+    // "text" is the light card; "picture" the full one with a photo, video or map across it; "msg", and anything else, the full
+    // one.
     MessageCard *card = new MessageCard(list, type != "text", type == "picture");
     m_cards << card;
     return card;
@@ -63,9 +63,8 @@ void MessageCards::updateItem(ListView *, VisualNode *listItem, const QString &t
         static_cast<MessageCard *>(listItem)->show(data.toMap());
 }
 
-// A list item is as wide as its content, so Center alone left it on the left: the spacers'
-// spaceQuota stretches the row across the list, as the cards' text column does. Containers have no
-// border: the outer one's colour shows 2 px around the inner one.
+// A list item is as wide as its content, so Center alone left it on the left: the spacers' spaceQuota stretches the row
+// across the list. Containers have no border: the outer one's colour shows 2 px around the inner one.
 ServiceCard::ServiceCard(ListView *list)
     : m_list(list)
 {

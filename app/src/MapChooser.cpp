@@ -42,10 +42,10 @@ void MapChooser::choose(double lat, double lon, const QString &name)
     if (m_reply)
         connect(m_reply, SIGNAL(finished()), this, SLOT(onTargets()));
     else
-        offer(); // the web maps alone
+        offer();
 }
 
-// The apps the system found, each once, then the dialog. A failed query offers the web maps alone.
+// A failed query offers the web maps alone.
 void MapChooser::onTargets()
 {
     InvokeQueryTargetsReply *reply = qobject_cast<InvokeQueryTargetsReply *>(sender());

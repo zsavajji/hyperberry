@@ -24,10 +24,9 @@
 using namespace bb::cascades;
 using namespace bb::utility::i18n;
 
-// The QSQLITE connection to chats.db, read-only: only the engine writes it (PLAN.md §12).
+// The QSQLITE connection to chats.db, read-only: only the engine writes it.
 static const char *const kDb = "chats";
 
-// A chat with no name yet, by docs/protocol.md's chats.kind.
 static QString placeholder(const QString &jid, int kind)
 {
     switch (kind) {
@@ -43,7 +42,6 @@ static QString placeholder(const QString &jid, int kind)
     return ChatListModel::tr("Unknown");
 }
 
-// The row's fields from a SELECT of kRowColumns, all but the time, which depends on the list.
 static const char *const kRowColumns =
     "jid, kind, name, last_ts, last_preview, last_out, last_state, unread, muted_until, pinned, photo, translate";
 
@@ -64,8 +62,8 @@ static QVariantMap baseRow(const QSqlQuery &q, qint64 now)
     row["unread"] = q.value(7).toInt();
     row["muted"] = q.value(8).toLongLong() > now;
     row["pinned"] = q.value(9).toInt() != 0;
-    row["photo"] = q.value(10).toString(); // the engine's preview file's path, "" when none
-    row["translate"] = q.value(11).toString(); // the language incoming messages are shown in, "" for off
+    row["photo"] = q.value(10).toString();
+    row["translate"] = q.value(11).toString();
     return row;
 }
 
@@ -75,10 +73,9 @@ RowClock::RowClock(const QLocale &l)
     , today(QDate::currentDate())
     , now(QDateTime::currentMSecsSinceEpoch() / 1000)
 {
-    // Only the last week's days are named (and tomorrow, for a phone whose clock is behind): eight labels, of which
-    // BB10's formatter gives three ("Today", "Yesterday", tomorrow's) and the locale the weekdays. Asked here, on the
-    // UI thread, so place() can run on the reader's thread; and once a day, not once a clock: the formatter is dear
-    // (milliseconds a label), and a history sync makes a clock for every reload, four a second.
+    // Only the last week's days are named (and tomorrow, for a phone whose clock is behind). Asked here, on the UI thread, so
+    // place() can run on the reader's thread; and once a day, not once a clock: the formatter is dear (milliseconds a label)
+    // and a history sync makes a clock for every reload.
     static QDate labelled;
     static QString labelledIn;
     static QHash<int, QString> labels;
@@ -99,16 +96,13 @@ QString RowClock::place(QVariantMap *row, const QVariant &lastTs, bool pinned) c
 {
     const bool hasTime = !lastTs.isNull();
     const QDateTime when = QDateTime::fromTime_t(lastTs.toUInt());
-    // The last week goes by day: "Today" and "Yesterday" from BB10's formatter, then the
-    // weekday (the formatter names only two or three days back, and dates the rest). Older
-    // chats go by month, so a long tail of old chats isn't a header each.
+    // The last week goes by day (the formatter names only two or three days back, and dates the rest); older chats go by
+    // month, so a long tail of old chats isn't a header each.
     QString day, header;
     int age = 0;
     if (hasTime) {
         const QDate date = when.date();
         age = date.daysTo(today);
-        // Only the last week's days are named. The formatter was asked for every older day too, a label
-        // nothing showed, and it is dear: most of a reload's 65 to 165 ms for 40 chats (Q10, 0.1.1.306).
         if (age < 7) {
             day = days.value(date.toJulianDay());
             if (day.isEmpty()) // a date beyond tomorrow
@@ -118,14 +112,12 @@ QString RowClock::place(QVariantMap *row, const QVariant &lastTs, bool pinned) c
         if (age >= 7 && date.year() != today.year())
             header += " " + QString::number(date.year());
     }
-    // The time under a day's header; the day, or the date, where no header says it.
     if (hasTime)
         (*row)["time"] = age == 0 || (age < 7 && !pinned) ? locale.toString(when.time(), clock)
                        : age < 7 ? day : locale.toString(when.date(), QLocale::ShortFormat);
     return pinned ? ChatListModel::tr("Pinned") : hasTime ? header : ChatListModel::tr("No messages");
 }
 
-// Puts row in the group of that title: the last one, or a new one after it. The reader and withOutbox both make the list so.
 static void addRow(ChatListRead *out, const QString &title, const QVariantMap &row)
 {
     if (out->groups.isEmpty() || out->groups.last().title != title) {
@@ -138,7 +130,6 @@ static void addRow(ChatListRead *out, const QString &title, const QVariantMap &r
     ++out->chats;
 }
 
-// By the start of any word of the name, ignoring case, as ContactPicker::filter does. An empty filter matches all.
 static bool nameMatches(const QString &filter, const QString &name)
 {
     if (filter.isEmpty())
@@ -159,7 +150,7 @@ ChatListModel::ChatListModel(EngineLink *engine, Outbox *outbox, Mode mode, QObj
     , m_unreadTotal(0)
     , m_revision(0)
     , m_region(bb::system::LocaleType::Region)
-    , m_thread(new QThread) // no parent, see ~ChatListModel
+    , m_thread(new QThread)
     , m_reading(false)
     , m_again(false)
     , m_loaded(false)
@@ -168,17 +159,13 @@ ChatListModel::ChatListModel(EngineLink *engine, Outbox *outbox, Mode mode, QObj
     db.setDatabaseName(QDir::homePath() + "/chats.db");
     db.setConnectOptions("QSQLITE_OPEN_READONLY");
 
-    // During a history sync the engine sends a chats event every 50 ms; a reload at most every
-    // 250 ms keeps the UI thread free.
+    // During a history sync the engine sends a chats event every 50 ms; a reload at most every 250 ms keeps the UI thread free.
     m_soon.setSingleShot(true);
     m_soon.setInterval(250);
     connect(&m_soon, SIGNAL(timeout()), this, SLOT(reload()));
     connect(engine, SIGNAL(chatsChanged(QStringList)), this, SLOT(reloadSoon()));
-    // Events sent while the link was down are lost; the database has what they said.
     connect(engine, SIGNAL(connectedChanged()), this, SLOT(reloadSoon()));
-    // A send waiting in the outbox is the chat's last line, and one the engine took is read from chats.db.
     connect(outbox, SIGNAL(changed(QString)), this, SLOT(onOutbox()));
-    // Nobody sees the frame while the app is fullscreen: it's computed when the app leaves it.
     if (m_mode == Chats)
         connect(engine, SIGNAL(fullscreenChanged()), this, SLOT(updateFrame()));
     qRegisterMetaType<ChatListRequest>("ChatListRequest");
@@ -188,8 +175,6 @@ ChatListModel::ChatListModel(EngineLink *engine, Outbox *outbox, Mode mode, QObj
     connect(this, SIGNAL(readWanted(ChatListRequest)), reader, SLOT(read(ChatListRequest)));
     connect(reader, SIGNAL(done(ChatListRead)), this, SLOT(onRead(ChatListRead)));
     m_thread->start();
-    // A cold start asks for what chats.db already has before the engine answers (PLAN.md §12); the rows are there
-    // when the event loop first runs.
     reload();
 }
 
@@ -305,7 +290,6 @@ QVariantList ChatListModel::starred()
         row["chatName"] = q.value(7).isNull() ? placeholder(chat, kind) : q.value(7).toString();
         row["sender"] = kind != 1 ? QString() : q.value(3).toInt() != 0 ? tr("You") : q.value(4).toString();
         row["text"] = Pins::summary(q.value(5).toInt(), q.value(6).toString());
-        // As the chat list: the time today, the day within the week, else the date.
         row["time"] = age == 0 ? locale.toString(when.time(), clock)
                     : age < 7 ? dayLabel(when, today, locale, dayFormatter())
                     : locale.toString(when.date(), QLocale::ShortFormat);
@@ -314,8 +298,7 @@ QVariantList ChatListModel::starred()
     return rows;
 }
 
-// For the toast of the chip under a card: "You 👍" for ours, else the reactor's name, or the part
-// of the sender's key before the '@' when there is no name.
+// "You 👍" for ours, else the reactor's name, or the sender's key before the '@' when there is no name.
 QString ChatListModel::reactionsText(const QString &jid, const QString &id)
 {
     QStringList lines;
@@ -368,11 +351,9 @@ void ChatListModel::setFilter(const QString &text)
     reload();
 }
 
-// ponytail: re-reads every chat on each change, now on the reader's thread (Tengram's list took about 300 ms for 500
-// chats on the Classic); onRead() shows it. Read only the changed jids if accounts with thousands of chats make it show.
+// ponytail: re-reads every chat on each change; read only the changed jids if accounts with thousands of chats make it show.
 void ChatListModel::reload()
 {
-    // One read at a time: what changes while it is out is read again when it is back.
     if (m_reading) {
         m_again = true;
         return;
@@ -380,7 +361,6 @@ void ChatListModel::reload()
     m_reading = true;
     m_again = false;
     ChatListRequest request;
-    // Channels have their own list: WhatsApp keeps them apart too.
     request.where = m_mode == Channels ? QString("kind = 3")
                                        : QString("kind != 3 AND archived = %1").arg(m_mode == Archived ? 1 : 0);
     request.filter = m_filter;
@@ -421,14 +401,14 @@ void ChatListReader::read(const ChatListRequest &request)
         QVariantMap row = baseRow(q, clock.now);
         if (!nameMatches(request.filter, row["name"].toString()))
             continue;
-        row["ts"] = q.value(3); // null for a chat with no message
+        row["ts"] = q.value(3);
         addRow(&out, clock.place(&row, q.value(3), row["pinned"].toBool()), row);
     }
     out.ok = true;
     emit done(out);
 }
 
-// On the UI thread: swaps the rows in and tells the list.
+// On the UI thread.
 void ChatListModel::onRead(const ChatListRead &read)
 {
     m_reading = false;
@@ -441,14 +421,12 @@ void ChatListModel::onRead(const ChatListRead &read)
             updateFrame();
         }
     }
-    // Not read (chats.db is not there yet): the next event reloads anyway.
     if (shownEmpty != empty())
         emit emptyChanged();
     if (m_again)
         reload();
 }
 
-// Swaps the rows in and tells the list.
 void ChatListModel::show(const ChatListRead &read)
 {
     const bool wasEmpty = m_groups.isEmpty();
@@ -477,7 +455,6 @@ void ChatListModel::show(const ChatListRead &read)
     emit revisionChanged();
 }
 
-// The pinned first, then the newest: the order the reader's query gives.
 static bool listedBefore(const QVariantMap &a, const QVariantMap &b)
 {
     if (a["pinned"].toBool() != b["pinned"].toBool())
@@ -485,11 +462,9 @@ static bool listedBefore(const QVariantMap &a, const QVariantMap &b)
     return a["ts"].toLongLong() > b["ts"].toLongLong();
 }
 
-// A chat with sends in the outbox (waiting for the engine, or not yet answered by it) shows the newest as its last line, ours
-// and still sending, and its time when that is newer than the chat's; the list sorts by it. Done here, on the UI thread, over
-// what the reader read, so a send changes the list without a read of chats.db. An entry the engine answered is gone from the
-// outbox, and the line is the reader's again: the engine's chats event, which comes before the answer, has the next read on
-// its way (reloadSoon).
+// A chat with sends in the outbox shows the newest as its last line, ours and still sending, and its time when that is newer
+// than the chat's; the list sorts by it. Done on the UI thread over what the reader read, so a send changes the list without a
+// read of chats.db. The engine's chats event, which comes before its answer, has the next read on its way (reloadSoon).
 // ponytail: a chat that isn't in chats.db yet (a new chat) isn't listed until the engine makes it.
 ChatListRead ChatListModel::withOutbox(const ChatListRead &read)
 {
@@ -529,16 +504,14 @@ ChatListRead ChatListModel::withOutbox(const ChatListRead &read)
     return out;
 }
 
-// The outbox changed: the rows as last read, with it applied again.
 void ChatListModel::onOutbox()
 {
     if (m_raw.ok)
         show(withOutbox(m_raw));
 }
 
-// A chat marked unread (unread < 0, step 5.3) counts as 1. 2^40 in muted_until is forever.
-// The frame names the chats with unread messages, newest first, and shows no message text: the
-// newest line showed after it was read, and with the notification preview off (Q10, 0.0.1.88).
+// A chat marked unread (unread < 0) counts as 1. 2^40 in muted_until is forever. The frame shows no message text: it would
+// still show a line after it was read, and with the notification preview off.
 void ChatListModel::updateFrame()
 {
     if (m_engine->fullscreen())

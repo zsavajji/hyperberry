@@ -8,7 +8,6 @@ static bool fits(const Albums::Row &r)
     return (r.kind == 1 || r.kind == 2) && !r.deleted && !r.text && !r.quote && !r.spoiler && !r.forwarded;
 }
 
-// r may follow p in an album. Same sender: ours are all out, a group's by messages.sender.
 static bool follows(const Albums::Row &p, const Albums::Row &r)
 {
     return r.out == p.out && r.sender == p.sender && r.day == p.day && r.ts - p.ts <= kGap;

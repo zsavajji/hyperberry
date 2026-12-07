@@ -20,22 +20,19 @@ class EngineLink;
 class Outbox;
 class QThread;
 
-// A group of the list: a header and its chats.
 struct ChatListGroup
 {
     QString title;
     QList<QVariantMap> rows;
 };
 
-// What a row's time and its group's title come from, for every reload alike so they cannot disagree.
-// Made on the UI thread (BB10's formatters are asked there, once per run), then a plain value: the reader's
-// thread uses a copy, and place() asks nothing but Qt.
+// Made on the UI thread (BB10's formatters are asked there), then a plain value: the reader's thread uses a copy, and
+// place() asks nothing but Qt.
 struct RowClock
 {
     RowClock() : now(0) {}
     explicit RowClock(const QLocale &l);   // UI thread only
-    // Sets row["time"] from last_ts (null when the chat has no message) and pinned, and returns the
-    // title of the group the row belongs to.
+    // Sets row["time"] from last_ts (null when the chat has no message) and pinned; returns the row's group title.
     QString place(QVariantMap *row, const QVariant &lastTs, bool pinned) const;
 
     QLocale locale;
@@ -45,10 +42,9 @@ struct RowClock
     QHash<int, QString> days; // the day's label by julian day, tomorrow to six days back
 };
 
-// One read of the list, asked by the model on the UI thread.
 struct ChatListRequest
 {
-    QString where; // the SQL condition for the mode
+    QString where;
     QString filter;
     RowClock clock;
 };
@@ -59,8 +55,8 @@ struct ChatListRead
     ChatListRead() : ok(false), chats(0) {}
     bool ok;
     QList<ChatListGroup> groups;
-    QHash<QString, int> groupAt;              // new group index, by title (Moves::groups)
-    QHash<QString, QPair<int, int> > itemAt;  // new [g, i], by jid (Moves::items)
+    QHash<QString, int> groupAt;
+    QHash<QString, QPair<int, int> > itemAt;
     int chats;
 };
 Q_DECLARE_METATYPE(ChatListRequest)
@@ -80,24 +76,22 @@ private:
     QString m_dbName;
 };
 
-// The chat list (PLAN.md §7, step 2.4): chats.db's chats that aren't archived or channels (or, for the Archived and Channels pages, only those), pinned first,
-// then newest first. Headers ("Pinned", "Today", "Yesterday", "Monday", "Jan 20") are the top
-// level ([g]), and the chats are their children ([g, i]): a map of jid, kind, name, initials,
+// chats.db's chats that aren't archived or channels (or, for the Archived and Channels pages, only those), pinned first, then
+// newest first. Headers are the top level ([g]) and the chats their children ([g, i]): a map of jid, kind, name, initials,
 // color, preview, time, out, state, unread, muted, pinned and photo (a file path, or ""), and ts, the last message's time
-// (null for none) that the rows are sorted by. A chat with sends waiting in the outbox (Outbox.h) shows the newest as its last line.
+// (null for none) that the rows are sorted by. A chat with sends waiting in the outbox shows the newest as its last line.
 class ChatListModel : public bb::cascades::DataModel
 {
     Q_OBJECT
     // True when there's no chat to show, once the first read has answered.
     Q_PROPERTY(bool empty READ empty NOTIFY emptyChanged)
-    // The Active Frame's two facts (step 5.2): unread messages in unmuted chats, and the newest
-    // incoming "Name: preview". Only recomputed while the app isn't fullscreen.
+    // The Active Frame's facts: unread messages in unmuted chats, and those chats' names. Only recomputed while the app isn't
+    // fullscreen.
     Q_PROPERTY(int unreadTotal READ unreadTotal NOTIFY frameChanged)
     Q_PROPERTY(QString unreadChats READ unreadChats NOTIFY frameChanged)
     // Bumped after each reload, so a QML binding that calls chat() is evaluated again.
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
 public:
-    // Which chats a list shows: the chat list, the Archived page or the Channels page (step 6.6g). Only the chat list does frame work.
     enum Mode { Chats, Archived, Channels };
     ChatListModel(EngineLink *engine, Outbox *outbox, Mode mode = Chats, QObject *parent = 0);
     ~ChatListModel();
@@ -112,12 +106,10 @@ public:
     int revision() const { return m_revision; }
     // The chat's map as the rows have it, archived chats included; empty when there is none.
     Q_INVOKABLE QVariantMap chat(const QString &jid);
-    // The ids of the chat's messages whose text has text in it, any case, newest first (step 5.10).
     Q_INVOKABLE QStringList findMessages(const QString &jid, const QString &text);
     // The starred messages, newest first, each a map of chat (its jid), id, chatName, sender (the sender's name, "You"
     // for ours, in a group; "" elsewhere), text (Pins::summary's line) and time (as a chat's row has it); deleted ones are left out.
     Q_INVOKABLE QVariantList starred();
-    // Who reacted to a message and how, oldest first, one per line (step 5.11).
     Q_INVOKABLE QString reactionsText(const QString &jid, const QString &id);
     // Shows only the chats whose name has a word starting with text; "" shows all.
     Q_INVOKABLE void setFilter(const QString &text);
@@ -153,8 +145,8 @@ private:
     QTimer m_soon;
     bb::system::LocaleHandler m_region;
     QThread *m_thread;       // no parent, see ~ChatListModel
-    bool m_reading;          // a read is out
-    bool m_again;            // something changed while it was out: read again when it is back
+    bool m_reading;
+    bool m_again;
     bool m_loaded;           // the first answer has come: before it an empty list is not "no chats"
 };
 

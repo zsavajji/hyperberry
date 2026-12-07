@@ -32,10 +32,9 @@ using namespace bb::cascades;
 
 namespace {
 
-// The QML file's name: the translations of MediaBubble.qml's strings (hyperberry_it.ts) apply.
+// The QML file's name: the translations of MediaBubble.qml's strings apply.
 const char *const kContext = "MediaBubble";
 
-// A plain label placed in its container's dock.
 Label *docked(HorizontalAlignment::Type horizontal, VerticalAlignment::Type vertical)
 {
     Label *label = new Label();
@@ -45,7 +44,6 @@ Label *docked(HorizontalAlignment::Type horizontal, VerticalAlignment::Type vert
     return label;
 }
 
-// A box over the whole of its container, with its own dock.
 Container *cover()
 {
     Container *box = new Container();
@@ -55,7 +53,6 @@ Container *cover()
     return box;
 }
 
-// The spinner of a fetch, centred when its container is a dock.
 ActivityIndicator *spinner()
 {
     ActivityIndicator *spin = new ActivityIndicator();
@@ -64,7 +61,6 @@ ActivityIndicator *spinner()
     return spin;
 }
 
-// The ring of a fetch, as big as its spinner, centred when its container is a dock.
 ImageView *ring(float size)
 {
     ImageView *image = new ImageView();
@@ -87,17 +83,14 @@ MediaBubble::MediaBubble(ListView *list, bool wide)
     , m_body(0)
     , m_small(0)
 {
-    // A caption follows a picture, with no margin of its own: the bottom margin is set by show().
     setTopMargin(0);
     m_root = new Container();
     TapHandler *tap = new TapHandler(m_root);
     m_root->addGestureHandler(tap);
     connect(tap, SIGNAL(tapped(bb::cascades::TapEvent *)), this, SLOT(onTap()));
 
-    // A picture: the thumbnail, or the page's colour with its name, and what is over it.
     m_photo = new Container();
     m_photo->setLayout(new DockLayout());
-    // Wide: the card's width.
     if (wide) {
         m_wide = Card::width(m_ui);
         m_photo->setHorizontalAlignment(HorizontalAlignment::Fill);
@@ -109,21 +102,19 @@ MediaBubble::MediaBubble(ListView *list, bool wide)
     m_thumb->setScalingMethod(ScalingMethod::AspectFill);
     m_thumb->setLoadEffect(ImageViewLoadEffect::None);
 
-    // No thumbnail: the card is plain, so the box is the page's colour.
     m_none = cover();
     m_noneText = docked(HorizontalAlignment::Center, VerticalAlignment::Center);
     m_none->add(m_noneText);
 
-    // The play mark of the Stories tiles (StoryTile.qml), not the U+25B6 glyph, which showed as an emoji.
+    // Not the U+25B6 glyph: it renders as an emoji.
     m_play = new ImageView();
     m_play->setHorizontalAlignment(HorizontalAlignment::Center);
     m_play->setVerticalAlignment(VerticalAlignment::Center);
-    m_play->setPreferredSize(Card::du(m_ui, 12), Card::du(m_ui, 12)); // 2x the Stories tiles' (the user, 2026-11-12)
+    m_play->setPreferredSize(Card::du(m_ui, 12), Card::du(m_ui, 12));
     m_play->setImageSource(Card::url("asset:///images/play.png"));
     m_play->setOpacity(0.85f);
-    // The length as the time on a picture (MessageCard::placeTime): a chip of black at 50 %, 1 du in from its corner
-    // (padding: a docked label's margins are ignored), the time's text size (from Tengram). At the left in the picture
-    // card: the time takes the right, as on Android.
+    // The length as the time on a picture (MessageCard::placeTime): a chip of black at 50 %, 1 du in from its corner (padding:
+    // a docked label's margins are ignored), the time's text size. At the left in the picture card: the time takes the right.
     m_lengthBox = new Container();
     m_lengthBox->setHorizontalAlignment(wide ? HorizontalAlignment::Left : HorizontalAlignment::Right);
     m_lengthBox->setVerticalAlignment(VerticalAlignment::Bottom);
@@ -144,7 +135,6 @@ MediaBubble::MediaBubble(ListView *list, bool wide)
     lengthChip->add(m_length);
     m_lengthBox->add(lengthChip);
 
-    // A spoiler (step 6.6d): the picture under this is blurred (MediaData) until a tap.
     m_cover = cover();
     m_cover->setBackground(Card::color("#66000000"));
     Label *spoiler = docked(HorizontalAlignment::Center, VerticalAlignment::Center);
@@ -152,8 +142,7 @@ MediaBubble::MediaBubble(ListView *list, bool wide)
     spoiler->textStyle()->setFontWeight(FontWeight::Bold);
     spoiler->textStyle()->setColor(Color::White);
     m_cover->add(spoiler);
-    // A picture or video being fetched: the preview is dimmed so the spinner shows (it was white, small and lost on
-    // the picture, the user 2026-11-12), and the play mark gives way to it.
+    // A picture or video being fetched: the preview is dimmed so the spinner shows, and the play mark gives way to it.
     m_dim = cover();
     m_dim->setBackground(Card::color("#99000000"));
     m_dim->setVisible(false);
@@ -185,18 +174,15 @@ MediaBubble::MediaBubble(ListView *list, bool wide)
     m_stickerImage->setPreferredHeight(Card::du(m_ui, 30));
     m_stickerImage->setScalingMethod(ScalingMethod::AspectFit);
     m_stickerImage->setLoadEffect(ImageViewLoadEffect::None);
-    // Until it is here: no picture and no thumbnail.
     m_stickerText = new Label();
     m_stickerText->setTopMargin(0);
     m_stickerText->setBottomMargin(0);
     m_stickerText->setText(Card::tr(kContext, "Sticker"));
 
-    // The files: an icon, the name over the size, and the spinner. It fills the card, so a long name
-    // is cut by the column and the spinner is at the right.
+    // It fills the card, so a long name is cut by the column and the spinner is at the right.
     m_file = new Container();
     m_file->setHorizontalAlignment(HorizontalAlignment::Fill);
     m_file->setLayout(Card::across());
-    // The system's icon in the emoji's place, for a contact and a location.
     m_icon = new ImageView();
     m_icon->setVerticalAlignment(VerticalAlignment::Center);
     m_icon->setPreferredWidth(Card::du(m_ui, 5));
@@ -212,7 +198,6 @@ MediaBubble::MediaBubble(ListView *list, bool wide)
     m_name = new Label();
     m_name->setBottomMargin(0);
     m_name->setMultiline(false);
-    // The size, and the length of an audio file when it is known; a contact's number.
     m_info = new Label();
     m_info->setTopMargin(0);
     m_info->setBottomMargin(0);
@@ -237,7 +222,6 @@ MediaBubble::MediaBubble(ListView *list, bool wide)
     m_root->add(m_file);
     setRoot(m_root);
 
-    // The fetch, as the QML bound it.
     if (!connect(list, SIGNAL(mediaLoadingIdChanged()), this, SLOT(refresh())))
         qWarning("cards: the list has no mediaLoadingIdChanged");
     if (!connect(list, SIGNAL(mediaProgressChanged()), this, SLOT(refresh()))
@@ -245,7 +229,6 @@ MediaBubble::MediaBubble(ListView *list, bool wide)
         qWarning("cards: the list has no mediaProgressChanged");
 }
 
-// What the text size and the theme's colours decide, set again only when one of them changed.
 void MediaBubble::restyle()
 {
     const int body = Card::bodySize(m_list);
@@ -292,16 +275,15 @@ void MediaBubble::show(const QVariantMap &msg)
 
     // A caption follows a picture, with no margin of its own.
     setBottomMargin(str("text").isEmpty() || m_wide ? 0 : Card::du(m_ui, 0.5));
-    // Air above and below a picture, so it doesn't touch the card's name line or caption (user);
-    // none in the picture card, where it spans the card.
+    // Air above and below a picture, so it doesn't touch the card's name line or caption; none in the picture card.
     const float air = (m_picture || m_sticker) && !m_wide ? Card::du(m_ui, 1) : 0;
     m_root->setTopPadding(air);
     m_root->setBottomPadding(air);
 
     m_photo->setVisible(m_picture);
     if (m_picture) {
-        // A tall photo is cut at 50 du; AspectFill crops it. In the picture card it is square,
-        // cropped the same way, and seen whole when opened (the user, 2026-11-08).
+        // A tall photo is cut at 50 du; AspectFill crops it. In the picture card it is square, cropped the same way, and seen
+        // whole when opened.
         m_photo->setPreferredHeight(m_wide ? m_wide
                                            : qMin(Card::du(m_ui, 50), Card::du(m_ui, 40) * float(m_msg.value("ratio").toDouble())));
         m_thumb->setVisible(hasThumb);
@@ -332,14 +314,12 @@ void MediaBubble::show(const QVariantMap &msg)
     const bool file = !m_picture && !m_sticker;
     m_file->setVisible(file);
     if (file) {
-        // "" for the files, which are not loaded then.
         const char *icon = contact ? "file:///usr/share/icons/ic_add_contact.png"
                            : location ? "file:///usr/share/icons/ic_map_all.png" : "";
         m_icon->setVisible(*icon != 0);
         if (*icon)
             m_icon->setImageSource(Card::url(icon));
         m_emoji->setVisible(*icon == 0);
-        // U+1F3B5 and U+1F4C4
         m_emoji->setText(QString::fromUtf8(media == "audio" ? "\xF0\x9F\x8E\xB5" : "\xF0\x9F\x93\x84"));
 
         const QString fileName = str("fileName");
@@ -348,7 +328,6 @@ void MediaBubble::show(const QVariantMap &msg)
                         : media == "audio" ? Card::tr(kContext, "Audio file")
                         : (fileName.isEmpty() ? Card::tr(kContext, "Document") : fileName));
 
-        // The size, and the length of an audio file when it is known; a contact's number.
         const QString contactInfo = str("contactInfo");
         m_info->setVisible(!location && (!contact || !contactInfo.isEmpty()));
         QStringList parts;
@@ -361,7 +340,6 @@ void MediaBubble::show(const QVariantMap &msg)
     refresh();
 }
 
-// The fetch: the spinner of whichever part is shown, the ring once bytes have arrived, and the text of how many.
 void MediaBubble::refresh()
 {
     if (m_msg.isEmpty())
@@ -378,7 +356,6 @@ void MediaBubble::refresh()
     // The "Photo" / "Video" of a picture with no thumbnail sits where the spinner and the ring do: it gives way to them.
     m_noneText->setVisible(!loading);
     m_play->setVisible(video && !loading);
-    // The video's length gives way to the text, as a file's size line does.
     const QString length = words.isEmpty() ? str("durationText") : words;
     m_lengthBox->setVisible(video && !length.isEmpty());
     m_length->setText(length);
@@ -396,14 +373,12 @@ void MediaBubble::refresh()
 void MediaBubble::onTap()
 {
     if (flag("spoiler")) {
-        // The cover comes off; the next tap opens it.
         MessageModel *model = qobject_cast<MessageModel *>(m_list->dataModel());
         if (model)
             model->unspoil(str("id"));
     } else if (!m_sticker) {
         Card::call(m_list, "openMedia", m_msg);
     } else if (flag("animated") && Settings::stickerPlayMode() != 2) {
-        // Plays again (Play once), or from the start (Loop).
         StickerPlayer::instance()->play(m_stickerImage, m_msg.value("thumb").value<Image>(), str("path"),
                                         Settings::stickerPlayMode() == 0);
     }

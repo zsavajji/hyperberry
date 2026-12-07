@@ -36,15 +36,12 @@ class MediaBubble;
 class PollBubble;
 class VoiceBubble;
 
-// One message as a BBM-style card (PLAN.md §7), mirroring MessageItem.qml (rich) and TextCard.qml
-// (plain, what a chat is mostly made of), both gone since step 8.6: flat, on the black page, theirs at the left and
-// ours at the right, as wide as what they hold, with BBM's accent bar and tail under them. Built once, with the body text and the time and
-// ticks, and filled by show() on each recycle. Every other part is made the first time a message
-// needs it, then kept and hidden when the next one doesn't, since rows are recycled; each goes into
-// the card's column at its QML place. The column holds, in order: sender, quote, [the voice, media
-// and album bubbles], label, text, [link preview], invite button, [poll]. The picture card (a photo
-// or video) is a frame instead: a head with the sender and quote, the picture across the card's
-// width, and the card with the caption; with no caption the time sits on the picture. Elsewhere the time is
+// One message as a BBM-style card: flat, theirs at the left and ours at the right, as wide as what they hold, with BBM's accent
+// bar and tail under them. Built once, with the body text and the time and ticks, and filled by show() on each recycle. Every
+// other part is made the first time a message needs it, then kept and hidden when the next one doesn't, since rows are
+// recycled. The column holds, in order: sender, quote, [the voice, media and album bubbles], label, text, [link preview],
+// invite button, [poll]. The picture card (a photo or video) is a frame instead: a head with the sender and quote, the picture
+// across the card's width, and the card with the caption; with no caption the time sits on the picture. Elsewhere the time is
 // at the end of the text's last line, under a voice note's waveform, or else beside the column.
 class MessageCard : public bb::cascades::CustomControl, public bb::cascades::ListItemListener
 {
@@ -52,12 +49,11 @@ class MessageCard : public bb::cascades::CustomControl, public bb::cascades::Lis
 public:
     MessageCard(bb::cascades::ListView *list, bool rich, bool picture = false);
 
-    // msg is a "text", "msg" or "picture" row of MessageModel.
     void show(const QVariantMap &msg);
-    // Reports this card's last laid-out height to the page when it shows row id (ChatPage's slide; MessageCards::slideRow).
+    // Reports this card's last laid-out height to the page when it shows row id (the slide).
     void reportSlide(const QString &id);
 
-    // ListItemListener: a press tints the card; selection isn't used.
+    // A press tints the card; selection isn't used.
     void select(bool selected);
     void activate(bool activated);
     void reset(bool selected, bool activated);
@@ -121,12 +117,11 @@ private:
     QVariantMap m_msg;
     bool m_pressed;
     int m_timePlace; // where m_timeBox is: -1 nowhere yet, 0 beside the column, 1 at the text's end, 2 on the picture, 3 under the voice note
-    float m_timeTop; // m_timeBox's top padding as last set, -1 for none
-    float m_colMax; // m_col's maxWidth as last set, -1 for none
+    float m_timeTop;
+    float m_colMax;
     int m_tick; // the picture m_ticks has: -1 none yet, 0 the clock, 1 one tick, 2 two
     // What a filling set last, so the next one sets only what changed (a recycled card's row is mostly as the last one's):
-    // restyle()'s count, the background's inputs (paintBackground), the time's text and the time's and ticks' colours'
-    // inputs (fillFoot), -1 for none yet.
+    // restyle()'s count, the background's inputs, the time's text and the time's and ticks' colours' inputs; -1 for none yet.
     int m_styleGen;
     QString m_bgKey, m_timeText;
     int m_timeTint, m_tickTint;
@@ -138,7 +133,6 @@ private:
     int m_swipe;
     bb::cascades::ImplicitAnimationController m_slide;
 
-    // What the styling was last set from: restyle() runs again when one of them changes.
     bool m_styled;
     float m_scale;
     int m_body;
@@ -157,7 +151,6 @@ private:
     bb::cascades::Container *m_card;
     bb::cascades::Container *m_col;
     bb::cascades::Label *m_sender;
-    // "Forwarded", or "Forwarded many times", under the sender: an arrow and a grey italic word.
     bb::cascades::Container *m_fwd;
     bb::cascades::ImageView *m_fwdIcon;
     bb::cascades::Label *m_fwdText;
@@ -170,7 +163,6 @@ private:
     bb::cascades::Container *m_words; // the text, and the time over its last line's end
     bb::cascades::Label *m_text;
     bb::cascades::Button *m_join;
-    // The rich card's bubbles, made as m_sender is (VoiceBubble.cpp and the others).
     VoiceBubble *m_voice;
     MediaBubble *m_media;
     AlbumBubble *m_album;
@@ -180,8 +172,8 @@ private:
     bb::cascades::Label *m_time;
     bb::cascades::ImageView *m_ticks;
     bb::cascades::Label *m_bang;
-    // The foot: a tail either side of the accent bar, one shown; the bar is one of two, as the tails are,
-    // so the fill only toggles them (theirs m_barL, ours m_barR; restyle() tints them).
+    // The foot: a tail either side of the accent bar, one shown; the bar is one of two, as the tails are (theirs m_barL, ours
+    // m_barR; restyle() tints them).
     bb::cascades::Container *m_foot;
     bb::cascades::ImageView *m_tailL;
     bb::cascades::ImageView *m_barL;
@@ -190,7 +182,7 @@ private:
     bb::cascades::Container *m_chip;
     bb::cascades::Label *m_reactions;
 
-    QString m_edited; // "edited ", translated
+    QString m_edited;
     QString m_starMark; // the star (U+2605) and a space, before the time of a starred message
     QString m_trMark; // U+21C4 and a space, before the time of a message shown translated
     float m_laidHeight;  // the height of the last layout (onLaidOut), 0 before the first: the slide's distance

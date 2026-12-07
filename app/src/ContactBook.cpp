@@ -14,10 +14,9 @@ using namespace bb::pim::contacts;
 
 // ContactService's own advice: no more than 200 contacts a page.
 static const int PageSize = 200;
-// ponytail: the engine's reader takes one line of at most 1 MiB (engine/server.go), and past it the
-// connection drops (and the UI would send the book again on the reconnect). JsonDataAccess keeps
-// its indentation, so an entry is about 110 bytes, 200 with a long non-ASCII name: 4000 fit, and
-// numbers past them keep WhatsApp's name. Chunk the book if one is ever that large.
+// ponytail: the engine's reader takes lines of at most 1 MiB, and past it the connection drops (and the UI would send the book
+// again on the reconnect). An entry is about 110 bytes, 200 with a long non-ASCII name (JsonDataAccess keeps its indentation):
+// 4000 fit, and numbers past them keep WhatsApp's name. Chunk the book if one is ever that large.
 static const int MaxEntries = 4000;
 
 BookReader::BookReader()
@@ -68,9 +67,8 @@ void BookReader::read()
         foreach (const Contact &listed, page) {
             if (entries.size() >= MaxEntries)
                 break;
-            // The list gives partial contacts. If one comes without its numbers or its name,
-            // ask for it whole.
-            // ponytail: untried on the phone; one extra call per such contact.
+            // The list gives partial contacts: one that comes without its numbers or its name is asked for whole.
+            // ponytail: one extra call per such contact.
             Contact c = listed;
             if (c.phoneNumbers().isEmpty() || c.displayName().isEmpty())
                 c = m_service->contactDetails(listed.id());
@@ -85,13 +83,11 @@ void BookReader::read()
                 entries << entry;
             }
         }
-        // A short page is the last one; so is a page that doesn't move the anchor.
         if (page.size() < PageSize || entries.size() >= MaxEntries || page.last().id() == anchor)
             break;
         anchor = page.last().id();
         options.setAnchorId(anchor);
     }
-    // Counts only: the book is names and numbers.
     qDebug() << "contact book:" << contacts << "contacts," << entries.size() << "numbers";
     emit ready(entries);
 }
@@ -99,7 +95,7 @@ void BookReader::read()
 ContactBook::ContactBook(EngineLink *engine, QObject *parent)
     : QObject(parent),
       m_engine(engine),
-      m_thread(new QThread), // no parent, see ~ContactBook
+      m_thread(new QThread),
       m_reader(new BookReader)
 {
     BookReader *reader = m_reader;
@@ -107,7 +103,6 @@ ContactBook::ContactBook(EngineLink *engine, QObject *parent)
     connect(m_thread, SIGNAL(started()), reader, SLOT(start()));
     connect(reader, SIGNAL(ready(QVariantList)), this, SLOT(onRead(QVariantList)), Qt::QueuedConnection);
     connect(m_engine, SIGNAL(connectedChanged()), this, SLOT(send()));
-    // Low, so the read doesn't slow the UI down.
     m_thread->start(QThread::LowPriority);
 }
 
@@ -115,9 +110,8 @@ ContactBook::~ContactBook()
 {
     m_thread->quit();
     m_thread->wait(2000);
-    // The thread (and the reader on it) is deliberately not deleted: a QThread destroyed while it
-    // still runs aborts the process, as it would if the reader is in a long read, and this object
-    // lasts as long as the app does.
+    // The thread (and the reader on it) is deliberately not deleted: a QThread destroyed while it still runs aborts the
+    // process, as it would if the reader is in a long read, and this object lasts as long as the app does.
 }
 
 void ContactBook::readAfter(int ms)
@@ -127,9 +121,8 @@ void ContactBook::readAfter(int ms)
 
 void ContactBook::onRead(const QVariantList &entries)
 {
-    // ponytail: an empty read changes nothing. A refused permission or a PIM service that isn't up
-    // yet looks just like an empty book, and sending it would rename everyone back. So deleting
-    // every contact, or taking the permission away, keeps the old names; send an empty list if
+    // ponytail: an empty read changes nothing: a refused permission or a PIM service that isn't up yet looks like an empty
+    // book, and sending it would rename everyone back. So deleting every contact keeps the old names; send an empty list if
     // that ever matters.
     if (entries.isEmpty()) {
         qDebug() << "contact book: empty read, kept as it was";

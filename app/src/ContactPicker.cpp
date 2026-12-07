@@ -31,8 +31,7 @@ void ContactPicker::setLink(QObject *link)
     connect(m_engine, SIGNAL(photo(QString, QString)), this, SLOT(onPhoto(QString, QString)));
 }
 
-// A picture the engine fetched for a contact: in the list, and in the row on show, which is replaced in place so the
-// list doesn't jump.
+// A picture the engine fetched for a contact: in the list, and in the row on show, replaced in place so the list doesn't jump.
 void ContactPicker::onPhoto(const QString &jid, const QString &path)
 {
     for (int i = 0; i < m_all.size(); ++i) {
@@ -105,15 +104,12 @@ void ContactPicker::ask()
     m_askId = m_engine->request("group.info", args);
 }
 
-// Asks again on a reconnect if the first ask never came back.
 void ContactPicker::onConnected()
 {
     if (m_wanted)
         ask();
 }
 
-// Adds what the page draws to each contact (or group member, us left out): the tile's initials
-// and the colour the chat's tile has in the chat list.
 void ContactPicker::onReplied(const QString &id, const QString &cmd, const QVariant &result)
 {
     if (cmd == "group.create" && id == m_createId) {
@@ -153,7 +149,7 @@ void ContactPicker::clearChosen()
     if (m_chosen.isEmpty())
         return;
     m_chosen.clear();
-    filter(m_text); // redraws the rows without their ticks
+    filter(m_text);
     emit chosenChanged();
 }
 

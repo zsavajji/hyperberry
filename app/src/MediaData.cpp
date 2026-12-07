@@ -13,28 +13,24 @@
 #include <QImageReader>
 #include <QUrl>
 
-// "m:ss"
 QString MediaData::clock(int seconds)
 {
     return QString("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QChar('0'));
 }
 
-// The bubble's picture for a downloaded photo (step 6.3): a JPEG whose short side is at most 640 px
-// (long side 1280), made the first time from the file and kept in data/cache/previews/ as
-// <id>-640.jpg (the engine wipes data/cache/ on unlink). The
-// engine decodes no picture, and Qt's reader decodes straight to the smaller size. Fills width and
-// height from the file when the row has none. Returns the preview's path, "" when the photo can't be
-// read: the bubble's Image is made from the path, so Cascades reads and decodes the file off the UI
-// thread and the model holds no bytes of it (they were read here for every row, and kept).
-// ponytail: made on the UI thread, tens of ms on the Q10; a worker thread if scrolling stutters.
-static const int PreviewSide = 640; // the knob: the preview's short side, in px
+// A JPEG whose short side is at most 640 px (long side 1280), made the first time from the file and kept in
+// data/cache/previews/ as <id>-640.jpg (the engine wipes data/cache/ on unlink). Qt's reader decodes straight to the smaller
+// size. Fills width and height from the file when the row has none. Returns the preview's path, "" when the photo can't be
+// read: the bubble's Image is made from the path, so Cascades decodes the file off the UI thread and the model holds no bytes.
+// ponytail: made on the UI thread; a worker thread if scrolling stutters.
+static const int PreviewSide = 640;
 static QString preview(const QString &id, const QString &path, int &width, int &height)
 {
     const QString file = QDir::homePath() + "/cache/previews/" + id + "-640.jpg";
     const bool have = QFile::exists(file);
     if (!have || width <= 0 || height <= 0) {
         QImageReader reader(path);
-        const QSize size = reader.size(); // from the header
+        const QSize size = reader.size();
         if (width <= 0 || height <= 0) {
             width = size.width();
             height = size.height();
@@ -43,8 +39,8 @@ static QString preview(const QString &id, const QString &path, int &width, int &
             if (!size.isValid())
                 return QString();
             QSize to = size;
-            // The card is ~640 px wide and crops to a square: the short side sets the sharpness.
-            // A panorama's long side is capped so its decoded image stays a few MB.
+            // The card is ~640 px wide and crops to a square: the short side sets the sharpness. A panorama's long side is
+            // capped so its decoded image stays a few MB.
             if (qMin(to.width(), to.height()) > PreviewSide)
                 to.scale(PreviewSide, PreviewSide, Qt::KeepAspectRatioByExpanding);
             if (qMax(to.width(), to.height()) > 2 * PreviewSide)
@@ -62,9 +58,8 @@ static QString preview(const QString &id, const QString &path, int &width, int &
     return file;
 }
 
-// A spoiler's picture under its cover (step 6.6d): down to 12 px and up again, Qt's smooth scaling
-// twice, so there's no filter of our own to write. Empty when it can't be read: the bubble then shows
-// its plain box, never the sharp picture.
+// A spoiler's picture under its cover: down to 12 px and up again, Qt's smooth scaling twice. Empty when it can't be read: the
+// bubble then shows its plain box, never the sharp picture.
 // ponytail: blurred again each time its row is read; keep the bytes if a chat of many spoilers stutters.
 static QByteArray blurred(const QByteArray &picture)
 {
@@ -79,7 +74,6 @@ static QByteArray blurred(const QByteArray &picture)
     return out.save(&buffer, "JPEG", 70) ? bytes : QByteArray();
 }
 
-// What a reply and the long-press menu show for a message whose text is empty.
 QString MediaData::kindName(int kind)
 {
     static const char *const names[] = { "", QT_TRANSLATE_NOOP("MediaData", "Photo"),
@@ -107,8 +101,8 @@ bool MediaData::fill(QVariantMap &data, const QString &id, int kind, const QStri
     case 10: media = "contact"; break;
     }
     data["media"] = media;
-    // A text's link preview picture (step 6.5f), before the return below: kind 0 is no media. An
-    // Image even when empty, as thumb below, so a recycled card never keeps another row's.
+    // A text's link preview picture, before the return below: kind 0 is no media. An Image even when empty, as thumb below, so
+    // a recycled card never keeps another row's.
     if (kind == 0) {
         data["linkThumb"] = QVariant::fromValue(thumb.isEmpty() ? bb::cascades::Image()
                                                                 : bb::cascades::Image(thumb));
@@ -152,9 +146,8 @@ bool MediaData::fill(QVariantMap &data, const QString &id, int kind, const QStri
     data["ratio"] = width > 0 && height > 0 ? double(height) / width : 0.75;
     data["mediaState"] = mediaState;
     data["path"] = path;
-    // A downloaded sticker that moves (Sticker::animated), which StickerPlayer plays; always set, so a recycled card never
-    // reads another row's. A sticker's file never changes, so its first bytes are read once: one entry per sticker seen
-    // (fill() runs on the UI thread only).
+    // A downloaded sticker that moves (Sticker::animated); always set, so a recycled card never reads another row's. A
+    // sticker's file never changes, so its first bytes are read once: one entry per sticker seen (fill() runs on the UI thread only).
     bool animated = false;
     if (kind == 5 && mediaState == 2 && !path.isEmpty()) {
         static QHash<QString, bool> sniffed;
@@ -167,7 +160,6 @@ bool MediaData::fill(QVariantMap &data, const QString &id, int kind, const QStri
     data["sizeText"] = sizeText(size, locale);
     data["durationText"] = (kind == 2 || kind == 8) && duration > 0 ? clock(duration) : QString();
     data["fileName"] = kind == 4 ? text : QString();
-    // A contact's text is its names (step 6.5d).
     data["summary"] = (kind == 4 || kind == 10) && !text.isEmpty() ? text : kindName(kind);
     return true;
 }

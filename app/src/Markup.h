@@ -3,11 +3,9 @@
 
 #include <QString>
 
-// WhatsApp's text styles as the rich text a Label shows: *bold*, _italic_, ~strike~, `mono` and
-// ```block```. Used by MessageKinds::html. Only QString, so app/tests/markup_test.cpp builds on the Mac.
+// WhatsApp's text styles as the rich text a Label shows: *bold*, _italic_, ~strike~, `mono` and ```block```. Only QString,
+// so a host-side test builds it.
 namespace Markup {
-
-// The text as rich text needs it: its own markup escaped, a newline a <br/>.
 inline QString escaped(QString s)
 {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
