@@ -1,22 +1,10 @@
 import bb.cascades 1.4
 import hyperberry 1.0
 
-// The call screen (step 7.4), in the look of the stock Phone app: one Sheet owned by main.qml, over
-// everything. It opens on any `call` event that isn't `ended` and closes 2 s after `ended`. While the
-// call rings: video or not, message and the slide bar (CallRinging); else Speaker, Mute and End call
-// (CallPanel). engine.call is {id, chat, out, state, reason, since, video, videoOurs, videoTheirs,
-// videoAsked} (docs/plan/phase7.md, docs/protocol2.md). The stage is the Q10's 720 px screen, kept
-// to the bottom, so what the stock app measures from there stays where it was; px() scales its px
-// to the screen's width (not by du: the Classic is 8 px/du to the Q10's 9, which left the stage
-// 640 px wide on a Q20). On a tall screen (the Z10) the stage runs up to the top and its contents
-// move down by shift, as the stock app's do; the caller's picture fills from the top, and the panel
-// lays its controls out as the stock Z10 grid. A call with video (step 7c.3) puts CallVideoView
-// over the stage and under the panel: the peer's picture fills the sheet, and the controls hide a
-// few seconds after it shows.
-// A group call (step 7d.G4) adds group, by and people to engine.call: it rings as the group's, and
-// while it is active the middle line names who is in it, and a drawer from the left (CallDrawer) lists
-// them. With video (step 7e) the view shows up to four of the people's pictures at once, tiles 0 to 3
-// (CallVideoView).
+// engine.call is {id, chat, out, state, reason, since, video, videoOurs, videoTheirs, videoAsked}, plus group, by and people in a group call.
+// The stage is the Q10's 720 px screen, kept to the bottom, so what the stock app measures from there stays where it was; px() scales its
+// px to the screen's width, not by du (the Classic is 8 px/du to the Q10's 9, which left the stage 640 px wide). On a tall screen (the Z10)
+// the stage runs up to the top and its contents move down by shift, as the stock app's do.
 Sheet {
     id: sheet
     property variant call: engine.call
@@ -25,45 +13,29 @@ Sheet {
     property bool ended: phase == "ended"
     // The chat's row, read when a call comes in (its name and picture); {} for a chat we don't have.
     property variant who: ({})
-    // The proximity sensor and the awake screen are held while the call is live, from dialling to
-    // hang-up (and released when the sheet closes, whatever the state).
     property bool held: false
-    // At the ear: the screen goes black and takes no touch. Never on the loudspeaker, where the phone
-    // is held away (a video call starts there).
-    property bool atEar: held && proximity.near && !callAudio.speaker && settings.earSensor // off in Settings for a sensor that misreads
-    // Our own preview hidden by the panel's toggle (the user's ask); our video still goes out. Shown
-    // again with each call.
+    // At the ear: the screen goes black and takes no touch. Never on the loudspeaker, where the phone is held away (a video call starts there).
+    property bool atEar: held && proximity.near && !callAudio.speaker && settings.earSensor
+    // Our own preview hidden by the panel's toggle; our video still goes out.
     property bool previewHidden: false
-    // The call the audio link was started for, so connecting -> active doesn't restart it.
     property string audioFor: ""
-    // The call the video link was started for.
     property string videoFor: ""
-    // The call has video, or the peer asks for ours: the screen takes the video look.
     property bool isVideo: !ringing && !!(call.video || call.videoOurs || call.videoTheirs || call.videoAsked)
-    // The peer's picture is on screen: it is the background, and the controls may hide. A group
-    // call has one when any of its tiles shows a picture (the view says which).
     property bool showPicture: isVideo && (group ? videoView.shownMask != 0 : !!call.videoTheirs && callVideo.pictureWidth > 0)
     property bool controlsShown: true
     property string clock: "0:00"
     // What wording reads is passed in, so a change in any of it (people, say) redraws the line.
     property string line: wording(phase, call.reason, call.video, !!call.group, call.by || "", call.people, !!call.reconnecting)
-    // A group call: it rings as the group's, and its video is a grid of tiles, not one picture.
     property bool group: !!call.group
-    // The clock shows from the answer to the hang-up, and stays at the end.
     property bool timed: (phase == "active" || ended) && call.since > 0
-    // The caller's picture, the full size once the engine has it, else the chat's preview.
     property bool hasPhoto: !!(call.picture || who.photo)
-    // The name of a caller we have no chat with: their number.
     property string number: (call.chat || "").split("@")[0]
     peekEnabled: false
 
-    // What a tall screen adds above the 720 stage (0 on a square one).
     property real extra: ui.px(Math.max(0, screenHeight - screenWidth))
-    // How far the stage's contents rise from the foot of a tall screen, from the stock Z10's frames
-    // (2026-11-11): ringing, the name sits at 511 px and the slide bar ends at 1007, the foot left
-    // empty; in a call the name sits at 640 and the controls take the bottom 540 px. 0 when square.
+    // How far the stage's contents rise from the foot of a tall screen, from the stock Z10's frames: ringing, the name sits at 511 px
+    // and the slide bar ends at 1007, the foot left empty; in a call the name sits at 640 and the controls take the bottom 540 px. 0 when square.
     property real lift: Math.min(extra, ringing ? px(274) : px(192))
-    // Where the stage's 720 square starts: the Q10's layout moved down this far.
     property real shift: extra - lift
     function px(n) {
         return ui.px(n * screenWidth / 720)
@@ -94,8 +66,7 @@ Sheet {
         }
         return ""
     }
-    // Who is in a group call: the connected people's names, "Anna", "Anna and Bob" or "Anna, Bob and 2
-    // more"; "" while none is (or their names are not looked up yet), so the line keeps its old text.
+    // "" while no connected person has a name yet, so the line keeps its old text.
     function peopleLine(people) {
         var names = []
         for (var i = 0; people && i < people.length; i++) {
@@ -144,7 +115,6 @@ Sheet {
             proximity.release(sheet)
         }
     }
-    // Shows the controls and starts their countdown to hiding (the hider says when it is allowed).
     function wake() {
         controlsShown = true
         hider.start()
@@ -166,7 +136,6 @@ Sheet {
         videoView.focusTile = -1
         previewHidden = false
     }
-    // Without a picture the controls stay; with it they count down.
     onShowPictureChanged: {
         if (showPicture) {
             wake()
@@ -182,19 +151,17 @@ Sheet {
         stopVideo()
         drawer.reset()
     }
-    // The state is read from call itself, never from phase, ended or ringing: in Qt 4.8 this
-    // handler can run before those bindings catch up with the same change. Reading them left the
-    // clock at 0:00 and the sheet on "Call ended" on the Q10 (0.0.1.181).
+    // The state is read from call itself, never from phase, ended or ringing: in Qt 4.8 this handler can run before those bindings catch up
+    // with the same change.
     onCallChanged: {
         var st = call.state || ""
         if (st == "") {
             return
         }
         syncHolds(st == "calling" || st == "connecting" || st == "active")
-        // Answered without video, ours stays off while connecting too: the engine turns it off only
-        // as the call goes active, and the camera mustn't show the user meanwhile.
+        // Answered without video, ours stays off while connecting too: the engine turns it off only as the call goes active, and the camera
+        // mustn't show meanwhile.
         callVideo.sending = !!call.videoOurs && (call.out || st == "active" || ringControls.withVideo)
-        // The controls stay while the call isn't on or the peer asks for our video; else they count down.
         if (st != "active" || call.videoAsked) {
             controlsShown = true
             hider.stop()
@@ -238,7 +205,6 @@ Sheet {
             callAudio.speaker = true
             callVideo.start(call.id, videoView.remoteIds, videoView.finderId)
         }
-        // The drawer's rows follow the call event's people, from call itself (as above).
         if (call.group) {
             sidebar.sync(call.people)
         }
@@ -249,7 +215,6 @@ Sheet {
             interval: 1000
             onTimeout: sheet.refreshClock()
         },
-        // The controls hide 5 s after the last touch, once the peer's picture shows.
         Timer {
             id: hider
             interval: 5000
@@ -267,8 +232,7 @@ Sheet {
             onTimeout: sheet.close()
         }
     ]
-    // A Page with no field, so the Q10's keys have nowhere to go; the composer under the sheet is
-    // in the window below and gets none (bb10-pitfalls: keys follow the focused control).
+    // A Page with no field, so the keys have nowhere to go: the composer under the sheet is in the window below and gets none.
     Page {
         Container {
             horizontalAlignment: HorizontalAlignment.Fill
@@ -276,18 +240,14 @@ Sheet {
             // The peer's picture shows through the sheet's hole: no background over it.
             background: sheet.showPicture ? Color.Transparent : Color.Black
             layout: DockLayout {}
-            // The people drawer's sidebar (CallDrawer has the logic): it never moves, and sits UNDER the
-            // page, which slides right off it (the stock sidebar's reveal); it shows only while the drawer
-            // does, as an opaque sidebar under the page would hide the video's windows.
+            // The people drawer's sidebar: it never moves, and sits UNDER the page, which slides right off it; it shows only while the drawer does,
+            // as an opaque sidebar under the page would hide the video's windows.
             CallSidebar {
                 id: sidebar
             }
-            // The call screen's page: everything but the sidebar and the ear's black cover. The drawer
-            // slides it right by the sidebar's width (translationX is set by CallDrawer.place(), the
-            // glide is slide). In a voice call the page is black while the drawer shows; with video it
-            // never has a background, or the hole for the video's windows would be painted over
-            // (0.0.1.190), and the windows stay on (264 hid them and the page went black).
-            // Not clipped: the shadow below lies just left of it.
+            // The call screen's page: everything but the sidebar and the ear's black cover. The drawer slides it right by the sidebar's width
+            // (translationX is set by CallDrawer.place(), the glide is slide). In a voice call the page is black while the drawer shows; with video
+            // it never has a background, or the hole for the video's windows would be painted over. Not clipped: the shadow lies just left of it.
             Container {
                 id: callPage
                 horizontalAlignment: HorizontalAlignment.Fill
@@ -295,8 +255,7 @@ Sheet {
                 background: drawer.shown && !sheet.isVideo ? Color.Black : Color.Transparent
                 clipContentToBounds: false
                 layout: DockLayout {}
-                // The drawer sets translationX itself, as the finger drags; an implicit animation
-                // would trail it.
+                // The drawer sets translationX itself, as the finger drags; an implicit animation would trail it.
                 attachedObjects: ImplicitAnimationController {
                     propertyName: "translationX"
                     enabled: false
@@ -313,8 +272,7 @@ Sheet {
                     preferredWidth: sheet.px(720)
                     preferredHeight: sheet.px(720) + sheet.extra
                     layout: AbsoluteLayout {}
-                    // Fills a tall screen above the background picture, whose foot is black like the rest
-                    // below.
+                    // Fills a tall screen above the background picture.
                     Container {
                         layoutProperties: AbsoluteLayoutProperties {
                             positionX: 0
@@ -335,7 +293,6 @@ Sheet {
                         scalingMethod: ScalingMethod.AspectFit
                         imageSource: "asset:///images/call_bg.png"
                     }
-                    // The picture fills the area above the controls and fades to black at its foot.
                     ImageView {
                         visible: sheet.hasPhoto && !sheet.showPicture
                         preferredWidth: sheet.px(720)
@@ -403,11 +360,9 @@ Sheet {
                         }
                         visible: sheet.ringing
                         video: !!sheet.call.video
-                        // A voice call is answered as one; a video call with or without ours.
                         onAnswered: engine.request("call.answer", sheet.call.video ? {"id": sheet.call.id, "video": ringControls.withVideo} : {"id": sheet.call.id})
                         onDeclined: engine.request("call.reject", {"id": sheet.call.id})
-                        // Declines, then the caller's chat opens with the composer, as a contact page's
-                        // Message does, for a chat we may not have yet.
+                        // Declines, then opens the caller's chat, which may not exist yet.
                         onMessage: {
                             engine.request("call.reject", {"id": sheet.call.id})
                             sheet.close()
@@ -435,15 +390,13 @@ Sheet {
                     onSwitchTapped: callVideo.front = !callVideo.front
                     onPreviewTapped: sheet.previewHidden = !sheet.previewHidden
                 }
-                // The header band, as the stock app's, under no status bar here.
                 Container {
                     horizontalAlignment: HorizontalAlignment.Fill
                     verticalAlignment: VerticalAlignment.Top
                     visible: !sheet.isVideo
                     preferredHeight: sheet.px(55)
                     background: Color.create("#0b1910") // the stock #0f0b19 in the primary colour's hue
-                    // Padding, not a margin: a margin doesn't count from the container's edge. A group call
-                    // has the People button at the left.
+                    // Padding, not a margin: a margin doesn't count from the container's edge. A group call has the People button at the left.
                     leftPadding: sheet.group ? sheet.px(80) : sheet.px(30)
                     layout: DockLayout {}
                     Label {
@@ -455,11 +408,9 @@ Sheet {
                         textStyle.color: Color.create("#e8e8e8")
                     }
                 }
-                // The People button of a group call (CallDrawer): a 72 px touch target at the top left
-                // (in a voice call over the header band, in a video call with the controls). The icon
-                // sits in the band's height. CallDrawer's edge strip lies over its left 30 px and passes
-                // a tap there on. The Classic's trackpad reaches it: it takes the focus, under a pale veil, and a click (Enter) opens
-                // or closes the drawer (the user, 2026-11-20).
+                // The People button of a group call: a 72 px touch target at the top left (in a voice call over the header band, in a video call with
+                // the controls). CallDrawer's edge strip lies over its left 30 px and passes a tap there on. The Classic's trackpad reaches it: it takes the
+                // focus, under a pale veil, and a click (Enter) opens or closes the drawer.
                 Container {
                     id: contactsBtn
                     visible: drawer.buttonShown
@@ -486,14 +437,13 @@ Sheet {
                     }
                     keyListeners: KeyListener {
                         onKeyReleased: {
-                            if (event.key == 13 || event.key == 10) { // Enter: the trackpad's click
+                            if (event.key == 13 || event.key == 10) {
                                 drawer.toggle()
                             }
                         }
                     }
                 }
-                // The shadow the page casts on the sidebar: the sidebar's last 12 px, from clear to black
-                // at 20 % at the page's edge, so just left of the page and moving with it.
+                // The shadow the page casts on the sidebar: the sidebar's last 12 px, from clear to black at 20 % at the page's edge, moving with it.
                 ImageView {
                     visible: drawer.shown
                     horizontalAlignment: HorizontalAlignment.Left
@@ -504,10 +454,8 @@ Sheet {
                     loadEffect: ImageViewLoadEffect.None
                     imageSource: "asset:///images/call_drawer_shadow.png"
                 }
-                // The dimmed page: black over it, up to 70 % as the page slides, moving and fading with
-                // it. It takes the touches of the page that shows while the drawer is out: a tap closes
-                // the drawer, a drag to the left pushes it shut (CallDrawer's thresholds), and nothing
-                // under it is pressed.
+                // The dimmed page: black over it, up to 70 % as the page slides, moving and fading with it. It takes the touches of the page that
+                // shows while the drawer is out: a tap closes the drawer, a drag to the left pushes it shut (CallDrawer's thresholds), and nothing under it is pressed.
                 Container {
                     id: dim
                     visible: drawer.shown
@@ -534,8 +482,7 @@ Sheet {
                     }
                 }
             }
-            // The people drawer's logic, edge strip and hint: still, over the page and under the ear's
-            // black.
+            // The people drawer's logic, edge strip and hint: still, over the page and under the ear's black.
             CallDrawer {
                 id: drawer
             }
