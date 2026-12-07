@@ -1,10 +1,8 @@
 import bb.cascades 1.4
 
-// The Passport's Active Frame (the user, 2026-11-25, as Tengram's). Its home screen shows a big frame (440 x 486) or, with
-// more apps open, a short one (440 x 195), where a lone SceneCover gave way to a picture of the app's screen. So a
-// MultiCover: the big one is Cover.qml, the short one the three counts side by side under their icons: unread messages,
-// missed calls and unseen stories. main.qml sets it on the Passport only; the other phones keep Cover.qml alone. Created
-// by main.qml, so nav, chats, callList, storyList and settings are in its scope.
+// The Passport's Active Frame: a MultiCover, since its home screen shows a big frame (440 x 486) or, with more apps open, a short one
+// (440 x 195) where a lone SceneCover gave way to a picture of the app's screen. The big one is Cover.qml, the short one the three counts
+// side by side: unread messages, missed calls, unseen stories. Created by main.qml, so nav, chats, callList, storyList and settings are in scope.
 MultiCover {
     Cover {
         id: big

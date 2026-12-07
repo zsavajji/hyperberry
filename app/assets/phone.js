@@ -1,8 +1,7 @@
 .pragma library
 
-// The linking page's countries (step 2.3): countries.js's data as objects in the phone's
-// language, and the country of an international number. QML hands the data in: a .import of
-// countries.js left this file undefined on the Q10 (2026-10-31).
+// The linking page's countries: countries.js's data as objects in the phone's language, and the country of an international number. QML
+// hands the data in: a .import of countries.js left this file undefined.
 
 var cache = {}
 

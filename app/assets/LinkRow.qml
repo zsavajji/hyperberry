@@ -1,8 +1,6 @@
 import bb.cascades 1.4
 
-// A row that opens a web address in the browser (About's links): the text in the primary colour,
-// lit while pressed. The Classic's trackpad reaches it: it takes the focus, lit as while pressed, and a click (Enter) opens
-// the address (the user, 2026-11-20).
+// A row that opens a web address in the browser; it takes the focus for the Classic's trackpad.
 Container {
     id: row
     property string text

@@ -1,10 +1,7 @@
 import bb.cascades 1.4
 
-// The message being replied to, or being edited, above the action bar (moved out of
-// ChatPage.qml for step 6.4). A tap cancels. Drawn as the quote in a card is: a primary-colour
-// bar, the name, one line of the text. The Classic's trackpad reaches it (the user, 2026-11-20): FocusPolicy.Key, not
-// KeyAndTouch, so a touch leaves the focus (the composer's keyboard) where it is; it is lit as the pressed colour while it
-// has the focus, and a click (Enter) cancels.
+// The message being replied to, or being edited, above the action bar; a tap cancels. Drawn as the quote in a card is. The Classic's trackpad
+// reaches it: FocusPolicy.Key, not KeyAndTouch, so a touch leaves the focus (the composer's keyboard) where it is.
 Container {
     id: bar
     property string name
@@ -56,7 +53,7 @@ Container {
             topMargin: 0
             bottomMargin: 0
             multiline: false
-            // Without U+20E3, a keycap's frame, as the message card's body (MessageCard.cpp).
+            // Without U+20E3, a keycap's frame.
             text: quote.replace(/⃣/g, "")
             textFormat: TextFormat.Plain
             textStyle.base: nav.emojiStyle

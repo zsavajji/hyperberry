@@ -3,19 +3,15 @@ import bb.cascades.pickers 1.0
 import bb.system 1.2
 import hyperberry 1.0
 
-// The Stories tab: a grid of two tiles across, one per poster with a story under 24 h old, from storyList
-// (StoriesModel), unseen first, our own stories ("My story") before them. The cell is the stock Active Frame's size on the Q10, 310 x 211 px: 720 px less
-// 40 px each side and a 20 px gap leaves 310. The list reloads only while this tab is shown (main.qml sets it).
-// New story (the Signature action) picks a photo (a JPEG, or a PNG made into one) or a video and Text story writes
-// one; StoryComposer posts it.
+// The Stories tab: a grid of two tiles across, one per poster with a story under 24 h old, from storyList (StoriesModel), unseen first, our
+// own stories ("My story") before them. The cell is the stock Active Frame's size on the Q10, 310 x 211 px: 720 px less 40 px each side and a
+// 20 px gap leaves 310. The list reloads only while this tab is shown (main.qml sets it).
 Page {
     id: page
-    // A file the engine can send as a story: its extension, as the engine tells a photo from a video.
     function modeOf(path) {
         var ext = path.substring(path.lastIndexOf(".") + 1).toLowerCase()
         return ext == "jpg" || ext == "jpeg" || ext == "png" ? "photo" : ext == "mp4" || ext == "3gp" || ext == "mov" ? "video" : ""
     }
-    // The viewer on a story quoted in a chat; a story older than a day is gone, and says so.
     function openStory(poster, id) {
         var row = storyList.posterOf(poster)
         if (!row.poster || storyList.storiesOf(poster).length == 0) {
@@ -24,7 +20,7 @@ Page {
         }
         page.view(row, id)
     }
-    // The viewer, a page of its own on the tab's pane (StoryViewer.qml): the system's Back pops it, and so does its end.
+    // The viewer, a page of its own on the tab's pane: the system's Back pops it, and so does its end.
     function view(row, id) {
         var v = viewerDef.createObject()
         v.finished.connect(page.viewed)
@@ -57,7 +53,7 @@ Page {
                 var file = selectedFiles[0]
                 var m = page.modeOf(file)
                 if (m == "photo") {
-                    // A PNG becomes a JPEG here, since the engine sends JPEGs and decodes no picture.
+                    // A PNG becomes a JPEG here: the engine sends JPEGs and decodes no picture.
                     file = media.asJpeg(file)
                     if (file == "") {
                         m = ""
@@ -113,7 +109,6 @@ Page {
         scrollBehavior: TitleBarScrollBehavior.Sticky
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         layout: DockLayout {}
         horizontalAlignment: HorizontalAlignment.Fill

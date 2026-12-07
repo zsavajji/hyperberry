@@ -2,8 +2,7 @@ import bb.cascades 1.4
 import bb.system 1.2
 import hyperberry 1.0
 
-// New group (step 6.6): name it, tick the contacts, Create. created fires once WhatsApp made the
-// group and the engine has its chat in chats.db; ChatsPage opens it.
+// New group: name it, tick the contacts, Create. created fires once the engine has the new chat in chats.db.
 Page {
     id: page
     signal created(string jid, int refused)
@@ -45,7 +44,6 @@ Page {
         }
     ]
     onCreationCompleted: picker.load()
-    // Called after the push, so on the Q10 typing names the group at once (as NewChatPage.focusSearch).
     function focusName() {
         name.requestFocus()
     }
@@ -61,7 +59,6 @@ Page {
         creating = true
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         layout: DockLayout {}
         horizontalAlignment: HorizontalAlignment.Fill
@@ -76,8 +73,7 @@ Page {
                 rightPadding: zoom * ui.du(1.5)
                 topPadding: zoom * ui.du(1.5)
                 bottomPadding: zoom * ui.du(1.5)
-                // The wrappers carry Bright's field fill (nav.fieldColor); Dark keeps the system box. On
-                // Bright the two fills would meet, so a gap between them.
+                // On Bright the two fills would meet, so a gap between them.
                 Container {
                     horizontalAlignment: HorizontalAlignment.Fill
                     background: nav.fieldColor
@@ -110,7 +106,6 @@ Page {
                 }
             }
             ListView {
-                // The rows reach the shared emoji style and sizes through the view, as the chat list's do.
                 property variant emojiStyle: nav.emojiStyle
                 property int bodySize: nav.bodySize
                 property int smallSize: nav.smallSize

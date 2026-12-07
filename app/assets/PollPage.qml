@@ -1,9 +1,8 @@
 import bb.cascades 1.4
 import bb.system 1.2
 
-// Create poll (step 6.6e): the question, the options (two to start, up to WhatsApp's 12) and whether
-// several can be picked. The engine checks WhatsApp's limits (poll.create); a failure to send shows
-// as a toast on the chat page (ReactBar), which this page has gone back to by then.
+// Create poll: the question, the options (two to start, up to WhatsApp's 12) and whether several can be picked. A failure to send shows as
+// a toast on the chat page, which this page has gone back to by then.
 Page {
     id: page
     property string jid
@@ -11,7 +10,6 @@ Page {
         title: qsTr("Create poll")
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
@@ -25,7 +23,6 @@ Page {
                 Label {
                     text: qsTr("Question")
                 }
-                // The wrapper carries Bright's field fill (nav.fieldColor); Dark keeps the system box.
                 Container {
                     horizontalAlignment: HorizontalAlignment.Fill
                     background: nav.fieldColor
@@ -86,7 +83,6 @@ Page {
         ComponentDefinition {
             id: optionDef
             Container {
-                // The field inside: addOption and send reach it through this.
                 property alias field: optionField
                 topMargin: zoom * ui.du(1)
                 horizontalAlignment: HorizontalAlignment.Fill
@@ -110,11 +106,9 @@ Page {
         addOption()
         addOption()
     }
-    // Called after the push, so the Q10's keyboard types into the question at once.
     function focusQuestion() {
         question.requestFocus()
     }
-    // A new option field, to WhatsApp's 12. Returns it, so Add option can focus it.
     function addOption() {
         var w = optionDef.createObject()
         var f = w.field

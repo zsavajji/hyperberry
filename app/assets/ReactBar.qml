@@ -1,20 +1,14 @@
 import bb.cascades 1.4
 import bb.system 1.2
 
-// React to a message (step 5.11), a bar over the composer that the card's long-press menu opens
-// (the user's choice, 2026-11-01): six quick emoji, ＋ for the full picker and ✕ to close. Our
-// reaction on the message is underlined; tapping it again takes it back, and any other tap
-// reacts. Either way the bar closes. The engine's answer comes as the message changing, which
-// MessageModel reads (the chip under the card).
+// React to a message: a bar over the composer that the card's long-press menu opens. Our reaction is underlined; tapping it again takes it back.
+// The engine's answer comes as the message changing, which MessageModel reads.
 Container {
     id: bar
-    // The chat's jid, set by the page.
     property string jid
     // The message being reacted to (a "msg" row of MessageModel); null when the bar is closed.
     property variant msg
-    // The full picker is open under the six.
     property bool picking: false
-    // The six cells, to move the underline.
     property variant cells: []
     visible: !!msg
     horizontalAlignment: HorizontalAlignment.Fill
@@ -46,8 +40,7 @@ Container {
     function who(id) {
         say(chats.reactionsText(jid, id))
     }
-    // The who-reacted toast with any text: who voted for a poll's option (step 6.5e) and a vote that
-    // didn't go, which sit here because ChatPage.qml is at its limit of 500 lines.
+    // The who-reacted toast with any text: who voted for a poll's option, a vote that didn't go.
     function say(text) {
         whoToast.body = text
         whoToast.show()
@@ -64,9 +57,8 @@ Container {
         if (!picking) {
             return
         }
-        // ponytail: a second picker instance beside the composer's, made only when ＋ is used;
-        // share the page's if the memory (the engine is capped near 30 MB) or the first open's
-        // time shows on the Q10.
+        // ponytail: a second picker instance beside the composer's, made only when ＋ is used; share the page's if the memory (the engine is capped
+        // near 30 MB) or the first open's time shows on the Q10.
         pickerSlot.delegateActive = true
         emojis.refresh()
     }
@@ -85,10 +77,8 @@ Container {
     attachedObjects: [
         ComponentDefinition {
             id: cellDef
-            // A touch target the size of an action column (9 du), as the search bar's. This and the bar's two buttons below are
-            // reached by the Classic's trackpad (the user, 2026-11-20): FocusPolicy.Key, not KeyAndTouch, so a touch leaves the
-            // focus (the composer's keyboard) where it is; the one with the focus is lit as the pressed colour, and a click
-            // (Enter) does what a tap does.
+            // A touch target the size of an action column (9 du). This and the bar's two buttons are reached by the Classic's trackpad:
+            // FocusPolicy.Key, not KeyAndTouch, so a touch leaves the focus (the composer's keyboard) where it is.
             Container {
                 id: cell
                 property string emoji
@@ -136,18 +126,15 @@ Container {
             id: notSent
             body: qsTr("Not sent: HyperBerry is reconnecting. Try again in a moment.")
         },
-        // Who reacted, one per line (ChatListModel.reactionsText); say() puts other text in it.
         SystemToast {
             id: whoToast
         }
     ]
-    // The row alone is grey: the full picker under it sits on the page, as the composer's does
-    // (Q10, 0.0.1.127: it was grey).
+    // The row alone is grey: the full picker under it sits on the page, as the composer's does.
     Container {
         id: row
         horizontalAlignment: HorizontalAlignment.Fill
         background: ui.palette.plain
-        // As the reply and search bars': the first tap target sat against the screen's edge.
         leftPadding: zoom * ui.du(1.5)
         layout: StackLayout {
             orientation: LayoutOrientation.LeftToRight
@@ -208,7 +195,6 @@ Container {
             }
         }
     }
-    // Created at the first ＋ and kept (delegateActive stays true), as the page's is.
     ControlDelegate {
         id: pickerSlot
         source: "EmojiPicker.qml"

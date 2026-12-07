@@ -1,8 +1,7 @@
 import bb.cascades 1.4
 
-// The Classic's trackpad: up and down moves scroll `list` the swipe's way, as its focus moves, consumed so the focus stays
-// where it is (the user, 2026-11-25). The Passport's keyboard sends other events (KeyboardScroll.qml). A list whose
-// layout runs bottom to top (the chat's) says so.
+// The Classic's trackpad: up and down moves scroll `list` the swipe's way, as its focus moves, consumed so the focus stays where it is. The
+// Passport's keyboard sends other events (KeyboardScroll.qml). A list whose layout runs bottom to top (the chat's) says so.
 TrackpadHandler {
     property variant list
     property bool on: true
