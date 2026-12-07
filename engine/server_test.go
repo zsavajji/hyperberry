@@ -225,8 +225,6 @@ func TestClose(t *testing.T) {
 	c.wantEOF(t, "client after Close")
 }
 
-// A network failure, however deeply wrapped, reaches the UI as "offline"; other errors stay
-// "failed", and an *Error keeps its own code.
 func TestReplyOffline(t *testing.T) {
 	dns := &net.DNSError{Err: "i/o timeout", Name: "web.whatsapp.com", IsTimeout: true}
 	for err, want := range map[error]string{

@@ -17,7 +17,6 @@ import (
 
 const sendTimeout = 60 * time.Second
 
-// linked returns the client of a linked device and the chat's JID, or the error to reply with.
 func (s *Session) linked(chat string) (*whatsmeow.Client, types.JID, error) {
 	cli := s.client()
 	if cli.Store.ID == nil {
@@ -47,7 +46,7 @@ func registerSend(srv *Server, s *Session) {
 	srv.Handle("chat.clear", s.handleChatClear)
 	srv.Handle("chat.delete", s.handleChatDelete)
 	srv.Handle("chat.export", s.store.handleExport)
-	srv.HandleAsync("msg.translate", s.store.handleTranslate) // the services are slow: its own goroutine
+	srv.HandleAsync("msg.translate", s.store.handleTranslate) // the services are slow
 }
 
 func (s *Session) handleSend(req json.RawMessage) (any, error) {
@@ -66,8 +65,7 @@ func (s *Session) handleSend(req json.RawMessage) (any, error) {
 		return sendReply(cli, id), nil
 	}
 
-	// Our row keeps the text as typed ("@Anna Lee") and the mentions, so its bubble links them as a
-	// received one does; the wire message has "@<number>".
+	// The row keeps the text as typed ("@Anna Lee") and the mentions; the wire message has "@<number>".
 	extra := ""
 	if _, jids := mentionWire(r.Text, r.Mentions); len(jids) > 0 {
 		extra = withMentions("", r.Mentions)
@@ -78,7 +76,7 @@ func (s *Session) handleSend(req json.RawMessage) (any, error) {
 	return sendReply(cli, id), nil
 }
 
-// sendMsg sends msg as our row id, and returns the server's time, not the phone's: it drifts.
+// sendMsg returns the server's time, not the phone's: it drifts.
 func (s *Session) sendMsg(cli *whatsmeow.Client, jid types.JID, id string, msg *waE2E.Message) (sendDone, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
@@ -89,7 +87,6 @@ func (s *Session) sendMsg(cli *whatsmeow.Client, jid types.JID, id string, msg *
 	return sendDone{ts: resp.Timestamp.Unix()}, nil
 }
 
-// textMessage is the wire message of one of our texts: q is the message it quotes (empty for none).
 func textMessage(cli *whatsmeow.Client, chat, text string, q msgRow, ms []mention) *waE2E.Message {
 	wire, jids := mentionWire(text, ms)
 	if q.ID == "" && len(jids) == 0 {
@@ -103,7 +100,6 @@ func textMessage(cli *whatsmeow.Client, chat, text string, q msgRow, ms []mentio
 	return &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: &wire, ContextInfo: ci}}
 }
 
-// nameNew: the first message to someone with no chat names the chat.
 func (s *Session) nameNew(cli *whatsmeow.Client, jid types.JID, chat string, created bool) {
 	if created && chatKind(jid) == chatUser {
 		nctx, ncancel := context.WithTimeout(context.Background(), netTimeout)
@@ -113,7 +109,6 @@ func (s *Session) nameNew(cli *whatsmeow.Client, jid types.JID, chat string, cre
 	}
 }
 
-// quoteInfo is the ContextInfo that quotes q.
 func quoteInfo(cli *whatsmeow.Client, chat string, q msgRow) *waE2E.ContextInfo {
 	who := chat // a 1:1 message from them was sent by the chat itself
 	switch {
@@ -139,8 +134,6 @@ func parseDelete(req json.RawMessage) (deleteReq, error) {
 	return r, nil
 }
 
-// handleDelete is msg.delete. For everyone it sends a revoke per message and marks each row once
-// it went; for me the rows go first (our local action) and our other devices are told after.
 func (s *Session) handleDelete(req json.RawMessage) (any, error) {
 	r, err := parseDelete(req)
 	if err != nil {
@@ -183,8 +176,7 @@ func (s *Session) handleDelete(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// deletable reads the rows a delete names; ids that aren't there are skipped. For everyone every
-// row must be ours and already sent: WhatsApp revokes nothing else.
+// deletable skips ids that aren't there. WhatsApp revokes only our own sent messages.
 func (st *Store) deletable(chat string, ids []string, everyone bool) ([]msgRow, error) {
 	got := make(chan []msgRow, 1)
 	st.ops <- func(t *storeTx) {
@@ -220,9 +212,8 @@ func parseEdit(req json.RawMessage) (editReq, error) {
 	return r, nil
 }
 
-// editable reads the message an edit names: our own sent text, or photo or video with a caption
-// whose upload we know (editContent sends it again). WhatsApp's 20 minutes are the UI's to offer
-// and the server's to refuse.
+// editable: a caption's edit sends the upload again, so it must be known. WhatsApp's 20 minutes
+// are the UI's to offer and the server's to refuse.
 func (st *Store) editable(chat, id string) (msgRow, error) {
 	rows, _ := st.deletable(chat, []string{id}, false)
 	if len(rows) == 0 {
@@ -236,8 +227,7 @@ func (st *Store) editable(chat, id string) (msgRow, error) {
 	return m, nil
 }
 
-// editContent is an edit's new content: a text, or the photo or video again with its new caption.
-// (verify on the real link): a video's edit carries no thumbnail, our rows keep none.
+// Unverified on the real link: a video's edit carries no thumbnail, our rows keep none.
 func editContent(m msgRow, text string, jids []string) *waE2E.Message {
 	var ci *waE2E.ContextInfo
 	if len(jids) > 0 {
@@ -264,8 +254,7 @@ func editContent(m msgRow, text string, jids []string) *waE2E.Message {
 	return &waE2E.Message{Conversation: &text}
 }
 
-// handleEdit is msg.edit: the new text goes as an edit of ours, and the row changes once it went.
-// (verify on the real link): a reply's edit carries no quote; WhatsApp's clients keep the original's.
+// Unverified on the real link: a reply's edit carries no quote; WhatsApp's clients keep the original's.
 func (s *Session) handleEdit(req json.RawMessage) (any, error) {
 	r, err := parseEdit(req)
 	if err != nil {
@@ -289,10 +278,9 @@ func (s *Session) handleEdit(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// deleteForMePatch tells our other devices to drop the messages. hypermeow names the index but
-// has no builder, so this follows BuildStar's layout (the sender is "0" unless it is someone
-// else's message in a group). EncodePatch sets the value's own timestamp.
-// (verify on the real link): the index layout, and that MessageTimestamp is in seconds.
+// deleteForMePatch: hypermeow has no builder, so this follows BuildStar's index layout (sender "0"
+// unless it is someone else's message in a group). EncodePatch sets the value's own timestamp.
+// Unverified on the real link: the index layout, and that MessageTimestamp is in seconds.
 func deleteForMePatch(chat types.JID, rows []msgRow) appstate.PatchInfo {
 	p := appstate.PatchInfo{Type: appstate.WAPatchRegularHigh}
 	for _, m := range rows {
@@ -312,14 +300,11 @@ func deleteForMePatch(chat types.JID, rows []msgRow) appstate.PatchInfo {
 	return p
 }
 
-// queueOutgoing queues our text; extra is the row's (its mentions), "" for none.
 func (st *Store) queueOutgoing(jid types.JID, chat, id, text, quote, extra string, now int64) (msgRow, bool) {
 	return st.queueRow(jid, chat, quote, msgRow{Chat: chat, ID: id, TS: now, Out: true, State: stateSending, Kind: msgText, Text: text, Extra: extra})
 }
 
-// queueRow puts our message in as sending, so the UI shows the bubble while the send is in
-// flight, and returns the message it quotes (empty when there is none) and whether the chat
-// was new.
+// queueRow returns the message it quotes (empty for none) and whether the chat was new.
 func (st *Store) queueRow(jid types.JID, chat, quote string, row msgRow) (msgRow, bool) {
 	quoted := make(chan msgRow, 1)
 	made := make(chan bool, 1)
@@ -340,10 +325,8 @@ func (st *Store) queueRow(jid types.JID, chat, quote string, row msgRow) (msgRow
 		t.setLast(chat, row.TS, chatPreview(row), true, stateSending)
 	}
 	q, isNew := <-quoted, <-made
-	// The reply is what tells the UI to drop its outbox entry and read the row, so the row has to be in chats.db by then:
-	// wait for the commit, as protocol.md says of msg.send. The batch ends here instead of holding it up to batchTime: the
-	// user waits for this bubble, and the row's events came 50 ms after Enter, onto the card the page was about to slide in
-	// (the user, 2026-11-28: Tengram is faster at the same slide; its engine writes a sent row at once, mark_dirty(true)).
+	// The reply tells the UI to drop its outbox entry and read the row, so wait for the commit. t.now ends the batch at
+	// once rather than after batchTime: someone is waiting for this bubble.
 	committed := make(chan struct{})
 	st.ops <- func(t *storeTx) {
 		t.now = true
@@ -356,10 +339,8 @@ func (st *Store) queueRow(jid types.JID, chat, quote string, row msgRow) (msgRow
 	return q, isNew
 }
 
-// receipt moves the ticks of our messages, or clears unread when our other devices read a chat. A story's
-// receipts (status@broadcast) are the viewers of ours instead.
 func (st *Store) receipt(ctx context.Context, t *storeTx, cli *whatsmeow.Client, e *events.Receipt) {
-	if e.Chat == types.StatusBroadcastJID { // a story's receipts: who viewed ours (stories.go), never a chat's ticks
+	if e.Chat == types.StatusBroadcastJID { // who viewed our story, never a chat's ticks
 		st.storyView(ctx, t, cli, e)
 		return
 	}
@@ -389,8 +370,7 @@ func (st *Store) receipt(ctx context.Context, t *storeTx, cli *whatsmeow.Client,
 				t.setPlayed(key, id)
 			}
 		}
-		// ponytail: in groups the first read receipt marks it read; WhatsApp waits for every
-		// member. Per-member state if anyone asks.
+		// ponytail: in groups the first read receipt marks it read, not every member's; per-member state if anyone asks.
 		state = stateRead
 	default:
 		return

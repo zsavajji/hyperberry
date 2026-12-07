@@ -16,9 +16,6 @@ import (
 
 const retryChat = "4915700000007@s.whatsapp.net"
 
-// Every kind of send, as its handler writes the row, is rebuilt from that row alone: the wire messages of the plain kinds
-// equal the first ones, the files the rows name are the engine's own, and the workers of a gate opening send them all,
-// failing the ones that can't be rebuilt.
 func TestResendEveryKind(t *testing.T) {
 	s, st := offlineSession(t)
 	dir := t.TempDir()
@@ -74,7 +71,6 @@ func TestResendEveryKind(t *testing.T) {
 		}
 	}
 
-	// The plain kinds' messages are the ones the paths build.
 	cli := s.client()
 	text, _ := st.row(chat, "T1")
 	q, _ := st.row(chat, "Q1")
@@ -95,7 +91,7 @@ func TestResendEveryKind(t *testing.T) {
 	if m, err := s.resendMessage(cli, sr); err != nil || !proto.Equal(m, storyReplyMessage(chat, "S1", "nice", quotedStory(msgText, "a story", nil))) {
 		t.Errorf("story reply: %v, %v", m, err)
 	}
-	sr.QuoteID = "GONE" // the story went after 24 hours: the row's own line of it quotes
+	sr.QuoteID = "GONE"
 	sr.QuotePreview = "a story"
 	if m, err := s.resendMessage(cli, sr); err != nil || m.GetExtendedTextMessage().GetContextInfo().GetQuotedMessage().GetConversation() != "a story" ||
 		m.GetExtendedTextMessage().GetContextInfo().GetStanzaID() != "GONE" {
@@ -107,7 +103,6 @@ func TestResendEveryKind(t *testing.T) {
 		t.Errorf("poll: %v, %v", m, err)
 	}
 
-	// A media send that waited works from the engine's copy, which is the row's path; msg.cancel removes it.
 	for id, name := range map[string]string{"P1": "p.jpg", "V1": "v.mp4", "A1": "a.mp3", "D1": "d.pdf", "F1": "f.jpg"} {
 		row, _ := st.row(chat, id)
 		got, err := os.ReadFile(row.Path)
@@ -119,12 +114,11 @@ func TestResendEveryKind(t *testing.T) {
 	if _, err := s.handleCancel(json.RawMessage(`{"chat":"` + chat + `","id":"D1"}`)); err != nil {
 		t.Fatal(err)
 	}
-	waitGone(t, d.Path) // deleteMessage's, once its transaction has committed
+	waitGone(t, d.Path)
 	if _, err := os.Stat(wavPath); !os.IsNotExist(err) {
 		t.Errorf("the WAV of the voice note is still there: %v", err)
 	}
 
-	// The gate opens: the worker sends all 11 rows (the chat's worker, oldest first), each rebuilt from its row.
 	var sent []string
 	var mu sync.Mutex
 	real := s.buildAttempt
@@ -148,7 +142,6 @@ func TestResendEveryKind(t *testing.T) {
 		t.Errorf("%d failed", n)
 	}
 
-	// What can't be rebuilt fails: a file that is gone, a recording that is gone, a kind we don't send. The others go again.
 	p, _ := st.row(chat, "P1")
 	os.Remove(p.Path)
 	os.Remove(oggPath(s.srv.dir, "VN1"))
@@ -169,7 +162,6 @@ func TestResendEveryKind(t *testing.T) {
 	}
 }
 
-// msg.retry: a failed row of ours goes back to sending, its chat's worker sends it again, and the others are refused.
 func TestRetry(t *testing.T) {
 	s, st := offlineSession(t)
 	chat := retryChat
@@ -212,13 +204,12 @@ func TestRetry(t *testing.T) {
 	}
 	var tries []string
 	fakeSends(s, func(row msgRow) error { tries = append(tries, row.ID); return nil })
-	s.openGate(s.client()) // it waited for the gate, as any send
+	s.openGate(s.client())
 	eventually(t, st, 1, "SELECT count(*) FROM messages WHERE chat = ? AND id = 'BAD' AND state = ?", chat, stateSent)
 	idle(t, s)
 	if strings.Join(tries, " ") != "BAD" {
 		t.Errorf("sent %v: only the retried row was to go", tries)
 	}
-	// With the gate open, a retry goes at once.
 	st.runOp(func(tx *storeTx) { tx.exec("UPDATE messages SET state = ? WHERE id = 'BAD'", stateFailed) })
 	if r, err := retry("BAD"); err != nil || r.(map[string]string)["queued"] != "true" {
 		t.Fatalf("the second retry: %v, %v", r, err)
@@ -227,8 +218,6 @@ func TestRetry(t *testing.T) {
 	idle(t, s)
 }
 
-// A video's poster (the UI's thumbnail, which the row doesn't keep) waits in outbox-engine/<id>.poster, and a rebuild from
-// the row carries it; it goes with the send being sent, cancelled, or unable to be rebuilt.
 func TestVideoPosterKept(t *testing.T) {
 	s, st := offlineSession(t)
 	chat := retryChat
@@ -257,15 +246,12 @@ func TestVideoPosterKept(t *testing.T) {
 		t.Errorf("the row keeps a thumb: %v", row.Thumb)
 	}
 
-	// Sent: the op that records it takes the poster.
 	st.runOp(func(tx *storeTx) { tx.setState(chat, "V1", stateSent); s.files().released(tx, o.row, true) })
 	waitGone(t, posterPath(s.srv.dir, "V1"))
-	// Cancelled.
 	if _, err := s.handleCancel(json.RawMessage(`{"chat":"` + chat + `","id":"V2"}`)); err != nil {
 		t.Fatal(err)
 	}
 	waitGone(t, posterPath(s.srv.dir, "V2"))
-	// Unable to be rebuilt (its file is gone): the worker fails the row and drops the poster.
 	row, _ = st.row(chat, "V4")
 	os.Remove(row.Path)
 	s.openGate(s.client())
@@ -276,8 +262,6 @@ func TestVideoPosterKept(t *testing.T) {
 	waitGone(t, posterPath(s.srv.dir, "V4"))
 }
 
-// A delivery or read receipt for one of our rows that is still sending, or failed, says the message went: the row moves to
-// delivered or read, and isSending (which every attempt asks right before sending) turns false, so nothing sends it again.
 func TestReceiptMovesUnsentRows(t *testing.T) {
 	st, cli := historyFixture(t)
 	chat := retryChat
@@ -314,7 +298,7 @@ func TestReceiptMovesUnsentRows(t *testing.T) {
 	feed(types.ReceiptTypeDelivered, "SND", "FLD")
 	feed(types.ReceiptTypeRead, "FLD2")
 	st.runOp(func(tx *storeTx) { tx.setState(chat, "FLD3", stateSent) }) // the phone's history says sent: not enough
-	st.runOp(func(tx *storeTx) { tx.deleteMessage(chat, "CAN") })       // msg.cancel
+	st.runOp(func(tx *storeTx) { tx.deleteMessage(chat, "CAN") })
 	for id, want := range map[string]int{"SND": stateDelivered, "FLD": stateDelivered, "FLD2": stateRead, "FLD3": stateFailed} {
 		if row, _ := st.row(chat, id); row.State != want {
 			t.Errorf("%s is %d, want %d", id, row.State, want)

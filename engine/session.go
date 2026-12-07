@@ -18,7 +18,7 @@ import (
 	"github.com/purpshell/meowcaller"
 )
 
-// Link states (PLAN.md §5). "syncing" is left to the store, which knows when history is in.
+// "syncing" is not a link state: the store knows when history is in.
 const (
 	linkUnlinked = "unlinked"
 	linkQR       = "qr"
@@ -27,9 +27,8 @@ const (
 	linkReady    = "ready"
 )
 
-// Session owns the hypermeow client and the link state machine. When the device is removed,
-// by the phone or by link.logout, hypermeow deletes it from session.db, so the next link
-// starts with a fresh device and a fresh client.
+// When the device is removed, by the phone or by link.logout, hypermeow deletes it from session.db, so the next link
+// needs a fresh device and a fresh client.
 type Session struct {
 	container *sqlstore.Container
 	srv       *Server
@@ -39,21 +38,20 @@ type Session struct {
 	mu     sync.Mutex
 	cli    *whatsmeow.Client
 	link   string
-	conn   string        // offline, connecting, ready
-	qr     string        // the current QR code, in state qr
-	code   string        // the pairing code, in state code
-	stopQR func()        // ends the running QR channel
+	conn   string // offline, connecting, ready
+	qr     string
+	code   string
+	stopQR func()
 	qrSeen chan struct{} // closed when the QR channel's first code arrives
-	rec    voiceRec      // the voice note being recorded
-	// syncing is true from a new link until its recent chats are in chats.db, or syncCap: the
-	// UI waits on the linking page meanwhile (the user's, 2026-11-01).
+	rec    voiceRec
+	// syncing: from a new link until its recent chats are in chats.db, or syncCap; the UI waits on the linking page.
 	syncing bool
-	photos  *photoQueue                       // the chats' pictures (photos.go)
-	calls   *Calls                            // the live call (calls.go)
-	mc      atomic.Pointer[meowcaller.Client] // meowcaller on the current client
-	// cancels holds the cancel of each media.get in flight, chat + "/" + id -> *context.CancelFunc, for media.cancel.
+	photos  *photoQueue
+	calls   *Calls
+	mc      atomic.Pointer[meowcaller.Client]
+	// cancels: chat + "/" + id -> *context.CancelFunc of each media.get in flight.
 	cancels sync.Map
-	out     outgoing // who is sending what (outgoing.go)
+	out     outgoing
 }
 
 // syncCap ends "syncing" if the phone sends no recent-chats history: an account with no chats.
@@ -89,19 +87,19 @@ func newSession(container *sqlstore.Container, srv *Server, store *Store, log wa
 	registerVoiceSend(srv, s)
 	srv.Handle("media.send", s.handleMediaSend)
 	if s.cli.Store.ID != nil {
-		// Not waited for: the UI gets its answers at once, whatever the network is doing.
+		// Not waited for: the UI gets its answers at once.
 		cli := s.cli
 		go connectUntil(cli.Connect, func() bool { return cli != s.client() }, time.Minute, s.log)
 	}
 	return s, nil
 }
 
-// reconnectCap is the failures at which hypermeow's wait, 2 s for each, stops growing: 2 minutes.
-// Left alone, three days offline means 17 minutes before it looks again.
+// reconnectCap caps hypermeow's wait (2 s per failure) at 2 minutes; uncapped, three days offline means
+// 17 minutes between tries.
 const reconnectCap = 60
 
-// configureReconnect has a first connect with no network retry as a later one does. hypermeow's
-// default returns the error, which a reboot with no network would meet every time.
+// configureReconnect: hypermeow's default fails the first connect with no network, which a reboot
+// with no network would meet every time.
 func configureReconnect(cli *whatsmeow.Client) {
 	cli.InitialAutoReconnect = true
 	cli.AutoReconnectHook = func(error) bool {
@@ -110,8 +108,8 @@ func configureReconnect(cli *whatsmeow.Client) {
 	}
 }
 
-// connectUntil runs the first connect. A network failure doesn't reach here (configureReconnect),
-// but anything else would leave the engine connecting for ever, so it tries again. stale says a logout replaced this client.
+// connectUntil retries the first connect's non-network failures, which would leave the engine connecting for ever.
+// stale says a logout replaced this client.
 func connectUntil(connect func() error, stale func() bool, pause time.Duration, log waLog.Logger) {
 	for !stale() {
 		err := connect()
@@ -125,15 +123,14 @@ func connectUntil(connect func() error, stale func() bool, pause time.Duration, 
 
 func (s *Session) newClient(device *store.Device) *whatsmeow.Client {
 	cli := whatsmeow.NewClient(device, s.log.Sub("client"))
-	// hypermeow would acknowledge a history chunk before downloading it and then read it whole.
-	// It only dispatches the notification now; the Store works it and sends the receipt itself.
+	// hypermeow would acknowledge a history chunk before downloading it and then read it whole;
+	// the Store downloads it and sends the receipt itself.
 	cli.ManualHistorySyncDownload = true
 	cli.DisableManualHistorySyncReceipt = true
-	// A full app-state sync (a link, or a gap in the versions) emits nothing but these, so a star, a muted
-	// story or "Keep chats archived" set on the phone before the link reaches us; the rest of the full
-	// sync stays silent, since EmitAppStateEventsOnFullSync would replay mark-read, contacts and deletes.
+	// A full app-state sync emits only these indexes: EmitAppStateEventsOnFullSync would replay mark-read,
+	// contacts and deletes.
 	cli.EmitFullSyncIndexes = map[string]bool{appstate.IndexStar: true, appstate.IndexUserStatusMute: true, appstate.IndexSettingUnarchiveChats: true}
-	// The favourite stickers have a switch of their own in hypermeow: the phone's reach us as events (stickers.go).
+	// The favourite stickers have a switch of their own in hypermeow.
 	cli.EmitStickerEventsOnFullSync = true
 	configureReconnect(cli)
 	s.callsOn(cli) // before it connects: meowcaller listens to the call stanzas from the start
@@ -149,19 +146,16 @@ func (s *Session) client() *whatsmeow.Client {
 	return s.cli
 }
 
-// openChat is the chat key on screen, or "" (step 5.1's notifier skips it).
 func (s *Session) openChat() string {
 	return s.store.ui.openChat()
 }
 
-// hello is the link part of the hello reply.
 func (s *Session) hello() any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.store.nt.hubLost(s.linkBody(), true)
 }
 
-// hubLost tells the UIs open now that the Hub lost our account; each counts as one told.
 func (s *Session) hubLost() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -185,21 +179,20 @@ func (s *Session) linkBody() map[string]any {
 	return b
 }
 
-// setLink changes the link state and tells the UI. Call it with s.mu held.
+// setLink: call it with s.mu held.
 func (s *Session) setLink(state string) {
 	s.link = state
 	s.srv.Emit("link", s.linkBody())
 }
 
-// endSync ends a new link's "syncing" and tells the UI, then lets the Hub show the account.
 func (s *Session) endSync() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.syncing {
 		s.syncing = false
 		s.setLink(s.link)
-		s.store.nt.link() // the new link's chats are in
-		s.photos.round()  // and need their pictures
+		s.store.nt.link()
+		s.photos.round()
 	}
 }
 
@@ -212,8 +205,7 @@ func (s *Session) close() {
 	s.cli.Disconnect()
 }
 
-// startQR opens the login websocket with a QR channel, unless one is already running.
-// Call it with s.mu held.
+// startQR: call it with s.mu held.
 func (s *Session) startQR() error {
 	if s.stopQR != nil {
 		return nil
@@ -281,8 +273,7 @@ func (s *Session) handleQR(json.RawMessage) (any, error) {
 	return nil, nil // the codes come as link events
 }
 
-// pairDigits is link.code's phone number as PairPhone takes it: digits only, with the country
-// code. "0039…" is how much of Europe dials "+39…". The rest is PairPhone's own check, done
+// pairDigits: "0039…" is how much of Europe dials "+39…". The rest is PairPhone's own check, done
 // first so a bad number doesn't cost the running QR code.
 func pairDigits(phone string) (string, error) {
 	digits := strings.Map(func(c rune) rune {
@@ -336,11 +327,9 @@ func (s *Session) handleCode(req json.RawMessage) (any, error) {
 	return map[string]string{"code": code}, nil
 }
 
-// restartLogin drops a running login socket, so a pairing code gets the socket's whole life:
-// it closes when the QR codes run out, 160 s after the first, and the linking page starts them
-// as it opens. The new socket is on a fresh client, because a cancelled QR channel disconnects
-// its client later, from its own goroutine. Going through unlinked lets a page that waits for
-// "code" see the new one. Call it with s.mu held, while not linked.
+// restartLogin gives a pairing code the login socket's whole life (it closes 160 s after the first QR code), on a fresh
+// client: a cancelled QR channel disconnects its client later, from its own goroutine. Going through unlinked lets a page
+// that waits for "code" see the new one. Call it with s.mu held, while not linked.
 func (s *Session) restartLogin() {
 	if s.stopQR == nil {
 		return
@@ -363,7 +352,7 @@ func (s *Session) handleLogout(json.RawMessage) (any, error) {
 	return nil, s.reset()
 }
 
-// reset drops the client and starts over with a fresh device. Call it with s.mu held.
+// reset: call it with s.mu held.
 func (s *Session) reset() error {
 	if s.stopQR != nil {
 		s.stopQR()
@@ -387,8 +376,7 @@ func (s *Session) onEvent(cli *whatsmeow.Client, evt any) {
 	}
 	switch e := evt.(type) {
 	case *events.PairSuccess:
-		// A new link starts a new history: nothing from an older link, or from the simulated
-		// account (sim.go), stays in chats.db.
+		// A new link starts a new history: nothing from an older link, or from the simulated account, stays.
 		s.store.clear()
 		s.syncing = true
 		s.setLink(linkLinking)
@@ -401,14 +389,12 @@ func (s *Session) onEvent(cli *whatsmeow.Client, evt any) {
 				s.stopQR = nil
 			}
 			s.setLink(linkReady)
-			// The app's focus again, off this goroutine: a send waits on the connection.
+			// Off this goroutine: a send waits on the connection.
 			go func() {
 				if err := sendPresence(cli, s.store.ui.shown()); err != nil {
 					s.log.Warnf("presence after connecting: %v", err)
 				}
 			}()
-			// What was sent while it was down goes once the backlog is in: a receipt in it may say a message had gone (the
-			// poll that a second copy would give a new secret). OfflineSyncCompleted opens the gate, else this timer.
 			s.out.connected(func() { s.openGate(cli) })
 		}
 		s.srv.Emit("conn", map[string]any{"state": s.conn})
@@ -420,10 +406,8 @@ func (s *Session) onEvent(cli *whatsmeow.Client, evt any) {
 	case *events.Picture:
 		s.photos.changed(cli, e.JID)
 	case *events.Disconnected:
-		// A call's media runs on its own relay and may outlive a short drop, which hypermeow mends
-		// by itself; only a connection still down after callDropGrace ends the call. One whose
-		// media meowcaller is reconnecting isn't ended here: meowcaller ends it itself if the
-		// link can't come back within 30 s.
+		// A call's media runs on its own relay and may outlive a short drop; a call meowcaller is
+		// reconnecting is left to meowcaller, which ends it after 30 s.
 		var grace func()
 		grace = func() {
 			if cli.IsConnected() {

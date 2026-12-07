@@ -43,8 +43,7 @@ func inbound(chat types.JID, id string, m *waE2E.Message, requestID string) *eve
 		Timestamp: time.Unix(1700000000, 0), MessageSource: types.MessageSource{Chat: chat, Sender: chat}}}
 }
 
-// The request is for a message chats.db holds, and goes to the phone (here the send is what
-// fails: no session with the phone, so the error is the library's, not one of ours).
+// With no session with the phone the send fails with the library's error, not one of ours.
 func TestResendHandler(t *testing.T) {
 	st, cli := historyFixture(t)
 	s := &Session{cli: cli, store: st}
@@ -59,8 +58,6 @@ func TestResendHandler(t *testing.T) {
 	}
 }
 
-// The phone's answer replaces the row of the same id and alerts nothing again; an answer for a
-// message we never stored is a new message.
 func TestResendAnswerReplaces(t *testing.T) {
 	st, cli := historyFixture(t)
 	chat := types.NewJID("4915700000001", types.DefaultUserServer)
@@ -83,7 +80,6 @@ func TestResendAnswerReplaces(t *testing.T) {
 		t.Errorf("unread %d after the replace, want 1", n)
 	}
 
-	// An answer that shows nothing leaves the row alone.
 	st.handle(cli, inbound(chat, "M1", &waE2E.Message{MessageContextInfo: &waE2E.MessageContextInfo{}}, "REQ2"))
 	st.runOp(func(*storeTx) {})
 	if n := rows(st, "SELECT count(*) FROM messages WHERE chat = ? AND text = 'the real text'", k); n != 1 {
@@ -97,7 +93,6 @@ func TestResendAnswerReplaces(t *testing.T) {
 	}
 }
 
-// Our own phone's protocol messages are no chat; its answers to a resend (no category) are.
 func TestPeerMessageMakesNoChat(t *testing.T) {
 	st, cli := historyFixture(t)
 	lid := types.NewJID("266396202233898", types.HiddenUserServer)
@@ -116,8 +111,6 @@ func TestPeerMessageMakesNoChat(t *testing.T) {
 	}
 }
 
-// At connect the empty chats with ourselves go, with the Hub item; one with messages stays;
-// WhatsApp's account gets its name.
 func TestConnectedDropsEmptySelfChats(t *testing.T) {
 	st, cli := historyFixture(t)
 	pn, lid := cli.Store.GetJID().ToNonAD(), types.NewJID("266396202233898", types.HiddenUserServer)
@@ -141,7 +134,6 @@ func TestConnectedDropsEmptySelfChats(t *testing.T) {
 		t.Errorf("%d chats, want the other person's and WhatsApp's", n)
 	}
 
-	// "Message yourself" with a message in it stays.
 	st.runOp(func(t *storeTx) {
 		t.ensureChat(lid.String(), chatUser)
 		t.insertMessage(msgRow{Chat: lid.String(), ID: "S1", TS: 2, Out: true, Kind: msgText, Text: "note"})

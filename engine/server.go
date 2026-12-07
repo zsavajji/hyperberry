@@ -16,30 +16,27 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// Error is a failure with a code the UI can switch on.
 type Error struct{ Code, Message string }
 
 func (e *Error) Error() string { return e.Message }
 
-// Handler answers one request; req is the whole request line.
+// Handler: req is the whole request line.
 type Handler func(req json.RawMessage) (any, error)
 
-// Server is the UI link of PLAN.md §5: newline-delimited JSON over loopback TCP.
+// Server is the UI link: newline-delimited JSON over loopback TCP.
 type Server struct {
 	dir   string
 	log   waLog.Logger
 	hello func() any
-	// afterHello gives an event to send right after a hello reply (the live call, step 7.2), or nil.
+	// afterHello gives an event to send right after a hello reply (the live call), or nil.
 	afterHello func() (string, map[string]any)
-	// audio hands an audio link's connection to the live call. It writes ok first, and says false,
-	// writing nothing, when id is not the live call.
-	audio func(id string, conn net.Conn, ok []byte) bool
-	// video is the same for a video link (step 7c.2).
+	// audio and video write ok first, and return false, writing nothing, when id is not the live call.
+	audio    func(id string, conn net.Conn, ok []byte) bool
 	video    func(id string, conn net.Conn, ok []byte) bool
 	token    string
 	ln       net.Listener
 	handlers map[string]Handler
-	async    map[string]bool // the cmds in handlers that run in their own goroutine (HandleAsync)
+	async    map[string]bool
 
 	mu      sync.Mutex
 	clients map[*client]bool
@@ -62,10 +59,7 @@ func (c *client) close() {
 	})
 }
 
-// NewServer listens on an ephemeral loopback port and publishes port and token in
-// dataDir/engine.json.
 func NewServer(dataDir string, log waLog.Logger, hello func() any) (*Server, error) {
-	// TCP, not a Unix socket: PLAN.md §2.
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -89,18 +83,16 @@ func NewServer(dataDir string, log waLog.Logger, hello func() any) (*Server, err
 	return s, nil
 }
 
-// Handle registers the handler for cmd; do it before Serve.
+// Handle: call it before Serve.
 func (s *Server) Handle(cmd string, h Handler) { s.handlers[cmd] = h }
 
-// HandleAsync registers a handler that runs in its own goroutine, so a long one (a download) doesn't hold up the
-// connection's later requests (its own cancel); do it before Serve. Its reply goes out when it returns.
+// HandleAsync: the handler runs in its own goroutine, so a long one doesn't hold up the connection's later requests (its
+// own cancel). Call it before Serve.
 func (s *Server) HandleAsync(cmd string, h Handler) {
 	s.handlers[cmd] = h
 	s.async[cmd] = true
 }
 
-// Call runs the handler of cmd with req as a UI request would, for the engine's own use (the
-// Hub's actions). Like Handle, it is for after the handlers are in.
 func (s *Server) Call(cmd string, req any) (any, error) {
 	h := s.handlers[cmd]
 	if h == nil {
@@ -113,7 +105,6 @@ func (s *Server) Call(cmd string, req any) (any, error) {
 	return h(line)
 }
 
-// Serve accepts clients until Close, then returns nil.
 func (s *Server) Serve() error {
 	for {
 		conn, err := s.ln.Accept()
@@ -142,8 +133,7 @@ func (s *Server) Serve() error {
 	}
 }
 
-// Emit sends an event to every authenticated client, and says to how many. It never blocks: a
-// client whose queue is full is closed, and the UI reconnects and re-reads chats.db.
+// Emit never blocks: a client whose queue is full is closed, and the UI reconnects and re-reads chats.db.
 func (s *Server) Emit(ev string, body map[string]any) int {
 	line := s.eventLine(ev, body)
 	if line == nil {
@@ -167,7 +157,6 @@ func (s *Server) Emit(ev string, body map[string]any) int {
 	return sent
 }
 
-// eventLine is the line of an event, nil when it can't be encoded.
 func (s *Server) eventLine(ev string, body map[string]any) []byte {
 	m := make(map[string]any, len(body)+1)
 	for k, v := range body {
@@ -182,8 +171,8 @@ func (s *Server) eventLine(ev string, body map[string]any) []byte {
 	return append(line, '\n')
 }
 
-// helloReader reads a connection a byte at a time until it is authed: the hello line is then the
-// last thing the scanner takes, so an audio link's first PCM bytes are still in the socket.
+// helloReader reads a byte at a time until authed, so the scanner takes nothing past the hello line: an audio link's
+// first PCM bytes stay in the socket.
 type helloReader struct {
 	r      net.Conn
 	authed *atomic.Bool
@@ -196,7 +185,6 @@ func (h helloReader) Read(p []byte) (int, error) {
 	return h.r.Read(p)
 }
 
-// Close stops accepting, closes every client and removes engine.json.
 func (s *Server) Close() error {
 	s.mu.Lock()
 	s.closed = true
@@ -228,7 +216,6 @@ func (s *Server) write(c *client) {
 	}
 }
 
-// reply builds the answer line to request id.
 func reply(id string, result any, err error) []byte {
 	var b []byte
 	if err == nil {
@@ -240,8 +227,7 @@ func reply(id string, result any, err error) []byte {
 	}
 	if err != nil {
 		e := &Error{Code: "failed", Message: err.Error()}
-		// No network, or WhatsApp's servers out of reach (a failed dial, a DNS lookup): the UI
-		// says "offline" in words, not the dial's error (Q10, 0.0.1.125, Wi-Fi and data off).
+		// No network, or WhatsApp's servers out of reach (a failed dial, a DNS lookup): the UI says "offline".
 		var ne net.Error
 		if errors.As(err, &ne) {
 			e.Code = "offline"
@@ -277,14 +263,12 @@ func (s *Server) read(c *client) {
 			Token string `json:"token"`
 			Proto int    `json:"proto"`
 			Audio string `json:"audio"`
-			// A media link's call id in its hello, but call.answer's bool on a video call: as a
-			// string, a video call's answer failed the envelope as a bad request (Q10, 0.0.1.208).
+			// A media link's call id in its hello, but call.answer's bool on a video call.
 			Video any `json:"video"`
 		}
 		bad := json.Unmarshal(line, &r) != nil || r.Cmd == ""
 		if !c.authed.Load() {
-			// Nothing but a good hello gets past here, so the replies go straight to the
-			// socket: the writer is not needed yet and the connection closes after them.
+			// Before auth the replies go straight to the socket: the connection closes after them.
 			if bad || r.Cmd != "hello" || subtle.ConstantTimeCompare([]byte(r.Token), []byte(s.token)) != 1 {
 				s.log.Warnf("UI refused: bad hello")
 				c.conn.Write(reply(r.At, nil, &Error{"auth", "hello with the token first"}))

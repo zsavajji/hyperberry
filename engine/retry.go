@@ -13,11 +13,9 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// Every send of ours is made from its row in chats.db alone (the pipeline, outgoing.go): the first try, the one after a
-// restart, and the one msg.retry asks for. It goes with the row's id, so WhatsApp drops a copy of one that had gone after all.
+// Every send is built from its row alone and goes with the row's id, so WhatsApp drops a copy of one that had gone after all.
 
-// buildAttempt is the attempt that sends our row. An error says it can't be rebuilt: its file is gone, it is a kind we don't
-// send, a sticker has no source; the caller fails the row.
+// buildAttempt: an error means the row can't be rebuilt; the caller fails it.
 // ponytail: a poll goes with a new secret.
 func (s *Session) buildAttempt(row msgRow) (attempt, error) {
 	jid, err := types.ParseJID(row.Chat)
@@ -25,7 +23,7 @@ func (s *Session) buildAttempt(row msgRow) (attempt, error) {
 		return nil, errors.New("not a chat key: " + row.Chat)
 	}
 	chat, id := row.Chat, row.ID
-	if forwardScore(row.Extra) == 0 { // a forward is one message, whatever it holds: its upload is on the server already
+	if forwardScore(row.Extra) == 0 { // a forward's upload is on the server already
 		switch row.Kind {
 		case msgPhoto, msgVideo, msgAudio, msgDoc:
 			if fi, err := os.Stat(row.Path); err != nil || !fi.Mode().IsRegular() {
@@ -66,16 +64,12 @@ func (s *Session) buildAttempt(row msgRow) (attempt, error) {
 	return func(c *whatsmeow.Client) (sendDone, error) { return s.sendMsg(c, jid, id, msg) }, nil
 }
 
-// mediaOf is the upload of our media row, rebuilt: the mimetype by its file's extension, and a video's poster read back
-// from the file the send kept (none: it goes without).
 func (s *Session) mediaOf(row msgRow) *mediaOut {
 	_, mimeType := sendKind(row.Path)
 	poster, _ := os.ReadFile(posterPath(s.srv.dir, row.ID))
 	return &mediaOut{row: row, mime: mimeType, quote: s.quoteOf(row), poster: poster}
 }
 
-// resendMessage is the wire message of our row that goes as it is, with nothing to upload: a text (a reply, with
-// mentions), a reply to a story, a poll, a forward of any kind.
 func (s *Session) resendMessage(cli *whatsmeow.Client, row msgRow) (*waE2E.Message, error) {
 	var x struct {
 		Mentions  []mention
@@ -97,7 +91,7 @@ func (s *Session) resendMessage(cli *whatsmeow.Client, row msgRow) (*waE2E.Messa
 		return cli.BuildPollCreation(row.Text, x.Options, x.Max), nil
 	case row.Kind != msgText:
 		return nil, fmt.Errorf("a message of kind %d can't be sent again", row.Kind)
-	case x.Story: // the story itself if it is still here, else the one line the row keeps of it
+	case x.Story:
 		quoted := quotedStory(msgText, row.QuotePreview, nil)
 		if kind, text, thumb, ok := s.store.storyQuote(row.Chat, row.QuoteID); ok {
 			quoted = quotedStory(kind, text, thumb)
@@ -107,7 +101,6 @@ func (s *Session) resendMessage(cli *whatsmeow.Client, row msgRow) (*waE2E.Messa
 	return textMessage(cli, row.Chat, row.Text, s.quoteOf(row), x.Mentions), nil
 }
 
-// quoteOf is the message our row quotes, read again; empty for none, or gone since: it is sent without the quote.
 func (s *Session) quoteOf(row msgRow) msgRow {
 	if q, ok := s.store.row(row.Chat, row.QuoteID); ok {
 		return q

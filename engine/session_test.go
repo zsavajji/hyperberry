@@ -6,8 +6,7 @@ import (
 	"testing"
 )
 
-// A number PairPhone would refuse is refused before the session is touched, so it doesn't cost
-// the running QR code. The Session is empty: reaching it would panic.
+// The Session is empty: reaching it would panic.
 func TestCodeRefusesBadNumbers(t *testing.T) {
 	for _, phone := range []string{"12", "000000", "123456", "0612345678", "0033", "+0 333 1234567"} {
 		req, _ := json.Marshal(map[string]string{"phone": phone})

@@ -12,7 +12,6 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// An unlinked session around a fresh device; nothing connects.
 func newUnlinked(t *testing.T) *Session {
 	t.Helper()
 	container, err := sqlstore.New(context.Background(), "sqlite3", "file:"+t.TempDir()+"/s.db?_foreign_keys=on", waLog.Noop)
@@ -105,7 +104,6 @@ func TestChatSetRejects(t *testing.T) {
 	}
 }
 
-// A caption's edit is the photo again with the new caption; a text's is a text.
 func TestEditContent(t *testing.T) {
 	info, _ := json.Marshal(mediaInfo{DirectPath: "/d", MediaKey: []byte{1}, Mimetype: "image/jpeg"})
 	m := editContent(msgRow{Kind: msgPhoto, Media: string(info), Width: 4, Height: 3, Thumb: []byte{9}}, "new", nil)

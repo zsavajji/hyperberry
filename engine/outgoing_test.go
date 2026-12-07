@@ -15,22 +15,19 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// offlineSession is a linked session whose client isn't connected, with its gate shut: every send waits as a row sending. A
-// test that opens the gate gets attempts that find the connection down, unless it brings its own (fakeSends).
+// offlineSession's client never connects and its gate is shut: attempts find the connection down unless fakeSends replaces them.
 func offlineSession(t *testing.T) (*Session, *Store) {
 	t.Helper()
 	st, cli := historyFixture(t)
 	return &Session{cli: cli, store: st, srv: st.srv, log: waLog.Noop}, st
 }
 
-// fakeSends makes the worker's attempts ones that call send with the row, in place of the upload and the wire.
 func fakeSends(s *Session, send func(row msgRow) error) {
 	s.out.build = func(row msgRow) (attempt, error) {
 		return func(*whatsmeow.Client) (sendDone, error) { return sendDone{ts: 5}, send(row) }, nil
 	}
 }
 
-// idle waits until no worker runs.
 func idle(t *testing.T, s *Session) {
 	t.Helper()
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
@@ -48,14 +45,12 @@ func insertOurs(st *Store, chat string, rows ...msgRow) {
 	st.runOp(func(tx *storeTx) {
 		tx.ensureChat(chat, chatUser)
 		for _, m := range rows {
-			m.Chat, m.Out, m.State = chat, true, stateSending // a text unless it says
+			m.Chat, m.Out, m.State = chat, true, stateSending
 			tx.insertMessage(m)
 		}
 	})
 }
 
-// A send with no connection waits: its row stays sending, and the reply says queued. The same id again is the same
-// message: nothing is inserted twice.
 func TestQueuedSendsAndTheirIDs(t *testing.T) {
 	s, st := offlineSession(t)
 	chat := "4915700000007@s.whatsapp.net"
@@ -81,7 +76,6 @@ func TestQueuedSendsAndTheirIDs(t *testing.T) {
 		}
 	}
 
-	// Another kind: a poll, by its id, and again.
 	for i := 0; i < 2; i++ {
 		if _, err := s.handlePollCreate(json.RawMessage(`{"chat":"` + chat + `","question":"q?","options":["a","b"],"id":"POLL1"}`)); err != nil {
 			t.Fatal(err)
@@ -91,7 +85,6 @@ func TestQueuedSendsAndTheirIDs(t *testing.T) {
 		t.Errorf("a poll twice: %d rows", n)
 	}
 
-	// A voice note recorded while the engine was down: a complete WAV, no voice.start before it.
 	wav, mono := stereoWAV(1)
 	path := filepath.Join(s.srv.dir, "rec-down.wav")
 	os.WriteFile(path, wav, 0o644)
@@ -112,7 +105,6 @@ func TestQueuedSendsAndTheirIDs(t *testing.T) {
 	}
 }
 
-// A chat's worker sends its rows oldest first, one at a time, and another chat's worker doesn't wait for it.
 func TestWorkersSendOldestFirstAndChatsApart(t *testing.T) {
 	s, st := offlineSession(t)
 	a, b := retryChat, "4915700000008@s.whatsapp.net"
@@ -146,8 +138,6 @@ func TestWorkersSendOldestFirstAndChatsApart(t *testing.T) {
 	}
 }
 
-// With the connection down under an attempt the row stays sending and its worker ends, the rows behind it untouched; the next
-// gate opening starts them again, in order. A shut gate starts none.
 func TestWorkerStopsWhenDownAndResumes(t *testing.T) {
 	s, st := offlineSession(t)
 	chat := retryChat
@@ -171,7 +161,7 @@ func TestWorkerStopsWhenDownAndResumes(t *testing.T) {
 	if strings.Join(tries, " ") != "A1" || rows(st, "SELECT count(*) FROM messages WHERE chat = ? AND state = ?", chat, stateSending) != 2 {
 		t.Fatalf("tries %v, sending %d: want A1 tried once, both sending", tries, rows(st, "SELECT count(*) FROM messages WHERE chat = ? AND state = ?", chat, stateSending))
 	}
-	s.out.shut() // events.Disconnected: the gate goes shut with the connection, not with the attempt
+	s.out.shut() // as events.Disconnected does
 	s.kick(chat)
 	time.Sleep(50 * time.Millisecond)
 	if len(tries) != 1 {
@@ -186,8 +176,6 @@ func TestWorkerStopsWhenDownAndResumes(t *testing.T) {
 	}
 }
 
-// A row that can't be rebuilt fails, and its poster goes, and the rows behind it are sent as before; one whose attempt finds
-// the connection down stays sending.
 func TestBuildErrorFailsTheRow(t *testing.T) {
 	s, st := offlineSession(t)
 	chat := retryChat
@@ -206,8 +194,6 @@ func TestBuildErrorFailsTheRow(t *testing.T) {
 	waitGone(t, poster)
 }
 
-// msg.cancel: a row still sending goes and the chat's preview falls back to the message before it; one nothing sends (an
-// earlier run's) goes too; one being sent, or not sending, or not ours, is refused.
 func TestCancel(t *testing.T) {
 	s, st := offlineSession(t)
 	chat := "4915700000007@s.whatsapp.net"
@@ -237,7 +223,6 @@ func TestCancel(t *testing.T) {
 		t.Errorf("no id: %v", err)
 	}
 
-	// Being sent: the worker has it in flight.
 	s.out.inflight = map[string]string{chat: "BUSY"}
 	if _, err := cancel("BUSY"); code(err) != "in_flight" {
 		t.Errorf("cancel of BUSY being sent: %v", err)
@@ -247,7 +232,6 @@ func TestCancel(t *testing.T) {
 	}
 	s.out.inflight = nil
 
-	// A queued text, then its cancel: the newest row goes and the preview is the one before.
 	if _, err := s.handleSend(json.RawMessage(`{"chat":"` + chat + `","text":"later","id":"LATER"}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +248,6 @@ func TestCancel(t *testing.T) {
 		t.Errorf("preview %q, want %q", p, want)
 	}
 
-	// An orphan: sending in the table, in no worker's hands.
 	if _, err := cancel("ORPHAN"); err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +256,6 @@ func TestCancel(t *testing.T) {
 	}
 }
 
-// A cancel that comes while the worker is sending the row is refused, and the row ends sent; after that it is not sending.
 func TestCancelInFlight(t *testing.T) {
 	s, st := offlineSession(t)
 	chat := retryChat
@@ -295,7 +277,7 @@ func TestCancelInFlight(t *testing.T) {
 	if err := cancel("A1"); code(err) != "in_flight" {
 		t.Errorf("cancel of the row being sent: %v", err)
 	}
-	if err := cancel("A2"); err != nil { // the one behind it isn't in flight
+	if err := cancel("A2"); err != nil {
 		t.Errorf("cancel of the row behind: %v", err)
 	}
 	close(release)

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// settle waits until what the store was given has committed and its after-commit work (file removals) has run.
+// settle waits for the store's commit and its after-commit work (file removals).
 func settle(st *Store) {
 	done := make(chan struct{})
 	st.afterCommit(func() { close(done) })
@@ -21,8 +21,6 @@ func writeTo(p string) string {
 	return p
 }
 
-// A media send keeps its file when it is queued, connection or not: the engine's own link to it (a copy where it can't link),
-// as the row's path, with the file it stands for in extra.original: the one the caller gave, else the path it was sent with.
 func TestMediaSendKeepsItsFile(t *testing.T) {
 	s, st := offlineSession(t)
 	chat, dir, tmp := retryChat, s.srv.dir, t.TempDir()
@@ -45,11 +43,10 @@ func TestMediaSendKeepsItsFile(t *testing.T) {
 			t.Errorf("%s: path %q, extra %q; want the kept file and the original %q", id, row.Path, row.Extra, want)
 		}
 	}
-	// A link where the file system has them: the kept file is the original's inode, so no space is spent on it.
 	if a, b := fileInfo(t, orig), fileInfo(t, filepath.Join(outboxDir(dir), "E1.jpg")); !os.SameFile(a, b) {
 		t.Error("the kept file is a copy, not a link")
 	}
-	// Where a link can't be made (a kept file is there already, or the files are on two file systems) the file is copied.
+	// A kept file already there forces a copy.
 	os.WriteFile(orig, []byte("data"), 0o644)
 	writeTo(filepath.Join(outboxDir(dir), "L1.jpg"))
 	f := s.files()
@@ -74,10 +71,6 @@ func fileInfo(t *testing.T, p string) os.FileInfo {
 	return fi
 }
 
-// released(sent): with the original still there the row's path goes back to it, its key goes, and the kept file and the
-// poster go, and a forward made while the send waited, which had the kept path, follows; with the original gone, in the
-// cache, or not recorded (a row from before it was kept) the kept file stays, for the bubble. Unsendable, or sent from a file
-// that isn't ours, only the poster goes.
 func TestReleased(t *testing.T) {
 	s, st := offlineSession(t)
 	chat, other, dir, tmp := retryChat, "4915700000008@s.whatsapp.net", s.srv.dir, t.TempDir()
@@ -130,7 +123,6 @@ func TestReleased(t *testing.T) {
 		}
 	}
 
-	// A path that isn't the engine's (a forward's, a user's file) is never removed, whatever extra says.
 	user := writeTo(filepath.Join(tmp, "mine.jpg"))
 	row := msgRow{Chat: chat, ID: "U", TS: 1, Out: true, Kind: msgPhoto, Path: user, Extra: withOriginal("", user)}
 	st.runOp(func(tx *storeTx) { tx.insertMessage(row); s.files().released(tx, row, true) })
@@ -140,9 +132,6 @@ func TestReleased(t *testing.T) {
 	}
 }
 
-// Deleting one of our rows (for me, clear chat, delete chat, msg.cancel) takes the files of its send that are ours alone: the
-// copy in outbox-engine/, the UI outbox's outbox/<id>/ (whether or not the row's path is in it), the video's poster, a voice
-// note's OGG. A file elsewhere is the user's and stays, and so does one another row has too.
 func TestDeleteDropsSendFiles(t *testing.T) {
 	s, st := offlineSession(t)
 	chat, other, dir, tmp := retryChat, "4915700000008@s.whatsapp.net", s.srv.dir, t.TempDir()
@@ -161,7 +150,7 @@ func TestDeleteDropsSendFiles(t *testing.T) {
 	rowsOf := []row{
 		{"F1", filepath.Join(outboxDir(dir), "F1.mp4"), msgVideo, true},  // the engine's copy, the UI's too, a poster
 		{"F2", filepath.Join(ui("F2"), "p.jpg"), msgPhoto, true},         // the UI's copy
-		{"F3", user, msgVideo, true},                                     // the user's own file, and a poster
+		{"F3", user, msgVideo, true},                                     // a file outside ours, and a poster
 		{"F4", "", msgVoice, true},                                       // an OGG
 		{"F5", filepath.Join(outboxDir(dir), "F5.jpg"), msgPhoto, true},  // a forward in another chat has it too
 		{"F6", filepath.Join(outboxDir(dir), "F6.jpg"), msgPhoto, false}, // not ours
@@ -206,7 +195,7 @@ func TestDeleteDropsSendFiles(t *testing.T) {
 		}
 	}
 
-	// Delete for me: the handler tells our other devices too, which fails offline and is only logged.
+	// Delete for me: telling our other devices fails offline and is only logged.
 	build()
 	var ids []string
 	for _, r := range rowsOf {
@@ -217,7 +206,6 @@ func TestDeleteDropsSendFiles(t *testing.T) {
 	}
 	check(t, "delete for me")
 
-	// Clear chat and delete chat.
 	for _, drop := range []bool{false, true} {
 		build()
 		st.runOp(func(tx *storeTx) { tx.clearChat(chat, drop) })
