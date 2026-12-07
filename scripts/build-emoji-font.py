@@ -21,7 +21,7 @@ from PIL import Image
 
 CELL = 81  # the picker's cell image: 81 px on the Passport (1440 px), drawn at 54 (6 du) on the Q10
 
-PPEM = 32  # the size Cascades draws emoji in body text on the Q10 (measured 2026-10-29)
+PPEM = 32  # the size Cascades draws emoji in body text on the Q10
 
 
 def main(src, dst, pngs):
@@ -34,8 +34,8 @@ def main(src, dst, pngs):
     sub.populate(unicodes=[u for u in font.getBestCmap() if u >= 0x100])
     sub.subset(font)
     # U+20E3, the keycap's frame, is a combining mark: with no GSUB to join it to its digit it
-    # drew over the text before it, and the system has no glyph for it (a "?" box; Q10,
-    # 2026-10-31). It takes ZWJ's glyph instead, empty and zero-wide, so "1️⃣" draws as "1".
+    # draws over the text before it, and the system has no glyph for it. It takes ZWJ's glyph
+    # instead, empty and zero-wide, so "1️⃣" draws as "1".
     for table in font["cmap"].tables:
         table.cmap[0x20E3] = table.cmap[0x200D]
 

@@ -1,10 +1,8 @@
 /* hb-install-patcher command [args...]
  *
- * On BB10 every process carries the application id of the app that started it, children
- * included, and the system ends all of them when that app exits. Started from HyperBerry, the
- * headless-mem addon install would die with the app if the user closed it midway. This starts the
- * command, the install of that addon, as a new application (root only) and in its own session,
- * without waiting for it. */
+ * Every process carries the application id of the app that started it, children included, and
+ * the system ends all of them when that app exits. This starts the command as a new application
+ * (root only) and in its own session, without waiting for it, so it outlives HyperBerry. */
 #include <errno.h>
 #include <spawn.h>
 #include <stdio.h>

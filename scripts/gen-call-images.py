@@ -106,9 +106,7 @@ def background(out):
             c = tuple(a + k * h for a, h in zip(g, accent((13, 12, 16))))
         ImageDraw.Draw(bg).line((0, y, W, y), tuple(round(v) for v in g))
         ImageDraw.Draw(sil).line((0, y, W, y), tuple(round(v) for v in c))
-    # The shape, fitted to the stock outline's rows: a flat-topped skull (190 px wide 9 px below
-    # its top at 87; corners of 80, a dome as the stock one), the jaw rounding into the neck (418-578 at y 352, 432-563 at
-    # 362: corners of 110), the ears, the neck, and the shoulders' wide curve (305-695 at y 465).
+    # The shape, fitted to the stock outline's rows: skull, jaw, ears, neck and the shoulders' wide curve.
     m, d = new(W, W)
     d.rounded_rectangle(sc(380, 87, 617, 300), 80 * S, WHITE)
     d.rounded_rectangle(sc(380, 160, 617, 380), 110 * S, WHITE)
@@ -143,10 +141,10 @@ def track(out):
     W, H = 665, 148
     img, d = new(W, H)
     d.rounded_rectangle(sc(0, 0, W, H), 74 * S, hexa("#1e1e1e"))
-    green, red = hexa("#1bd862"), hexa("#e83838")  # answer in the primary colour (the user's ask)
+    green, red = hexa("#1bd862"), hexa("#e83838")  # answer in the primary colour
     d.arc(sc(1.5, 1.5, 146.5, 146.5), 90, 270, green, 4 * S)
     d.arc(sc(W - 146.5, 1.5, W - 1.5, 146.5), 270, 90, red, 4 * S)
-    # The stock End call glyph, as wide as the answer handset is tall (the user, 2026-11-20: the arch was the wrong one, and bigger).
+    # The stock End call glyph, as wide as the answer handset is tall.
     put(img, hangup(hexa("#f83030"), 0.8), 588, 74)
     # Brighter toward the middle on the green side, dimmer away from it on the red.
     chevrons(d, 168, ["#0b5627", "#10823b", "#16b351"], True)  # the primary at 40, 60 and 83 %, as the stock's

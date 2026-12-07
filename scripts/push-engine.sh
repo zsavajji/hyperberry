@@ -17,8 +17,7 @@ name=$base-$(sha256sum "$SRC" | cut -c1-8)
 scp -q -o BatchMode=yes "$SRC" "$PHONE:/dev/shmem/$name"
 ssh -o BatchMode=yes "$PHONE" "mkdir -p $DIR/denied && cd $DIR && for n in 1 2 3 4 5 6; do
 	f=$name-\$n
-	# A copy of this build that already runs is reused: copying over it (it may be running)
-	# would make cp stop and ask.
+	# A copy that already runs is reused: cp over a running file stops and asks.
 	[ -e \$f ] || { cp /dev/shmem/$name \$f && chmod +x \$f && /proc/boot/pathtrust !$DIR/\$f; }
 	if ./\$f -h >/dev/null 2>&1; then
 		for o in $base-*; do [ \$o = \$f ] || rm -f \$o; done
