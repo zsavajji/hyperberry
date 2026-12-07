@@ -34,7 +34,7 @@ Page {
     property int views: 0
 
     function start(row, startId) {
-        bar.removeAll()
+        header.segments.removeAll()
         sheet.marked = ","
         sheet.poster = row
         sheet.items = storyList.storiesOf(row.poster)
@@ -52,7 +52,7 @@ Page {
         var made = []
         for (var j = 0; j < sheet.items.length; j++) {
             var seg = segDef.createObject()
-            bar.add(seg)
+            header.segments.add(seg)
             made.push(seg)
         }
         sheet.segs = made
@@ -72,12 +72,12 @@ Page {
     }
     function uncovered() {
         if (!sheet.closing) {
-            sheet.paused = reply.focused || sheet.picking
+            sheet.paused = footer.reply.focused || sheet.picking
         }
     }
     // Cascades gives the Reply field the focus during the push, and a focused field holds the story (its focus change sets paused).
     function pushed() {
-        reply.loseFocus()
+        footer.reply.loseFocus()
     }
     // Runs once: the ticker could ask again during the pop's slide.
     function close() {
@@ -112,7 +112,7 @@ Page {
         player.stop()
         sheet.playing = false
         sheet.picking = false
-        reply.text = ""
+        footer.reply.text = ""
         sheet.index = i
         sheet.progress = 0
         for (var j = 0; j < sheet.segs.length; j++) {
@@ -145,21 +145,21 @@ Page {
         sheet.show(sheet.index + 1)
     }
     function sendReply() {
-        var text = reply.text.replace(/^\s+|\s+$/g, "")
+        var text = footer.reply.text.replace(/^\s+|\s+$/g, "")
         if (text == "" || sheet.index < 0) {
             return
         }
         sheet.lastReply = text
         storyList.reply(sheet.poster.poster, sheet.cur.id, text)
-        reply.text = ""
-        reply.loseFocus()
+        footer.reply.text = ""
+        footer.reply.loseFocus()
     }
     function heart() {
         sheet.react("\u2764\uFE0F")
     }
     function react(emoji) {
         sheet.picking = false
-        sheet.paused = reply.focused
+        sheet.paused = footer.reply.focused
         if (sheet.index < 0 || sheet.hearted) {
             return
         }
@@ -168,18 +168,18 @@ Page {
         emojis.use(emoji)
     }
     function togglePicker() {
-        if (!pickerSlot.delegateActive) {
-            pickerSlot.delegateActive = true
+        if (!footer.picker.delegateActive) {
+            footer.picker.delegateActive = true
         }
         sheet.picking = !sheet.picking
-        sheet.paused = sheet.picking || reply.focused
+        sheet.paused = sheet.picking || footer.reply.focused
         if (sheet.picking) {
-            reply.loseFocus()
+            footer.reply.loseFocus()
         }
     }
     function replyFailed(p, id) {
         if (p == sheet.poster.poster) {
-            reply.text = sheet.lastReply
+            footer.reply.text = sheet.lastReply
             sendFailed.body = qsTr("Couldn't send the reply")
             sendFailed.show()
         }
@@ -193,8 +193,8 @@ Page {
     }
     function tapped(x) {
         // With the field focused a tap only leaves it: the story's Containers take no focus, so Cascades doesn't.
-        if (reply.focused) {
-            reply.loseFocus()
+        if (footer.reply.focused) {
+            footer.reply.loseFocus()
             return
         }
         if (new Date().getTime() - sheet.lostAt < 500) {
@@ -442,328 +442,40 @@ Page {
                 onTapped: sheet.tapped(event.x)
             }
         }
-        Container {
-            horizontalAlignment: HorizontalAlignment.Fill
-            verticalAlignment: VerticalAlignment.Bottom
-            Container {
-                visible: (sheet.cur.kind == 1 || sheet.cur.kind == 2) && !!sheet.cur.text && !sheet.picking
-                horizontalAlignment: HorizontalAlignment.Fill
-                background: Color.create(0.0, 0.0, 0.0, 0.55)
-                leftPadding: zoom * ui.du(2)
-                rightPadding: zoom * ui.du(2)
-                topPadding: zoom * ui.du(1)
-                bottomPadding: zoom * ui.du(1)
-                // As tall as the caption, at most four lines: a ScrollView alone takes all the room it's given.
-                ScrollView {
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    // Never focused: it took the focus at the push, and when the next story had no caption Cascades
-                    // handed it on to the Reply field, which holds the story.
-                    focusPolicy: FocusPolicy.None
-                    navigation.focusPolicy: NavigationFocusPolicy.NotFocusable
-                    preferredHeight: capFrame.layoutFrame.height > 0 ? Math.min(capFrame.layoutFrame.height, fourLines.layoutFrame.height) : fourLines.layoutFrame.height
-                    Label {
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        multiline: true
-                        text: sheet.cur.text ? sheet.cur.text : ""
-                        textFormat: TextFormat.Plain
-                        textStyle.base: nav.emojiStyle
-                        textStyle.textAlign: TextAlign.Center
-                        textStyle.fontSize: FontSize.PercentageValue
-                        textStyle.fontSizeValue: nav.bodySize
-                        textStyle.color: Color.White
-                        attachedObjects: LayoutUpdateHandler {
-                            id: capFrame
-                        }
-                    }
+        StoryFooter {
+            id: footer
+            story: sheet.cur
+            own: sheet.own
+            picking: sheet.picking
+            hearted: sheet.hearted
+            views: sheet.views
+            captionMax: fourLines.layoutFrame.height
+            onCaptionTapped: sheet.tapped(x)
+            onReplySubmitted: sheet.sendReply()
+            onReplyFocusMoved: {
+                if (footer.reply.focused) {
+                    sheet.picking = false
                 }
-                gestureHandlers: TapHandler {
-                    onTapped: sheet.tapped(event.x)
+                sheet.paused = footer.reply.focused || sheet.picking
+                if (!footer.reply.focused) {
+                    sheet.lostAt = new Date().getTime()
                 }
             }
-            // On a ground of its own: over a story the picker would otherwise be emoji on a picture.
-            Container {
-                visible: sheet.picking
-                horizontalAlignment: HorizontalAlignment.Fill
-                background: Color.create("#161616")
-                Container {
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    preferredHeight: ui.px(1)
-                    background: Color.create("#3A3A3A")
-                }
-                ControlDelegate {
-                    id: pickerSlot
-                    source: "EmojiPicker.qml"
-                    delegateActive: false
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    onControlChanged: {
-                        if (control) {
-                            control.picked.connect(sheet.react)
-                        }
-                    }
-                }
-            }
-            Container {
-                visible: !sheet.own
-                horizontalAlignment: HorizontalAlignment.Fill
-                background: Color.create(0.0, 0.0, 0.0, 0.55)
-                leftPadding: zoom * ui.du(1)
-                rightPadding: zoom * ui.du(0.5)
-                topPadding: zoom * ui.du(1)
-                bottomPadding: zoom * ui.du(1)
-                layout: StackLayout {
-                    orientation: LayoutOrientation.LeftToRight
-                }
-                TextField {
-                    id: reply
-                    verticalAlignment: VerticalAlignment.Center
-                    layoutProperties: StackLayoutProperties {
-                        spaceQuota: 1
-                    }
-                    hintText: qsTr("Reply")
-                    input.submitKey: SubmitKey.Send
-                    input.onSubmitted: sheet.sendReply()
-                    onFocusedChanged: {
-                        if (reply.focused) {
-                            sheet.picking = false
-                        }
-                        sheet.paused = reply.focused || sheet.picking
-                        if (!reply.focused) {
-                            sheet.lostAt = new Date().getTime()
-                        }
-                    }
-                }
-                // The five buttons here and in the header (emoji, heart, viewers, Back, delete) are reached by the Classic's trackpad: lit with a pale
-                // veil, and a click (Enter) does what a tap does. The emoji and the heart sit beside the Reply field, so they are FocusPolicy.Key: a
-                // touch leaves the focus (and the keyboard) in the field.
-                Container {
-                    id: emojiBtn
-                    verticalAlignment: VerticalAlignment.Center
-                    preferredWidth: zoom * ui.du(10)
-                    preferredHeight: zoom * ui.du(10)
-                    layout: DockLayout {}
-                    focusPolicy: FocusPolicy.Key
-                    background: emojiBtn.focused ? Color.create("#33ffffff") : Color.Transparent
-                    ImageView {
-                        horizontalAlignment: HorizontalAlignment.Center
-                        verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: zoom * ui.du(5.5)
-                        preferredHeight: zoom * ui.du(5.5)
-                        imageSource: "asset:///images/emoji.png"
-                        filterColor: sheet.picking ? ui.palette.primary : Color.White
-                        opacity: sheet.picking ? 1.0 : 0.75
-                    }
-                    gestureHandlers: TapHandler {
-                        onTapped: sheet.togglePicker()
-                    }
-                    keyListeners: KeyListener {
-                        onKeyReleased: {
-                            if (event.key == 13 || event.key == 10) {
-                                sheet.togglePicker()
-                            }
-                        }
-                    }
-                }
-                Container {
-                    id: heartBtn
-                    verticalAlignment: VerticalAlignment.Center
-                    preferredWidth: zoom * ui.du(10)
-                    preferredHeight: zoom * ui.du(10)
-                    layout: DockLayout {}
-                    focusPolicy: FocusPolicy.Key
-                    background: heartBtn.focused ? Color.create("#33ffffff") : Color.Transparent
-                    ImageView {
-                        horizontalAlignment: HorizontalAlignment.Center
-                        verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: zoom * ui.du(5.5)
-                        preferredHeight: zoom * ui.du(5.5)
-                        imageSource: "asset:///images/heart.png"
-                        filterColor: sheet.hearted ? Color.create("#E53935") : Color.White
-                        opacity: sheet.hearted ? 1.0 : 0.75
-                    }
-                    gestureHandlers: TapHandler {
-                        onTapped: sheet.heart()
-                    }
-                    keyListeners: KeyListener {
-                        onKeyReleased: {
-                            if (event.key == 13 || event.key == 10) {
-                                sheet.heart()
-                            }
-                        }
-                    }
-                }
-            }
-            Container {
-                id: viewersBtn
-                visible: sheet.own
-                horizontalAlignment: HorizontalAlignment.Fill
-                preferredHeight: zoom * ui.du(10)
-                background: viewersBtn.focused ? Color.create("#80555555") : Color.create(0.0, 0.0, 0.0, 0.55)
-                focusPolicy: FocusPolicy.KeyAndTouch
-                layout: DockLayout {}
-                Container {
-                    horizontalAlignment: HorizontalAlignment.Center
-                    verticalAlignment: VerticalAlignment.Center
-                    layout: StackLayout {
-                        orientation: LayoutOrientation.LeftToRight
-                    }
-                    ImageView {
-                        verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: zoom * ui.du(5.5)
-                        preferredHeight: zoom * ui.du(5.5)
-                        imageSource: "asset:///images/eye.png"
-                        filterColor: Color.White
-                    }
-                    Label {
-                        verticalAlignment: VerticalAlignment.Center
-                        leftMargin: zoom * ui.du(1)
-                        text: "" + sheet.views
-                        textFormat: TextFormat.Plain
-                        textStyle.fontSize: FontSize.PercentageValue
-                        textStyle.fontSizeValue: nav.bodySize
-                        textStyle.color: Color.White
-                    }
-                }
-                gestureHandlers: TapHandler {
-                    onTapped: sheet.showViewers()
-                }
-                keyListeners: KeyListener {
-                    onKeyReleased: {
-                        if (event.key == 13 || event.key == 10) {
-                            sheet.showViewers()
-                        }
-                    }
-                }
-            }
+            onEmojiToggled: sheet.togglePicker()
+            onHeartTapped: sheet.heart()
+            onViewersTapped: sheet.showViewers()
+            onEmojiPicked: sheet.react(emoji)
         }
-        Container {
-            horizontalAlignment: HorizontalAlignment.Fill
-            verticalAlignment: VerticalAlignment.Top
-            background: Color.create(0.0, 0.0, 0.0, 0.45)
-            topPadding: zoom * ui.du(0.6)
-            Container {
-                id: bar
-                horizontalAlignment: HorizontalAlignment.Fill
-                leftPadding: zoom * ui.du(0.5)
-                rightPadding: zoom * ui.du(0.5)
-                layout: StackLayout {
-                    orientation: LayoutOrientation.LeftToRight
-                }
-            }
-            Container {
-                horizontalAlignment: HorizontalAlignment.Fill
-                layout: StackLayout {
-                    orientation: LayoutOrientation.LeftToRight
-                }
-                Container {
-                    id: backBtn
-                    verticalAlignment: VerticalAlignment.Center
-                    preferredWidth: zoom * ui.du(10)
-                    preferredHeight: zoom * ui.du(10)
-                    layout: DockLayout {}
-                    focusPolicy: FocusPolicy.KeyAndTouch
-                    background: backBtn.focused ? Color.create("#33ffffff") : Color.Transparent
-                    ImageView {
-                        horizontalAlignment: HorizontalAlignment.Center
-                        verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: zoom * ui.du(5)
-                        preferredHeight: zoom * ui.du(5)
-                        imageSource: "asset:///images/back_action.png"
-                        filterColor: Color.White
-                    }
-                    gestureHandlers: TapHandler {
-                        onTapped: sheet.close()
-                    }
-                    keyListeners: KeyListener {
-                        onKeyReleased: {
-                            if (event.key == 13 || event.key == 10) {
-                                sheet.close()
-                            }
-                        }
-                    }
-                }
-                Container {
-                    verticalAlignment: VerticalAlignment.Center
-                    preferredWidth: zoom * ui.du(6)
-                    preferredHeight: zoom * ui.du(6)
-                    background: Color.create(sheet.poster.color ? sheet.poster.color : "#087099")
-                    layout: DockLayout {}
-                    Label {
-                        horizontalAlignment: HorizontalAlignment.Center
-                        verticalAlignment: VerticalAlignment.Center
-                        text: sheet.poster.initials
-                        textFormat: TextFormat.Plain
-                        textStyle.base: nav.emojiStyle
-                        textStyle.fontSize: FontSize.PercentageValue
-                        textStyle.fontSizeValue: 100 * zoom
-                        textStyle.color: Color.White
-                    }
-                    ImageView {
-                        visible: !!sheet.poster.photo
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        verticalAlignment: VerticalAlignment.Fill
-                        imageSource: sheet.poster.photo ? "file://" + sheet.poster.photo : ""
-                        scalingMethod: ScalingMethod.AspectFill
-                        loadEffect: ImageViewLoadEffect.None
-                    }
-                }
-                Container {
-                    verticalAlignment: VerticalAlignment.Center
-                    leftMargin: zoom * ui.du(1.2)
-                    layoutProperties: StackLayoutProperties {
-                        spaceQuota: 1
-                    }
-                    Label {
-                        text: sheet.poster.name
-                        textFormat: TextFormat.Plain
-                        textStyle.base: nav.emojiStyle
-                        textStyle.fontSize: FontSize.PercentageValue
-                        textStyle.fontSizeValue: nav.bodySize
-                        textStyle.color: Color.White
-                        bottomMargin: 0
-                    }
-                    Label {
-                        text: sheet.cur.time ? sheet.cur.time : ""
-                        textFormat: TextFormat.Plain
-                        textStyle.fontSize: FontSize.PercentageValue
-                        textStyle.fontSizeValue: nav.smallSize
-                        textStyle.color: Color.create("#CCCCCC")
-                        topMargin: 0
-                    }
-                }
-                Container {
-                    id: deleteBtn
-                    visible: sheet.own
-                    verticalAlignment: VerticalAlignment.Center
-                    preferredWidth: zoom * ui.du(10)
-                    preferredHeight: zoom * ui.du(10)
-                    layout: DockLayout {}
-                    focusPolicy: FocusPolicy.KeyAndTouch
-                    background: deleteBtn.focused ? Color.create("#33ffffff") : Color.Transparent
-                    ImageView {
-                        horizontalAlignment: HorizontalAlignment.Center
-                        verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: zoom * ui.du(5)
-                        preferredHeight: zoom * ui.du(5)
-                        imageSource: "asset:///images/delete_action.png"
-                        filterColor: Color.White
-                    }
-                    gestureHandlers: TapHandler {
-                        onTapped: {
-                            sheet.paused = true
-                            confirmDelete.storyId = sheet.cur.id
-                            confirmDelete.show()
-                        }
-                    }
-                    keyListeners: KeyListener {
-                        onKeyReleased: {
-                            if (event.key == 13 || event.key == 10) {
-                                sheet.paused = true
-                                confirmDelete.storyId = sheet.cur.id
-                                confirmDelete.show()
-                            }
-                        }
-                    }
-                }
+        StoryHeader {
+            id: header
+            poster: sheet.poster
+            time: sheet.cur.time ? sheet.cur.time : ""
+            own: sheet.own
+            onBack: sheet.close()
+            onDeleteRequested: {
+                sheet.paused = true
+                confirmDelete.storyId = sheet.cur.id
+                confirmDelete.show()
             }
         }
     }
