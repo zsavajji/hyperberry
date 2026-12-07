@@ -13,12 +13,11 @@ import (
 type wavStream struct {
 	buf  []byte
 	info wavInfo
-	riff bool // the RIFF header is past
-	skip int  // bytes of a chunk we don't read
-	data bool // in the data chunk
+	riff bool
+	skip int
+	data bool
 }
 
-// Feed takes the next bytes of the file and returns the mono PCM they complete.
 func (w *wavStream) Feed(b []byte) ([]int16, error) {
 	w.buf = append(w.buf, b...)
 	for !w.data {

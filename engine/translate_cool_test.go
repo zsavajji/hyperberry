@@ -27,13 +27,11 @@ func TestTranslateGoogleAPI(t *testing.T) {
 		s.body != `{"format":"text","q":["Hello \u0026 co"],"target":"it"}` || s.key != "SECRET" || s.n.Load() != 1 {
 		t.Errorf("request: %+v", s)
 	}
-	// Unwrapped answer.
 	s = newStub(t, 200, `{"translations":[{"translatedText":"Hallo","detectedSourceLanguage":"en"}]}`)
 	googleAPIURL = s.URL
 	if out, from, err = translateText(ctx, ts, "Hello", "de"); err != nil || out != "Hallo" || from != "en" {
 		t.Errorf("unwrapped: %q %q %v", out, from, err)
 	}
-	// No answer of the shape: a failure, not an empty translation.
 	googleAPIURL = newStub(t, 200, `{"data":{}}`).URL
 	if _, _, err = translateText(ctx, ts, "Hello", "de"); code(err) != "translate_failed" {
 		t.Errorf("empty: %v", err)
@@ -58,7 +56,6 @@ func TestTranslateGoogleAPI(t *testing.T) {
 			t.Errorf("HTTP %d %s: %v, want %s", c.status, c.body, err, c.want)
 		}
 	}
-	// Keyless stays the keyless endpoint.
 	k := newStub(t, 200, `[[["x"]],null,"en"]`)
 	defer func(u string) { googleURL = u }(googleURL)
 	googleURL = k.URL
@@ -105,7 +102,6 @@ func TestTranslateCooldown(t *testing.T) {
 		return cools["libre"].until.Sub(now)
 	}
 
-	// 429: a pause of 60 s; during it nothing is sent.
 	if code(ask(libre)) != "rate_limited" || n.Load() != 1 || pause() != 60*time.Second {
 		t.Fatalf("first 429: %d requests, pause %v", n.Load(), pause())
 	}
@@ -113,13 +109,11 @@ func TestTranslateCooldown(t *testing.T) {
 	if err := ask(libre); code(err) != "rate_limited" || n.Load() != 1 || !strings.Contains(err.Error(), "waiting") {
 		t.Errorf("during the pause: %v, %d requests", err, n.Load())
 	}
-	// Another variant is not held back.
 	for _, v := range []string{"google", "google+key", "deepl"} {
 		if transPaused(v) != nil {
 			t.Errorf("%s waits for libre's pause", v)
 		}
 	}
-	// The wait doubles at each consecutive 429, and caps at 15 minutes.
 	for _, want := range []time.Duration{120, 240, 480, 900, 900} {
 		now = now.Add(time.Hour)
 		ask(libre)
@@ -127,7 +121,6 @@ func TestTranslateCooldown(t *testing.T) {
 			t.Errorf("pause %v, want %v s", pause(), want)
 		}
 	}
-	// Retry-After in seconds wins; an HTTP date is ignored.
 	now = now.Add(time.Hour)
 	retry.Store("7")
 	ask(libre)
@@ -140,7 +133,6 @@ func TestTranslateCooldown(t *testing.T) {
 	if pause() != 900*time.Second {
 		t.Errorf("Retry-After date: %v", pause())
 	}
-	// A success clears the pause and the wait: the next refusal is 60 s again.
 	now = now.Add(time.Hour)
 	status.Store(200)
 	before := n.Load()

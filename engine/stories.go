@@ -21,21 +21,16 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Stories (the Stories tab, docs/plan/stories.md): WhatsApp's status posts, kept in their own table
-// so that status@broadcast is no chat in the list, and with no unread count and no alert.
+// Stories: WhatsApp's status posts, kept in their own table so that status@broadcast is no chat in the list,
+// with no unread count and no alert.
 
-// storyLife is how long a story lives: WhatsApp's 24 hours, in seconds.
 const storyLife = 24 * 60 * 60
 
-// ownStory is the poster of our own stories, posted here or on another of our devices: a fixed key
-// since we have no chat with ourselves to name. Our own are born seen, and never get a read receipt.
+// ownStory is the poster key of our own stories: we have no chat with ourselves to name.
+// Our own are born seen and never get a read receipt.
 const ownStory = "me"
 
-// story handles a message of status@broadcast. It keeps text, photo and video posts, other people's and
-// our own (the ones our phone or another device posts; the ones posted here are in before they are
-// sent), and drops a story its poster deletes.
-// ponytail: the status conversation of a history sync is skipped (history.go), so a fresh link shows
-// only what arrives after it; ingest it there if that is missed.
+// ponytail: a history sync's status conversation is skipped, so a fresh link shows only what arrives after it; ingest it there if missed.
 func (st *Store) story(ctx context.Context, t *storeTx, cli *whatsmeow.Client, e *events.Message) {
 	own := e.Info.IsFromMe
 	poster := ownStory
@@ -43,7 +38,6 @@ func (st *Store) story(ctx context.Context, t *storeTx, cli *whatsmeow.Client, e
 		poster = chatKey(ctx, t, cli.Store.LIDs, e.Info.Sender, e.Info.SenderAlt)
 	}
 	m := flatten(e.Message)
-	// One line per status message: whether posts reach the engine at all is otherwise invisible in the log.
 	st.log.Infof("status message %s from %s: %s", e.Info.ID, poster, fieldNames(m))
 	if pm := m.GetProtocolMessage(); pm != nil {
 		if pm.GetType() == waE2E.ProtocolMessage_REVOKE {
@@ -61,7 +55,7 @@ func (st *Store) story(ctx context.Context, t *storeTx, cli *whatsmeow.Client, e
 		return
 	}
 	now := time.Now().Unix()
-	if now-row.TS >= storyLife { // one that came late, from a backlog
+	if now-row.TS >= storyLife {
 		st.log.Infof("status message %s: not kept, %d h old", e.Info.ID, (now-row.TS)/3600)
 		return
 	}
@@ -88,9 +82,8 @@ func (st *Store) story(ctx context.Context, t *storeTx, cli *whatsmeow.Client, e
 	}
 }
 
-// insertStory is INSERT OR IGNORE: the same post can arrive twice. s is a msgRow with Chat the
-// poster's key, SenderName their name and Path the file when it is here (our own post); seen is
-// whether it is born seen. It reports whether the story was new.
+// INSERT OR IGNORE: the same post can arrive twice. s has Chat the poster's key, SenderName their name and
+// Path the file when it is here (our own post). It reports whether the story was new.
 func (t *storeTx) insertStory(s msgRow, seen bool) bool {
 	if t.exec(`INSERT OR IGNORE INTO stories(poster, id, ts, name, kind, text, duration, width, height, size,
 thumb, media, media_state, path, extra, seen)
@@ -112,13 +105,11 @@ func (t *storeTx) deleteStory(poster, id string) {
 	t.dropStoryViews()
 }
 
-// dropStoryViews: the views go with their story.
 func (t *storeTx) dropStoryViews() {
 	t.exec("DELETE FROM story_views WHERE id NOT IN (SELECT id FROM stories WHERE poster = ?)", ownStory)
 }
 
-// expireStories drops the stories 24 hours old, with their files. The UI hides them by their time as
-// well, so a long run between two sweeps shows none.
+// expireStories drops the stories 24 hours old, with their files. The UI hides them by their time as well.
 func (t *storeTx) expireStories(now int64) {
 	t.dropStoryFiles("ts <= ?", now-storyLife)
 	if t.exec("DELETE FROM stories WHERE ts <= ?", now-storyLife) > 0 {
@@ -127,7 +118,6 @@ func (t *storeTx) expireStories(now int64) {
 	t.dropStoryViews()
 }
 
-// dropStoryFiles deletes the downloaded files of the stories the condition picks, before their rows go.
 func (t *storeTx) dropStoryFiles(where string, args ...any) {
 	rows, err := t.tx.Query("SELECT path FROM stories WHERE path IS NOT NULL AND "+where, args...)
 	if err != nil {
@@ -147,7 +137,6 @@ func (t *storeTx) dropStoryFiles(where string, args ...any) {
 	}
 }
 
-// storyByID reads what a download needs of one story.
 func (t *storeTx) storyByID(poster, id string) (msgRow, bool) {
 	r := msgRow{Chat: poster, ID: id}
 	var media, path sql.NullString
@@ -159,8 +148,7 @@ func (t *storeTx) storyByID(poster, id string) (msgRow, bool) {
 	return r, true
 }
 
-// setStoryFile records a download's end: media_state 2 and the path, or 3. It reports whether the
-// story was still there (it may have expired meanwhile).
+// setStoryFile records a download's end: media_state 2 and the path, or 3. It reports whether the story was still there (it may have expired meanwhile).
 func (t *storeTx) setStoryFile(poster, id string, state int, path string) bool {
 	if t.exec("UPDATE stories SET media_state = ?, path = COALESCE(NULLIF(?, ''), path) WHERE poster = ? AND id = ?",
 		state, path, poster, id) > 0 {
@@ -170,7 +158,6 @@ func (t *storeTx) setStoryFile(poster, id string, state int, path string) bool {
 	return false
 }
 
-// storyRow reads one story through the writer.
 func (st *Store) storyRow(poster, id string) (msgRow, bool) {
 	type got struct {
 		r  msgRow
@@ -185,8 +172,7 @@ func (st *Store) storyRow(poster, id string) (msgRow, bool) {
 	return g.r, g.ok
 }
 
-// storyTarget is where a story's file goes: data/stories/<id>.jpg for a photo, <id>.<ext> for a
-// video (the extension from its mimetype). Not Downloads: a story isn't the user's to keep.
+// storyTarget is data/stories/<id>.jpg for a photo, <id>.<ext> from the mimetype for a video. Not Downloads: stories are temporary.
 func storyTarget(dir string, row msgRow, mimeType string) string {
 	ext := ".jpg"
 	if row.Kind == msgVideo {
@@ -195,8 +181,7 @@ func storyTarget(dir string, row msgRow, mimeType string) string {
 	return filepath.Join(dir, "stories", row.ID+ext)
 }
 
-// fetchStory is fetchMedia for a story: get writes the file into f and says what it is; one
-// download of a story at a time, so a tap during the live photo's download waits and finds the file.
+// fetchStory is fetchMedia for a story; one download at a time, so a tap during the live photo's download waits and finds the file.
 func (st *Store) fetchStory(dir string, row msgRow, get func(f *os.File) (string, error)) (string, error) {
 	mu, _ := st.dl.LoadOrStore("story/"+row.Chat+"/"+row.ID, new(sync.Mutex))
 	mu.(*sync.Mutex).Lock()
@@ -219,15 +204,13 @@ func (st *Store) fetchStory(dir string, row msgRow, get func(f *os.File) (string
 			os.Remove(path) // it expired or was deleted while it downloaded
 		}
 	}
-	// The reply is what tells the UI to read the row, which has to say where the file is by then: wait for the
-	// commit (the first story video showed nothing until it was opened a second time, Q10, 0.1.0.280).
+	// The reply is what tells the UI to read the row, which has to say where the file is by then: wait for the commit.
 	committed := make(chan struct{})
 	st.afterCommit(func() { close(committed) })
 	<-committed
 	return path, err
 }
 
-// downloadStory fetches a story's file from WhatsApp, streamed to disk as media is.
 func (st *Store) downloadStory(ctx context.Context, cli *whatsmeow.Client, dir string, row msgRow) (string, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -242,7 +225,6 @@ func (st *Store) downloadStory(ctx context.Context, cli *whatsmeow.Client, dir s
 	})
 }
 
-// liveStory downloads a photo story that just arrived.
 func (st *Store) liveStory(cli *whatsmeow.Client, row msgRow) {
 	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
@@ -253,7 +235,6 @@ func (st *Store) liveStory(cli *whatsmeow.Client, row msgRow) {
 
 type storyReq struct{ Poster, ID string }
 
-// linkedClient is the client once the device is linked: what a request that names no chat needs.
 func (s *Session) linkedClient() (*whatsmeow.Client, error) {
 	cli := s.client()
 	if cli.Store.ID == nil {
@@ -270,8 +251,6 @@ func parseStoryReq(req json.RawMessage, cmd string) (storyReq, error) {
 	return r, nil
 }
 
-// storyGet is story.get for both accounts: the path at once when the file is here, else fetch
-// downloads it first.
 func (st *Store) storyGet(dir string, r storyReq, fetch func(msgRow) (string, error)) (any, error) {
 	row, ok := st.storyRow(r.Poster, r.ID)
 	if !ok || row.MediaState == 0 {
@@ -316,16 +295,14 @@ func (t *storeTx) setStorySeen(poster, id string) bool {
 	return false
 }
 
-// markStorySeen is story.seen's side of the store: it reports whether the story was news.
 func (st *Store) markStorySeen(poster, id string) bool {
 	fresh := false
 	st.runOp(func(t *storeTx) { fresh = t.setStorySeen(poster, id) })
 	return fresh
 }
 
-// handleStorySeen is story.seen: the viewer showed a story. It is marked seen, and the first time the
-// poster gets the read receipt, as WhatsApp's own apps send one: hypermeow sends it as "read-self", to
-// our own devices only, when our read receipts are off.
+// story.seen: the first time, the poster gets the read receipt, as WhatsApp's own apps send one: hypermeow sends it
+// as "read-self", to our own devices only, when our read receipts are off.
 func (s *Session) handleStorySeen(req json.RawMessage) (any, error) {
 	r, err := parseStoryReq(req, "story.seen")
 	if err != nil {
@@ -351,10 +328,8 @@ func (s *Session) handleStorySeen(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// storyView handles a receipt of status@broadcast: a contact who opens a story of ours sends a read receipt, as our
-// own viewer does (handleStorySeen), and that is the story's list of viewers. Kept once per story and viewer, and only
-// for a story of ours that is here. Someone with read receipts off sends none. Delivery receipts, and our own
-// devices', say nothing about viewers.
+// storyView handles a read receipt of status@broadcast: a contact who opens a story of ours sends one, and that is
+// the story's list of viewers. Kept once per story and viewer, for a story of ours that is here.
 func (st *Store) storyView(ctx context.Context, t *storeTx, cli *whatsmeow.Client, e *events.Receipt) {
 	if e.IsFromMe || e.Type != types.ReceiptTypeRead || e.Sender.IsEmpty() {
 		return
@@ -372,7 +347,6 @@ func (st *Store) storyView(ctx context.Context, t *storeTx, cli *whatsmeow.Clien
 	}
 }
 
-// addStoryView keeps one view of a story of ours that is here. It reports whether it was new.
 func (t *storeTx) addStoryView(id, viewer, name string, ts int64) bool {
 	if t.exec(`INSERT OR IGNORE INTO story_views(id, viewer, name, ts)
 SELECT ?, ?, NULLIF(?, ''), ? WHERE EXISTS(SELECT 1 FROM stories WHERE poster = ? AND id = ?)`,
@@ -383,7 +357,6 @@ SELECT ?, ?, NULLIF(?, ''), ? WHERE EXISTS(SELECT 1 FROM stories WHERE poster = 
 	return true
 }
 
-// storyQuote reads what a reply or a reaction needs of a story: its kind, caption and inline thumbnail.
 func (st *Store) storyQuote(poster, id string) (kind int, text string, thumb []byte, ok bool) {
 	st.runOp(func(t *storeTx) {
 		var txt sql.NullString
@@ -393,8 +366,7 @@ func (st *Store) storyQuote(poster, id string) (kind int, text string, thumb []b
 	return
 }
 
-// quotedStory is the post as a reply quotes it: its content and thumbnail, which is what WhatsApp's own apps
-// quote, so the poster sees "replied to your status" with the picture.
+// quotedStory is the post as WhatsApp's own apps quote it, so the poster sees "replied to your status" with the picture.
 func quotedStory(kind int, text string, thumb []byte) *waE2E.Message {
 	switch kind {
 	case msgPhoto:
@@ -405,20 +377,16 @@ func quotedStory(kind int, text string, thumb []byte) *waE2E.Message {
 	return &waE2E.Message{Conversation: proto.String(text)}
 }
 
-// storyReplyMessage is our text replying to the story id of poster, quoting quoted (quotedStory's).
 func storyReplyMessage(poster, id, text string, quoted *waE2E.Message) *waE2E.Message {
 	return &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: &text, ContextInfo: &waE2E.ContextInfo{
 		StanzaID: &id, Participant: &poster, RemoteJID: proto.String(types.StatusBroadcastJID.String()), QuotedMessage: quoted}}}
 }
 
-// handleStoryReply is story.reply: our text to the poster's 1:1 chat, quoting the story (the quote names
-// status@broadcast and the poster, as a reply to a status does). Our row goes in the chat at once, as any
-// message of ours, with the story's one-line preview as its quote.
-// (verify on the real link): that the poster's phone shows it as a reply to their status.
+// story.reply: our text to the poster's 1:1 chat; the quote names status@broadcast and the poster, as a reply to a status does.
 func (s *Session) handleStoryReply(req json.RawMessage) (any, error) {
 	var r struct {
 		Poster, ID, Text string
-		NewID            string `json:"newId"` // the id the caller chose for the reply, if it did (beginSend)
+		NewID            string `json:"newId"` // the id the caller chose for the reply
 	}
 	if err := json.Unmarshal(req, &r); err != nil || r.Poster == "" || r.ID == "" || strings.TrimSpace(r.Text) == "" {
 		return nil, &Error{"bad_request", "story.reply needs poster, id and non-empty text"}
@@ -442,10 +410,8 @@ func (s *Session) handleStoryReply(req json.RawMessage) (any, error) {
 	return sendReply(cli, id), nil
 }
 
-// handleStoryReact is story.react: an emoji on a story, sent to the poster as a reaction to their status, through
-// the status channel to them alone (the way WhatsApp's own apps send it, as far as is known). Nothing is stored:
-// the reaction belongs to no chat of ours.
-// (verify on the real link): that the poster's phone shows it as a reaction to the status.
+// story.react: sent to the poster alone through the status channel, as WhatsApp's own apps send it.
+// Nothing is stored: the reaction belongs to no chat of ours.
 func (s *Session) handleStoryReact(req json.RawMessage) (any, error) {
 	var r struct{ Poster, ID, Emoji string }
 	if err := json.Unmarshal(req, &r); err != nil || r.Poster == "" || r.ID == "" || r.Emoji == "" {
@@ -460,8 +426,8 @@ func (s *Session) handleStoryReact(req json.RawMessage) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
-	// Through the status channel, to the poster alone: a reaction sent to them as a direct message was delivered
-	// (Q10, 0.1.0.281) but their Android did not show it as a reaction to the status.
+	// Through the status channel, to the poster alone: a reaction sent as a direct message is delivered but the poster's
+	// Android doesn't show it as a reaction to the status.
 	recips, err := statusRecipients(ctx, cli, []string{r.Poster})
 	if err != nil {
 		return nil, err
@@ -473,7 +439,7 @@ func (s *Session) handleStoryReact(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// statusRecipients turns chat keys into the users a status goes to. A LID key becomes the person's phone number when
+// statusRecipients turns chat keys into the recipients of a status. A LID key becomes the person's phone number when
 // we know it, since the contacts the library sends a story to are phone numbers; anything that isn't a person is refused.
 func statusRecipients(ctx context.Context, cli *whatsmeow.Client, keys []string) ([]types.JID, error) {
 	var out []types.JID
@@ -497,15 +463,14 @@ func statusRecipients(ctx context.Context, cli *whatsmeow.Client, keys []string)
 	return out, nil
 }
 
-// storyPostReq is story.post: a photo or a video by its path (with the photo's thumbnail and size, which the
-// engine can't make, and a caption), or a text story with its look.
+// storyPostReq is story.post. The photo's thumbnail and size come from the UI: the engine can't make them.
 type storyPostReq struct {
 	Path, Caption, Text string
 	Thumb               []byte
 	Width, Height       int
 	Bg, Fg              string // "#RRGGBB": the UI's JSON turns big numbers into 4.27867e+09, so no ARGB numbers here
 	Font                int
-	// Audience is the chat keys of the people who get it; none means everyone the account's status privacy settings name.
+	// Audience is chat keys; none means everyone the account's status privacy settings name.
 	Audience []string
 }
 
@@ -549,12 +514,9 @@ func copyFile(src, dst string) error {
 	return err
 }
 
-// handleStoryPost is story.post. Like media.send it answers at once, with the id: our story is in the table
-// (born seen, with its own copy of the file) before the upload starts, and the upload and the send run after
-// the reply, in the stories' worker (outgoing.go), since requests are handled one at a time and a video takes minutes. The
-// outcome comes as a storyop event; a failure takes the story out again.
-// (verify on the real link): that the contacts' phones show it. hypermeow picks the recipients from the
-// contact list and the status privacy settings.
+// story.post answers at once, with the id: our story is in the table (born seen, with its own copy of the file) before
+// the upload starts, and the upload and the send run after the reply, in the stories' worker, since requests are handled one
+// at a time and a video takes minutes. The outcome comes as a storyop event; a failure takes the story out again.
 func (s *Session) handleStoryPost(req json.RawMessage) (any, error) {
 	var r storyPostReq
 	if err := json.Unmarshal(req, &r); err != nil || len(r.Thumb) > maxThumb || r.Width < 0 || r.Height < 0 ||
@@ -609,7 +571,7 @@ func (s *Session) handleStoryPost(req json.RawMessage) (any, error) {
 			row.Extra = string(b)
 		}
 	}
-	// Pending until posted, with who gets it: the worker posts it from its row, as it does after a restart.
+	// Pending until posted: the worker posts it from its row, as it does after a restart.
 	row.Extra = withKey(row.Extra, "pending", "true")
 	if b, err := json.Marshal(r.Audience); err == nil && len(r.Audience) > 0 {
 		row.Extra = withKey(row.Extra, "audience", string(b))
@@ -619,10 +581,9 @@ func (s *Session) handleStoryPost(req json.RawMessage) (any, error) {
 	return map[string]string{"id": id}, nil
 }
 
-// postStory posts our pending story, rebuilt from its row (the photo or video from its own copy in data/stories, with a
-// video's poster from the file the post kept; the colours and font and the audience from extra): it uploads, sends it to
-// status@broadcast, and says how it went. One that can't be rebuilt, or whose audience can't be resolved, is taken out as a
-// post that failed is. down says the connection was gone: the story stays pending, for the next gate opening.
+// postStory posts our pending story, rebuilt from its row: it uploads and sends it to status@broadcast. One that can't be
+// rebuilt, or whose audience can't be resolved, is taken out as a failed post is. down says the connection was gone: the
+// story stays pending, for the next gate opening.
 func (s *Session) postStory(cli *whatsmeow.Client, row msgRow) (down bool) {
 	var x struct {
 		Bg, Fg   uint32
@@ -676,7 +637,7 @@ func (t *storeTx) storyPosted(id string) {
 	t.exec("UPDATE stories SET extra = NULLIF(json_remove(extra, '$.pending', '$.audience'), '{}') WHERE poster = ? AND id = ?", ownStory, id)
 }
 
-// pendingStories reads the stories of ours not posted yet, oldest first. A story over its 24 hours is the sweep's.
+// pendingStories skips a story over its 24 hours: the sweep's.
 func (st *Store) pendingStories(now int64) []msgRow {
 	var out []msgRow
 	st.runOp(func(t *storeTx) {
@@ -699,9 +660,7 @@ FROM stories WHERE poster = ? AND json_extract(extra, '$.pending') = 1 AND ts > 
 	return out
 }
 
-// handleStoryDelete is story.delete: one of our own stories, taken back from everyone who got it. It answers at
-// once, and the row goes when the revoke has been sent; a storyop event says how it went.
-// (verify on the real link): that the revoke takes the story down.
+// story.delete answers at once; the row goes when the revoke has been sent, and a storyop event says how it went.
 func (s *Session) handleStoryDelete(req json.RawMessage) (any, error) {
 	var r struct{ ID string }
 	if err := json.Unmarshal(req, &r); err != nil || r.ID == "" {
@@ -728,9 +687,8 @@ func (s *Session) handleStoryDelete(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// withStoryQuote marks a message's extra as a reply to a story: story true, sposter whose story it is (ownStory for ours, else the
-// chat's key), and qthumb the story's thumbnail as base64 when it has one. The UI draws the quote with the picture and opens the story
-// from it (docs/protocol.md).
+// withStoryQuote marks a message's extra as a reply to a story: story true, sposter whose story it is (ownStory for ours,
+// else the chat's key), and qthumb the story's thumbnail as base64 when it has one.
 func withStoryQuote(extra, poster string, thumb []byte) string {
 	x := map[string]json.RawMessage{}
 	if extra != "" && json.Unmarshal([]byte(extra), &x) != nil {
@@ -752,7 +710,6 @@ func withStoryQuote(extra, poster string, thumb []byte) string {
 	return string(b)
 }
 
-// quotedThumb is the inline thumbnail of the picture or video a reply quotes.
 func quotedThumb(m *waE2E.Message) []byte {
 	if t := m.GetImageMessage().GetJPEGThumbnail(); len(t) > 0 {
 		return t
@@ -760,9 +717,8 @@ func quotedThumb(m *waE2E.Message) []byte {
 	return m.GetVideoMessage().GetJPEGThumbnail()
 }
 
-// storyReaction handles someone's reaction to a story of ours, which reaches us as a status message: it becomes a message from them in
-// their chat, the emoji quoting the story, so it is unread and alerts as any message does and a tap on the quote plays the story.
-// Reactions to anything else, and ours, are dropped.
+// storyReaction handles someone's reaction to a story of ours, which reaches us as a status message: it becomes a message
+// from them in their chat, the emoji quoting the story, so it is unread and alerts as any message does. Reactions to anything else, and ours, are dropped.
 func (st *Store) storyReaction(ctx context.Context, t *storeTx, cli *whatsmeow.Client, e *events.Message, r *waE2E.ReactionMessage) {
 	emoji := strings.TrimSpace(r.GetText())
 	if emoji == "" || e.Info.IsFromMe { // an empty one takes a reaction back

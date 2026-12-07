@@ -19,7 +19,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// status is a message of status@broadcast from poster, sent age ago.
 func status(poster types.JID, id string, age time.Duration, m *waE2E.Message) *events.Message {
 	return &events.Message{Message: m, Info: types.MessageInfo{ID: id, PushName: "Pia",
 		Timestamp:     time.Now().Add(-age),
@@ -43,7 +42,6 @@ func TestStories(t *testing.T) {
 		k, msgPhoto) != 1 {
 		t.Error("the photo story's row is wrong or missing")
 	}
-	// A story is no chat and no message: nothing in the list, nothing unread.
 	if c, m := rows(st, "SELECT count(*) FROM chats"), rows(st, "SELECT count(*) FROM messages"); c+m != 0 {
 		t.Errorf("%d chats and %d messages from a story, want none", c, m)
 	}
@@ -67,12 +65,10 @@ func TestStories(t *testing.T) {
 		t.Errorf("the text story's extra is %q", extra)
 	}
 
-	// Seen: news the first time only, and nothing for a story that isn't there.
 	if !st.markStorySeen(k, "S3") || st.markStorySeen(k, "S3") || st.markStorySeen(k, "nope") || n("id = 'S3' AND seen = 1") != 1 {
 		t.Error("marking a story seen: not once, or not stored")
 	}
 
-	// Ours, from our phone, are kept as "me" and born seen; one a day old and what is no text, photo or video are not.
 	own := status(pia, "S4", 0, text)
 	own.Info.IsFromMe = true
 	feed(own)
@@ -82,7 +78,6 @@ func TestStories(t *testing.T) {
 		t.Errorf("%d stories after the ones to drop, want 4 with ours as %q, seen", n("1"), ownStory)
 	}
 
-	// A video story is fetched into data/stories, once, and the file goes with its row.
 	dir := t.TempDir()
 	writes := 0
 	get := func(f *os.File) (string, error) { writes++; _, err := f.WriteString("mp4!"); return "video/mp4", err }
@@ -100,14 +95,12 @@ func TestStories(t *testing.T) {
 		t.Errorf("the file holds %q, or its row doesn't say where", b)
 	}
 
-	// The poster deletes one.
 	feed(status(pia, "R1", 0, &waE2E.Message{ProtocolMessage: &waE2E.ProtocolMessage{
 		Type: waE2E.ProtocolMessage_REVOKE.Enum(), Key: &waCommon.MessageKey{ID: proto.String("S2")}}}))
 	if _, err := os.Stat(p); n("id = 'S2'") != 0 || n("1") != 3 || !os.IsNotExist(err) {
 		t.Error("the revoked story is still there, or its file")
 	}
 
-	// One more video, posted 2 h ago, whose file the sweep takes too.
 	feed(status(pia, "S7", 2*time.Hour, video))
 	row7, _ := st.storyRow(k, "S7")
 	p7, err := st.fetchStory(dir, row7, get)
@@ -116,13 +109,11 @@ func TestStories(t *testing.T) {
 	}
 	st.runOp(func(*storeTx) {})
 
-	// A sweep an hour on drops the one posted an hour ago, 23 hours into its day, and keeps the others.
 	st.runOp(func(tx *storeTx) { tx.expireStories(time.Now().Unix() + 23*3600 + 60) })
 	if _, err := os.Stat(p7); n("id = 'S1'") != 0 || n("id = 'S7'") != 0 || n("id = 'S3'") != 1 || !os.IsNotExist(err) {
 		t.Errorf("after the sweep: S1 %d, S7 %d, S3 %d, want 0, 0 and 1, and S7's file gone", n("id = 'S1'"), n("id = 'S7'"), n("id = 'S3'"))
 	}
 
-	// Unlinking drops them with the rest.
 	st.clear()
 	st.runOp(func(*storeTx) {})
 	if n("1") != 0 {
@@ -130,7 +121,6 @@ func TestStories(t *testing.T) {
 	}
 }
 
-// Who viewed our stories: a read receipt of status@broadcast for a story of ours, once per story and viewer.
 func TestStoryViews(t *testing.T) {
 	st, cli := historyFixture(t)
 	pia := types.NewJID("4915700000007", types.DefaultUserServer)
@@ -165,7 +155,6 @@ func TestStoryViews(t *testing.T) {
 	}
 	feed(seen(pia, types.ReceiptTypeRead, false, "S2"))
 
-	// Not recorded: a delivery receipt, our own device's, a story that doesn't exist, and someone else's story.
 	feed(seen(bo, "", false, "S2"))
 	feed(seen(bo, types.ReceiptTypeRead, true, "S2"))
 	feed(seen(bo, types.ReceiptTypeRead, false, "nope"))
@@ -177,7 +166,6 @@ func TestStoryViews(t *testing.T) {
 		t.Errorf("%d chats and %d messages from the receipts, want none", c, m)
 	}
 
-	// The views go with their story, and with the sweep.
 	st.runOp(func(tx *storeTx) { tx.deleteStory(ownStory, "S1") })
 	if views("id = 'S1'") != 0 || views("id = 'S2'") != 1 {
 		t.Errorf("after S1 is deleted: %d of S1 and %d of S2, want 0 and 1", views("id = 'S1'"), views("id = 'S2'"))
@@ -188,8 +176,6 @@ func TestStoryViews(t *testing.T) {
 	}
 }
 
-// A reply to a story: no session with the phone here, so the send waits in the queue, but our row is in the poster's
-// chat first, quoting the story, and the quote that goes out names the status and carries its thumbnail.
 func TestStoryReply(t *testing.T) {
 	st, cli := historyFixture(t)
 	s := &Session{cli: cli, store: st, log: waLog.Noop}
@@ -229,8 +215,6 @@ func TestStoryReply(t *testing.T) {
 	}
 }
 
-// Posting: what the request refuses, and that a post which can't be sent for want of a connection (none here) waits as a
-// pending story, its row and its copy of the file kept, and says nothing yet: the storyop event comes with the outcome.
 func TestStoryPost(t *testing.T) {
 	st, cli := historyFixture(t)
 	s := &Session{cli: cli, store: st, srv: st.srv, log: waLog.Noop}
@@ -256,14 +240,12 @@ func TestStoryPost(t *testing.T) {
 		}
 	}
 
-	// A photo: it is in at once with its own copy of the file, seen, as ours...
 	res, err := s.handleStoryPost(json.RawMessage(`{"path":"` + jpg + `","caption":" hi ","width":4,"height":3}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := res.(map[string]string)["id"]
 	copyPath := filepath.Join(st.srv.dir, "stories", id+".jpg")
-	// ...and kept, copy and all, while the send waits for the connection.
 	if n("id = '"+id+"'") != 1 {
 		t.Error("a post waiting for the connection took the row out")
 	}
@@ -271,7 +253,6 @@ func TestStoryPost(t *testing.T) {
 		t.Errorf("the copy of a story waiting to be posted is gone: %v", err)
 	}
 
-	// A text story the same way.
 	res, err = s.handleStoryPost(json.RawMessage(`{"text":"hello","bg":"#112233","fg":"#FFFFFF"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -280,7 +261,6 @@ func TestStoryPost(t *testing.T) {
 		t.Error("a text story waiting for the connection is gone")
 	}
 
-	// Delete: not ours, or not there, is refused; with no connection the revoke fails and the row stays.
 	if _, err := s.handleStoryDelete(json.RawMessage(`{"id":"nope"}`)); code(err) != "not_found" {
 		t.Errorf("deleting a story that isn't there: %v", err)
 	}
@@ -296,9 +276,6 @@ func TestStoryPost(t *testing.T) {
 	}
 }
 
-// A story posted while the connection is down is pending in the table, with its audience, until it is posted; the gate's
-// worker posts it again from its row, or takes it out when it can't be rebuilt, and a posted one is pending no more. A video's
-// poster waits in outbox-engine/ meanwhile.
 func TestPendingStories(t *testing.T) {
 	st, cli := historyFixture(t)
 	s := &Session{cli: cli, store: st, srv: st.srv, log: waLog.Noop}
@@ -329,7 +306,6 @@ func TestPendingStories(t *testing.T) {
 		t.Fatalf("pending: %+v", pending)
 	}
 
-	// The gate opens with no connection: the oldest is tried, finds it down and stays, and the worker ends.
 	s.openGate(cli)
 	idle(t, s)
 	if len(st.pendingStories(time.Now().Unix())) != 2 || rows(st, "SELECT count(*) FROM stories WHERE poster = ?", ownStory) != 2 {
@@ -337,7 +313,6 @@ func TestPendingStories(t *testing.T) {
 			rows(st, "SELECT count(*) FROM stories"))
 	}
 
-	// One whose copy is gone can't be posted: it goes, as a post that failed does.
 	st.runOp(func(tx *storeTx) { tx.storyPosted(tid) })
 	os.Remove(pending[1].Path)
 	s.openGate(cli) // the worker of an earlier opening is gone: this one starts another
@@ -346,7 +321,6 @@ func TestPendingStories(t *testing.T) {
 		t.Error("a story with no file is still there")
 	}
 
-	// Posted: pending no more, the colours stay.
 	if e := extra(tid); e != `{"bg":4279312947,"fg":4294967295}` {
 		t.Errorf("a posted story's extra: %s", e)
 	}
@@ -355,7 +329,6 @@ func TestPendingStories(t *testing.T) {
 	}
 }
 
-// A video story's poster is kept for the worker, which sends it with the post and removes it.
 func TestStoryVideoPoster(t *testing.T) {
 	st, cli := historyFixture(t)
 	s := &Session{cli: cli, store: st, srv: st.srv, log: waLog.Noop}
@@ -407,8 +380,6 @@ func TestStoryColour(t *testing.T) {
 	}
 }
 
-// A video goes out with the UI's poster as its thumbnail (so the phones that get it show a video, not a grey box), a photo
-// with its own thumbnail; our own row never keeps a video's poster.
 func TestVideoPoster(t *testing.T) {
 	up := whatsmeow.UploadResponse{}
 	poster := []byte{9, 9, 9}
@@ -435,7 +406,6 @@ func TestVideoPoster(t *testing.T) {
 	}
 }
 
-// The people a status goes to: LID keys as phone numbers when we know them, each once, only persons.
 func TestStatusRecipients(t *testing.T) {
 	_, cli := historyFixture(t)
 	ctx := context.Background()
@@ -460,7 +430,6 @@ func TestStatusRecipients(t *testing.T) {
 	}
 }
 
-// A reaction to a story of ours becomes a message from them quoting it; a reply to a story carries the story as its quote.
 func TestStoryQuotes(t *testing.T) {
 	st, cli := historyFixture(t)
 	pia := types.NewJID("4915700000007", types.DefaultUserServer)
@@ -486,7 +455,6 @@ func TestStoryQuotes(t *testing.T) {
 		t.Errorf("%d messages after reactions that make none, want 1", n)
 	}
 
-	// A reply from them to our story, and ours to theirs.
 	ci := &waE2E.ContextInfo{StanzaID: proto.String("O1"), RemoteJID: proto.String(types.StatusBroadcastJID.String()),
 		QuotedMessage: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{JPEGThumbnail: []byte{4, 5}}}}
 	feed(inbound(pia, "RP1", &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("nice"), ContextInfo: ci}}, ""))
@@ -506,8 +474,6 @@ func TestStoryQuotes(t *testing.T) {
 	}
 }
 
-// The phone muting a poster's status updates is mirrored into story_muted, and the unmute takes it out again; a
-// repeat changes nothing, so the UI isn't told twice.
 func TestStoryMute(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)

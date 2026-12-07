@@ -18,8 +18,8 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// Message translation (docs/plan/translate.md): one function per service, each translating one text.
-// The text leaves WhatsApp's encryption for the service the user picked, so nothing here logs a text or a key.
+// One function per service, each translating one text. The text leaves WhatsApp's encryption for the service chosen
+// in settings, so nothing here logs a text or a key.
 
 // Variables so the tests point them at httptest servers.
 var (
@@ -29,27 +29,23 @@ var (
 	deeplProURL  = "https://api.deepl.com"
 )
 
-// Google's endpoint answers Go's HTTP/2 client with 429 "Sorry..." at the first request, whatever the User-Agent,
-// and the same request over HTTP/1.1 with 200 (seen from the Mac and from Docker, 2026-11-20): so its client has
-// HTTP/2 off. A transport of its own, not a clone of the default one, whose TLS config already offers h2 once it
-// was used. The other services take the default client.
+// Google's endpoint answers Go's HTTP/2 client with 429 at the first request, whatever the User-Agent, and the same
+// request over HTTP/1.1 with 200: so its client has HTTP/2 off. A transport of its own, not a clone of the default one,
+// whose TLS config already offers h2 once used. The other services take the default client.
 var googleClient = &http.Client{Transport: &http.Transport{
 	TLSNextProto:        map[string]func(string, *tls.Conn) http.RoundTripper{},
 	TLSHandshakeTimeout: 10 * time.Second,
-	MaxIdleConnsPerHost: 4, // translate_msg.go's requests at once
+	MaxIdleConnsPerHost: 4, // translateAtOnce
 	IdleConnTimeout:     90 * time.Second,
 }}
 
 const (
 	transTimeout = 15 * time.Second
 	transBodyMax = 1 << 20
-	// ponytail: Google's keyless endpoint takes about 5000 characters a request; longer texts go in chunks of 4500 runes
-	// at line breaks, one request each, in order. A text of many chunks is slow and may throttle: raise the ceiling
-	// or batch only if long messages turn out common.
+	// ponytail: Google's keyless endpoint takes about 5000 characters a request; longer texts go in 4500-rune chunks, one request each (slow, may throttle); batch if long messages are common.
 	googleChunk = 4500
 )
 
-// transSettings is what the user picked in Settings > Translation.
 type transSettings struct{ provider, deeplKey, libreURL, libreKey, googleKey string }
 
 // translateText translates one text into to. Its result is empty when there is nothing to show: the text has no
@@ -149,14 +145,12 @@ func transOK(variant string) {
 	coolMu.Unlock()
 }
 
-// langBase is the language of a code, without its region: "pt-BR" is "pt".
 func langBase(s string) string {
 	b, _, _ := strings.Cut(s, "-")
 	b, _, _ = strings.Cut(b, "_")
 	return strings.ToLower(b)
 }
 
-// byStatus is a mapper of failures that goes by the HTTP status alone.
 func byStatus(m map[int]string) func(int, []byte) string {
 	return func(status int, _ []byte) string { return m[status] }
 }
@@ -270,7 +264,6 @@ func googleOnce(ctx context.Context, text, to string) (out, from string, err err
 	return sb.String(), from, nil
 }
 
-// googleReasons are the error reasons and statuses of the official API that mean a limit was reached.
 var googleReasons = map[string]bool{"rateLimitExceeded": true, "userRateLimitExceeded": true, "dailyLimitExceeded": true,
 	"quotaExceeded": true, "RESOURCE_EXHAUSTED": true, "RATE_LIMIT_EXCEEDED": true}
 
@@ -304,7 +297,7 @@ func googleAPIFail(status int, body []byte) string {
 	return ""
 }
 
-// translateGoogleAPI is Google with the user's key: Cloud Translation v2. The key goes in a header, never in the
+// translateGoogleAPI is Google with a key: Cloud Translation v2. The key goes in a header, never in the
 // address, so no error or log can carry it. format is text: the default, HTML, would escape the text. No chunking:
 // the official API takes long texts.
 func translateGoogleAPI(ctx context.Context, ts transSettings, text, to string) (out, from string, err error) {

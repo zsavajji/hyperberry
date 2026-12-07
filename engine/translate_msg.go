@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	translateAtOnce = 4   // requests in flight for one msg.translate
-	translateMaxIDs = 200 // ids in one msg.translate
+	translateAtOnce = 4
+	translateMaxIDs = 200
 )
 
 type transItem struct {
@@ -18,8 +18,6 @@ type transItem struct {
 	From string `json:"from"`
 }
 
-// handleTranslate is msg.translate for the real and the simulated account: it reads and writes chats.db through
-// the store and asks the user's service for what isn't translated yet.
 func (st *Store) handleTranslate(req json.RawMessage) (any, error) {
 	var r struct {
 		Chat string
@@ -103,9 +101,9 @@ func (st *Store) handleTranslate(req json.RawMessage) (any, error) {
 				return
 			}
 			items[i].Text, items[i].From = out, from
-			// AND text: an edit that landed meanwhile keeps its cleared columns, and the UI asks again. The chat's own
-			// language keeps the row: the dialog's translation into another one (the user picks it per message) is
-			// only the reply, or the card would lose its translation in place.
+			// AND text: an edit that landed meanwhile keeps its cleared columns, and the UI asks again.
+			// The row keeps only the chat's own language: another one is only the reply, or the card would lose
+			// its translation in place.
 			st.ops <- func(t *storeTx) {
 				if t.exec(`UPDATE messages SET tr = ?, tr_lang = ?, tr_from = ? WHERE chat = ? AND id = ? AND text = ?
 AND COALESCE((SELECT translate FROM chats WHERE jid = ?), '') IN ('', ?)`, out, to, from, r.Chat, x.id, x.text, r.Chat, to) > 0 {
