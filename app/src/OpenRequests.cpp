@@ -6,8 +6,8 @@
 
 using namespace bb::system;
 
-// The invocation that started the app is delivered through the same signal, once the event
-// loop runs: main() connects before exec().
+// The invocation that started the app comes through the same signal once the event loop runs: main()
+// connects before exec().
 OpenRequests::OpenRequests(InvokeManager *manager, QObject *parent)
     : QObject(parent)
 {
@@ -32,8 +32,7 @@ void OpenRequests::invoked(const InvokeRequest &request)
         emit link(request.uri().toString());
         return;
     }
-    // A chat's item, or a ringing call's (call_, step 7.2): both open the chat, where the call's
-    // sheet shows the call if it still rings.
+    // Both open the chat; the call's sheet shows the call if it still rings.
     QRegExp item("(?:chat|call)_([0-9a-f]+)");
     if (item.indexIn(request.uri().toString() + " " + QString::fromUtf8(request.data())) >= 0)
         emit openChat(QString::fromUtf8(QByteArray::fromHex(item.cap(1).toLatin1())));

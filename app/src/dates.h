@@ -15,9 +15,8 @@ inline QString capitalized(QString s)
     return s;
 }
 
-// The app's one formatter of "Today" and "Yesterday", in the user's region, made at its first use: making
-// one takes about 75 ms on the Q10, and each model had its own, five at the start and one more for every
-// chat opened (0.1.1.309).
+// The app's one formatter of "Today" and "Yesterday", in the phone's region, made at its first use: making one
+// takes about 75 ms on the Q10.
 inline bb::utility::i18n::RelativeDateFormatter &dayFormatter()
 {
     static bb::utility::i18n::RelativeDateFormatter *days = 0;

@@ -24,7 +24,7 @@
 #include "StickerPlayer.h"
 #include "sizes.h"
 
-int Settings::s_stickerPlay = 0; // Loop, as stickerPlay() reads it
+int Settings::s_stickerPlay = 0;
 
 Settings::Settings(EngineLink *engine, QObject *parent)
     : QObject(parent),
@@ -36,9 +36,8 @@ Settings::Settings(EngineLink *engine, QObject *parent)
     // Dark is the bar descriptor's theme (CASCADES_THEME): nothing to apply, and no reload.
     if (theme() == 1)
         applyTheme();
-    // Refused while the timer stands (2, 12292, at every start on the Q10), though navigator_invoke.h
-    // says a new one replaces the old. Harmless: it survived a reboot and about ten reinstalls. It
-    // should add the timer again if one is ever lost, which is unproven.
+    // Refused while the timer stands (2, 12292, at every start on the Q10), though navigator_invoke.h says a
+    // new one replaces the old. Harmless; it should add the timer again if one is ever lost, which is unproven.
     if (startAtBoot())
         applyBootTimer(true);
 }
@@ -56,11 +55,11 @@ bool Settings::earSensor() const { return m_file.value("earSensor", true).toBool
 bool Settings::cloudflareDns() const { return m_file.value("cloudflareDNS", false).toBool(); }
 bool Settings::hubDeleteChat() const { return m_file.value("hubDeleteChat", false).toBool(); }
 int Settings::cacheLimit() const { return qBound(64, m_file.value("cacheLimit", 64).toInt(), 512); }
-// Larger (3, 140 %) went at the user's word (2026-11-01); a saved 3 reads as Large.
+// A saved 3 (the old Larger, 140 %) reads as Large.
 int Settings::textSize() const { return qBound(0, m_file.value("textSize", 1).toInt(), 2); }
 bool Settings::compact() const { return m_file.value("compact", false).toBool(); }
-// Grey by default on an LCD (the Classic, the Passport, the user's ask, 2026-11-19): black only saves power on an OLED,
-// the Q10's. The Passport also by its 1440 px screen, in case it reports no technology.
+// Grey by default on an LCD (the Classic, the Passport): black only saves power on an OLED, the Q10's. The
+// Passport also by its 1440 px screen, in case it reports no technology.
 bool Settings::darkGrey() const
 {
     static const bool lcd = bb::device::DisplayInfo().displayTechnology() == bb::device::DisplayTechnology::Lcd
@@ -89,9 +88,9 @@ void Settings::store(const char *key, const QVariant &value)
     m_file.sync();
 }
 
-// The accent per theme (the user's, 2026-11-17): #1eaa61 on Bright, its base 20 % darker; #12543a on Dark, its
-// base the old bright green, in case the trackpad's highlight follows the base (it was too dark with a dark one).
-// Dark's is the bar descriptor's CASCADES_THEME, the colours before this runs.
+// The accent per theme: #1eaa61 on Bright, its base 20 % darker; #12543a on Dark, its base the old bright
+// green, in case the trackpad's highlight follows the base (a dark one was too dark). Dark's is the bar
+// descriptor's CASCADES_THEME, the colours before this runs.
 void Settings::applyTheme()
 {
     using namespace bb::cascades;
@@ -150,11 +149,10 @@ void Settings::setStartAtBoot(bool on)
     emit startAtBootChanged();
 }
 
-// Start at boot (step 8.2). It can't happen at boot itself: an unsigned app runs only once root is
-// up. So a recurring timer on the engine's headless target, which survives reboots
-// (navigator_invoke.h): the fires before root is up fail, the first after starts the engine, and one
-// that finds it running does nothing, so a killed engine comes back too. Every 6 minutes is the
-// shortest the service takes (InvokeRecurrenceRule.hpp).
+// It can't happen at boot itself: an unsigned app runs only once root is up. So a recurring timer on the
+// engine's headless target, which survives reboots (navigator_invoke.h): the fires before root is up fail,
+// the first after starts the engine, and one that finds it running does nothing, so a killed engine comes
+// back too. Every 6 minutes is the shortest the service takes (InvokeRecurrenceRule.hpp).
 static const char *const kBootTimer = "hyperberry-boot";
 
 void Settings::applyBootTimer(bool on)
@@ -193,11 +191,9 @@ void Settings::bootTimerReplied()
     reply->deleteLater();
 }
 
-// A setting the engine keeps too (prefs.set): stored here, and sent when connected.
 void Settings::storePref(const char *key, const QVariant &value)
 {
     store(key, value);
-    // Not connected: the hello path sends it on the next connect.
     if (m_engine->connected()) {
         QVariantMap prefs;
         prefs[key] = value;
@@ -281,7 +277,7 @@ void Settings::setCacheLimit(int mb)
     if (mb == cacheLimit())
         return;
     store("cacheLimit", mb);
-    // Not connected: the hello path sends it on the next connect. The engine prunes, since it decodes.
+    // The engine prunes, since it decodes.
     if (m_engine->connected()) {
         QVariantMap prefs;
         prefs["cacheMB"] = mb;
@@ -356,9 +352,8 @@ void Settings::setCameraCrop(bool on)
     emit cameraCropChanged(on);
 }
 
-// The cache is data/cache/ except upload/, which holds an upload in progress. Everything else in
-// it is made again when needed (a voice note's WAV on its next play, a photo's preview on its next
-// showing). Collected first, so nothing is deleted while the iterator is reading the directory.
+// The cache is data/cache/ except upload/, which holds an upload in progress. Collected first, so nothing is
+// deleted while the iterator is reading the directory.
 static QStringList cacheFiles()
 {
     const QString root = QDir::homePath() + "/cache";
@@ -386,7 +381,6 @@ QString Settings::cacheSize()
     return cacheText(bytes, m_region.locale());
 }
 
-// Returns the size freed; a file that can't be removed is skipped. Empty directories stay.
 QString Settings::clearCache()
 {
     qint64 freed = 0;

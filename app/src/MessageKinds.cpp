@@ -17,8 +17,7 @@
 using namespace bb::data;
 using namespace bb::utility::i18n;
 
-// Kind 13's text is a code, not English (docs/protocol.md); a call line ends with its time, as a
-// service line shows none of its own.
+// Kind 13's text is a code, not English; a call line ends with its time, as a service line shows none of its own.
 static QString notice(const QString &code, int secs, bool out, const QString &sender,
                       const QString &time)
 {
@@ -62,8 +61,7 @@ QString MessageKinds::html(const QString &shown, const QVariantMap &extra, bool 
 {
     const QString text = QString(shown).remove(QChar(0x20E3)); // as the bubble's plain text drops it
 
-    // "@name" -> the key of the page it opens. Ours has no key (the profile is another page), so
-    // it stays plain text. Two people of one name share a link: the last wins.
+    // Our own @name has no key (the profile is another page), so it stays plain; two people of one name share a link: the last wins.
     QMap<QString, QString> pages;
     foreach (const QVariant &v, extra.value("mentions").toList()) {
         const QVariantMap m = v.toMap();
@@ -71,9 +69,8 @@ QString MessageKinds::html(const QString &shown, const QVariantMap &extra, bool 
             pages.insert("@" + m.value("name").toString(), m.value("jid").toString());
     }
 
-    // One pass over the text, longest name first, so "@Ann" never takes the start of "@Anna". Each
-    // hit becomes one private-use char, so the styles (Markup) see a mention as a single word and
-    // can't cut an anchor; the anchors go back in once the text is escaped and styled.
+    // Longest name first, so "@Ann" never takes the start of "@Anna". Each hit becomes one private-use char, so
+    // the styles (Markup) can't cut an anchor; the anchors go back in once the text is escaped and styled.
     QString plain = text;
     QStringList anchors;
     if (!pages.isEmpty()) {
@@ -93,7 +90,7 @@ QString MessageKinds::html(const QString &shown, const QVariantMap &extra, bool 
         }
         plain += text.mid(from);
     }
-    // Web addresses the same way, so a "_" in one is never a style; the end's punctuation stays text.
+    // Web addresses the same way, so a "_" in one is never a style.
     if (urls && (plain.contains("://") || plain.contains("www."))) {
         QRegExp url(QString("(?:https?://|www\\.)[^\\s<>\"%1-%2]+").arg(QChar(0xE000)).arg(QChar(0xE7FF)),
                     Qt::CaseInsensitive);
@@ -125,7 +122,6 @@ QString MessageKinds::html(const QString &shown, const QVariantMap &extra, bool 
 
 QVariantMap MessageKinds::parse(const QString &json)
 {
-    // Only rows that have details; a damaged one reads as none.
     QVariantMap extra;
     if (!json.isEmpty()) {
         JsonDataAccess parser;
@@ -140,41 +136,36 @@ bool MessageKinds::fill(int kind, const QString &chat, const QString &id, const 
                         const QVariantMap &extra, bool out, const QString &sender, const QString &time,
                         const QLocale &locale, QVariantMap &data, QString &label, QString &shown)
 {
-    // A text's link preview (step 6.5f), drawn by LinkPreview; always set, so QML never reads undefined.
     const bool preview = kind == 0 && !extra.value("title").toString().isEmpty();
     data["linkTitle"] = preview ? extra.value("title").toString() : QString();
     data["linkDesc"] = preview ? extra.value("desc").toString() : QString();
     data["linkUrl"] = preview ? extra.value("url").toString() : QString();
 
     QStringList lines;
-    data["gif"] = extra.value("gif").toBool() && kind == 2; // a video that plays by itself, in a loop
+    data["gif"] = extra.value("gif").toBool() && kind == 2;
     data["forwarded"] = extra.value("forwarded").toInt(); // the score: 5 and up is "Forwarded many times"
     data["spoiler"] = extra.value("spoiler").toBool() && (kind == 1 || kind == 2); // MessageRows takes it off once tapped
-    data["invite"] = kind == 14 && !out ? chat : QString(); // the chat of an invite card we can join, for its button
-    data["poll"] = kind == 11; // always set, so QML never reads undefined
-    // And an empty options list: a recycled card's PollBubble reads msg.options for its new row
-    // before the delegate holding it goes (Q10 ui.log, 2026-11-02 and 11-04, six TypeErrors).
+    data["invite"] = kind == 14 && !out ? chat : QString();
+    data["poll"] = kind == 11;
+    // A recycled card's PollBubble reads msg.options for its new row before the delegate holding it goes.
     data["options"] = QVariantList();
     switch (kind) {
     case 6:
         shown = text;
         return true;
-    case 7: // from before step 6.5: "Location", "Poll: …"
+    case 7: // the text is the whole label: "Location", "Poll: …"
         label = text;
         shown = QString();
         break;
     case 9:
         label = extra.value("live").toBool() ? QCoreApplication::translate("MessageKinds", "Live location")
                                               : QCoreApplication::translate("MessageKinds", "Location");
-        // What a tap on the card opens (MapChooser); the name is the text's first line.
         data["lat"] = extra.value("lat").toDouble();
         data["lon"] = extra.value("lon").toDouble();
         data["place"] = text.section('\n', 0, 0);
         break;
     case 10: {
-        // MediaBubble draws the card: the names are MediaData's summary, contactInfo the second line (the
-        // first number, or the count). No label and no text, so Copy is off. A tap hands vcard to the
-        // Contacts app (MediaOpener::importContact): every card, as one stream.
+        // No label and no text, so Copy is off.
         const QVariantList cards = extra.value("contacts").toList();
         QStringList vcards;
         QString tel;
@@ -195,7 +186,6 @@ bool MessageKinds::fill(int kind, const QString &chat, const QString &id, const 
         break;
     }
     case 11: {
-        // PollBubble draws the options (Polls); the text is the question alone.
         const int max = extra.value("max").toInt();
         label = max == 1 ? QCoreApplication::translate("MessageKinds", "Poll")
                          : QCoreApplication::translate("MessageKinds", "Poll, choose several");
@@ -208,7 +198,6 @@ bool MessageKinds::fill(int kind, const QString &chat, const QString &id, const 
         lines << text;
         const uint start = extra.value("start").toLongLong();
         if (start > 0) {
-            // The day as a day's header words it, and the time as a message's.
             const QDateTime when = QDateTime::fromTime_t(start);
             lines << capitalized(locale.toString(when.date(), QLocale::LongFormat)) + QString::fromUtf8(" · ")
                          + locale.toString(when.time(), timeFormat(locale, DateFormat::Short));

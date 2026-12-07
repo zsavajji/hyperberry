@@ -28,8 +28,6 @@
 
 using namespace bb::cascades;
 
-// The strings are StickersPage.qml's (hyperberry_it.ts and the rest): translate() takes the context its qsTr had.
-
 StickerGrid::StickerGrid(Container *parent)
     : CustomControl(parent)
     , m_picker(0)
@@ -88,7 +86,7 @@ StickerGrid::StickerGrid(Container *parent)
     box->setRightPadding(Card::du(ui, 2));
     m_previewView = new ImageView();
     m_previewView->setHorizontalAlignment(HorizontalAlignment::Center);
-    m_previewView->setPreferredSize(Card::du(ui, 40), Card::du(ui, 40)); // 360 px on the Q10
+    m_previewView->setPreferredSize(Card::du(ui, 40), Card::du(ui, 40));
     m_previewView->setScalingMethod(ScalingMethod::AspectFit);
     m_previewView->setLoadEffect(ImageViewLoadEffect::None);
     Container *buttons = new Container();
@@ -115,8 +113,7 @@ StickerGrid::StickerGrid(Container *parent)
     setRoot(root);
 }
 
-// A QPointer, as ContactPicker's link: at app exit the page may outlive the EngineLink. The page's own picker asks for the
-// lists.
+// A QPointer: at app exit the page may outlive the EngineLink.
 void StickerGrid::setLink(QObject *link)
 {
     EngineLink *engine = qobject_cast<EngineLink *>(link);
@@ -129,7 +126,6 @@ void StickerGrid::setLink(QObject *link)
     m_picker->load();
 }
 
-// The note when the engine answered with no sticker.
 void StickerGrid::syncState()
 {
     m_empty->setVisible(!m_picker->loading() && m_picker->empty());
@@ -213,7 +209,7 @@ StickerCell::StickerCell(StickerGrid *grid)
     m_root->setLayout(new DockLayout());
     m_root->setHorizontalAlignment(HorizontalAlignment::Fill);
     m_root->setVerticalAlignment(VerticalAlignment::Fill);
-    // 90 % of the cell (162 px of 180 on the Q10).
+    // 90 % of the cell.
     m_root->setLeftPadding(ui->px(9));
     m_root->setRightPadding(ui->px(9));
     m_root->setTopPadding(ui->px(9));

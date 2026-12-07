@@ -7,8 +7,7 @@
 
 class EngineLink;
 
-// The user's settings (step 5.4), in settings.ini, which EngineLink reads with its own QSettings:
-// each write is synced at once. QML takes them as `settings`.
+// In settings.ini, which EngineLink reads with its own QSettings: each write is synced at once.
 class Settings : public QObject
 {
     Q_OBJECT
@@ -22,23 +21,21 @@ class Settings : public QObject
     Q_PROPERTY(bool autoAudio READ autoAudio WRITE setAutoAudio NOTIFY autoDownloadChanged) // voice notes and audio files
     Q_PROPERTY(bool autoVideo READ autoVideo WRITE setAutoVideo NOTIFY autoDownloadChanged)
     Q_PROPERTY(bool autoDoc READ autoDoc WRITE setAutoDoc NOTIFY autoDownloadChanged)
-    // Off for a phone whose proximity sensor misreads: voice notes stay on the speaker, the call screen never blanks.
     // The engine's lookups through Cloudflare (1.1.1.1, 1.0.0.1) instead of the network's DNS; off by default.
     Q_PROPERTY(bool cloudflareDns READ cloudflareDns WRITE setCloudflareDns NOTIFY cloudflareDnsChanged)
     Q_PROPERTY(bool hubDeleteChat READ hubDeleteChat WRITE setHubDeleteChat NOTIFY hubDeleteChatChanged)
+    // Off for a phone whose proximity sensor misreads: voice notes stay on the speaker, the call screen never blanks.
     Q_PROPERTY(bool earSensor READ earSensor WRITE setEarSensor NOTIFY earSensorChanged)
     Q_PROPERTY(int cacheLimit READ cacheLimit WRITE setCacheLimit NOTIFY cacheLimitChanged)         // MB
     Q_PROPERTY(int textSize READ textSize WRITE setTextSize NOTIFY textSizeChanged) // 0..2
     Q_PROPERTY(qreal textScale READ textScale NOTIFY textSizeChanged)
-    // Interface: Normal (false) has the chat rows' bigger pictures and padding, Compact the old rows (ChatRows.cpp).
+    // Normal (false) has the chat rows' bigger pictures and padding, Compact the old rows.
     Q_PROPERTY(bool compact READ compact WRITE setCompact NOTIFY compactChanged)
-    // The Dark theme's page background (the user's ask, 2026-11-19): pure black (false, the look so far) or #181818, like Android's.
-    // main.qml's pageBackground reads it; the Bright theme has no such choice.
+    // The Dark theme's page background: pure black (false) or #181818, like Android's. The Bright theme has no such choice.
     Q_PROPERTY(bool darkGrey READ darkGrey WRITE setDarkGrey NOTIFY darkGreyChanged)
     // How many group calls showed the people drawer's first-time hint (CallDrawer.qml shows it in the first 2).
     Q_PROPERTY(int callHints READ callHints WRITE setCallHints NOTIFY callHintsChanged)
-    // Animated stickers in the chat (the user, 2026-11-22): 0 Loop (default), 1 Play once, 2 Off, which keeps the still.
-    // MediaBubble reads it through stickerPlayMode(); StickerPlayer stops when it turns to Off.
+    // Animated stickers in the chat: 0 Loop (default), 1 Play once, 2 Off, which keeps the still.
     Q_PROPERTY(int stickerPlay READ stickerPlay WRITE setStickerPlay NOTIFY stickerPlayChanged)
     // Video calls, the max camera resolution: 0 is 1280x720, 1 is 640x480 (default), 2 is 320x240 (CallVideo's quality).
     Q_PROPERTY(int videoQuality READ videoQuality WRITE setVideoQuality NOTIFY videoQualityChanged)
@@ -104,7 +101,6 @@ public:
     void setDeeplKey(const QString &value);
     void setLibreURL(const QString &value);
     void setLibreKey(const QString &value);
-    // The same for MediaBubble and StickerPlayer: kept in step by the constructor's load and setStickerPlay.
     static int stickerPlayMode() { return s_stickerPlay; }
     // main.qml: true while a page other than a chat is on top, so the animated stickers stop drawing.
     Q_INVOKABLE void coverStickers(bool covered);
@@ -143,7 +139,7 @@ private:
     static int s_stickerPlay;
     QSettings m_file;
     EngineLink *m_engine;
-    bb::system::LocaleHandler m_region; // for the size text, as the chat models have it
+    bb::system::LocaleHandler m_region;
 };
 
 #endif

@@ -13,7 +13,6 @@ const int kBars = kValues / 2;
 const int kBarW = 6;
 const int kWidth = 381; // as with the 64 bars of 3 px: the 32 of 6 px end at 378
 const int kHeight = 45;
-// The bars' corners, a little round.
 const int kRadius = 2;
 
 // The values 0 to 100 of the 64th at `i`, the BLOB resampled as it comes.
@@ -23,8 +22,8 @@ int value(const QByteArray &values, int i)
     return qMin(100, n ? int(values.at(i * n / kValues)) : 0);
 }
 
-// A bar as a rounded rectangle: a pixel's alpha is kRadius + 0.5 less its distance from the rectangle inset by kRadius,
-// from 0 to 1, so the corners are anti-aliased and the straight sides are solid.
+// A bar as a rounded rectangle: a pixel's alpha is kRadius + 0.5 less its distance from the rectangle inset by
+// kRadius, from 0 to 1, so the corners are anti-aliased and the straight sides are solid.
 void bar(unsigned char *pixels, int stride, int x0, int h)
 {
     const int top = (kHeight - h) / 2;

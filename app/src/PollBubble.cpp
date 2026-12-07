@@ -28,8 +28,7 @@ PollBubble::PollBubble(ListView *list)
 
 void PollBubble::show(const QVariantMap &msg)
 {
-    // The rows hold the options, the counts and our vote: they are made again only when one of
-    // them changed, else just styled again (the text size, the theme).
+    // Made again only when an option, a count or our vote changed, else just styled again.
     const bool same = m_built && msg.value("options") == m_msg.value("options")
         && msg.value("mine") == m_msg.value("mine") && msg.value("voted") == m_msg.value("voted")
         && msg.value("max") == m_msg.value("max");
@@ -49,7 +48,6 @@ void PollBubble::rebuild()
         makeRow(i, options.at(i).toMap());
 }
 
-// The mark: ☑ ☐ for several choices, ● ○ for one.
 static QString markOf(bool several, bool picked)
 {
     return QString(QChar(several ? (picked ? 0x2611 : 0x2610) : (picked ? 0x25CF : 0x25CB)));
@@ -58,7 +56,6 @@ static QString markOf(bool several, bool picked)
 void PollBubble::makeRow(int index, const QVariantMap &option)
 {
     const int count = option.value("count").toInt();
-    // How many voted, for the bar.
     const int total = m_msg.value("voted").toInt();
     const bool several = m_msg.value("max").toInt() != 1;
 
@@ -69,8 +66,7 @@ void PollBubble::makeRow(int index, const QVariantMap &option)
     Container *line = new Container();
     line->setLayout(Card::across());
 
-    // The mark and the name vote; the count beside them, not inside, has its own tap:
-    // nested, a tap on the count could reach both handlers.
+    // The count beside the choice, not inside: nested, a tap on the count could reach both handlers.
     Container *choice = new Container();
     Card::quota(choice, 1);
     choice->setLayout(Card::across());
@@ -89,7 +85,6 @@ void PollBubble::makeRow(int index, const QVariantMap &option)
     r.mark->setText(markOf(several, r.picked));
     r.mark->setTextFormat(TextFormat::Plain);
 
-    // The name in a container with the quota, as the card's text is.
     Container *words = new Container();
     words->setVerticalAlignment(VerticalAlignment::Top);
     Card::quota(words, 1);
@@ -97,14 +92,12 @@ void PollBubble::makeRow(int index, const QVariantMap &option)
     r.name->setTopMargin(0);
     r.name->setBottomMargin(0);
     r.name->setMultiline(true);
-    // Without U+20E3, as the card's text.
     r.name->setText(Card::noKeycaps(option.value("name").toString()));
     words->add(r.name);
 
     choice->add(r.mark);
     choice->add(words);
 
-    // Its own tap, so it doesn't vote; the width is a thumb's, the number at the right.
     r.count = new Label();
     r.count->setVerticalAlignment(VerticalAlignment::Top);
     r.count->setTopMargin(0);
@@ -120,8 +113,6 @@ void PollBubble::makeRow(int index, const QVariantMap &option)
     line->add(choice);
     line->add(r.count);
 
-    // The share of the voters who chose it: the primary colour for the count, grey for the
-    // rest, all grey while nobody voted.
     Container *bar = new Container();
     bar->setTopMargin(Card::du(m_ui, 0.5));
     bar->setBottomMargin(0);
@@ -129,10 +120,8 @@ void PollBubble::makeRow(int index, const QVariantMap &option)
     bar->setPreferredHeight(Card::du(m_ui, 0.5));
     bar->setLayout(Card::across());
 
-    // A part with no share is hidden, not given a quota of 0: Cascades sized a 0 like
-    // a 1 (Q10, 0.0.1.132: one vote of one filled half the bar, two of two 2/3).
-    // A quota of 0 also logs "setSpaceQuota(): 0 is not a valid value", so the quotas
-    // are never below 1.
+    // A part with no share is hidden, not given a quota of 0: Cascades sized a 0 like a 1, and logs
+    // "setSpaceQuota(): 0 is not a valid value". So the quotas are never below 1.
     r.have = new Container();
     r.have->setVisible(count > 0);
     r.have->setVerticalAlignment(VerticalAlignment::Fill);
@@ -151,7 +140,6 @@ void PollBubble::makeRow(int index, const QVariantMap &option)
     m_rows.append(r);
 }
 
-// What the text size and the theme's colours decide.
 void PollBubble::restyle()
 {
     const float scale = Card::textScale(m_list);
@@ -180,7 +168,6 @@ void PollBubble::restyle()
     }
 }
 
-// Whether our vote has option i.
 bool PollBubble::chosen(int i) const
 {
     const QVariantList mine = m_msg.value("mine").toList();
@@ -191,9 +178,8 @@ bool PollBubble::chosen(int i) const
     return false;
 }
 
-// The whole new vote: one choice moves or goes, several toggle i and stop at max (0: no limit).
-// ponytail: from the vote last drawn, so two taps before the engine answers act on the same
-// state; an optimistic copy of mine if that shows.
+// ponytail: from the vote last drawn, so two taps before the engine answers act on the same state; an
+// optimistic copy of mine if that shows.
 void PollBubble::choose(int i)
 {
     if (m_msg.value("readOnly").toBool())

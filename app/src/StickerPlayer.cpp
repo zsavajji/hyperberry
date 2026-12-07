@@ -18,8 +18,7 @@
 
 using Sticker::kStickerPx;
 
-// The thread's side: holds the loaded sticker and draws a frame at each tick of its timer. Everything but the signals and
-// the slots runs on the worker's thread.
+// The thread's side: everything but the signals and the slots runs on the worker's thread.
 class StickerWorker : public QObject
 {
     Q_OBJECT
@@ -37,12 +36,9 @@ public:
     ~StickerWorker() { unload(); }
 
 public slots:
-    // Plays the sticker at path from its first frame. The one of the last path stays loaded, so a tap that plays the same
-    // sticker again parses nothing.
     void start(int token, const QString &path, bool loop)
     {
         m_timer->stop();
-        // Replaced or stopped before the worker got to it: parsing it would be wasted (a fling past ten stickers parsed all ten).
         if (token != int(*m_latest))
             return;
         m_token = token;
@@ -60,13 +56,10 @@ public slots:
         m_timer->start(kMinMs);
     }
 
-    // Stops drawing; the sticker stays loaded.
     void halt() { m_timer->stop(); }
 
 signals:
-    // A frame as bytes R, G, B, A, premultiplied; token is the start()'s.
     void frameReady(int token, const QImage &frame);
-    // A failed load, or the last frame of a sticker that plays once.
     void finished(int token);
 
 private slots:
@@ -120,7 +113,7 @@ private slots:
     }
 
 private:
-    static const int kMinMs = 33; // 30 fps at most
+    static const int kMinMs = 33;
 
     bool load(const QString &path)
     {
@@ -147,7 +140,7 @@ private:
         if (!WebPGetInfo(data.bytes, data.size, &m_width, &m_height) || m_width > 2048 || m_height > 2048
             || !WebPAnimDecoderOptionsInit(&options))
             return false;
-        options.color_mode = MODE_bgrA; // QImage::Format_ARGB32_Premultiplied
+        options.color_mode = MODE_bgrA;
         m_decoder = WebPAnimDecoderNew(&data, &options);
         return m_decoder != 0;
     }
@@ -172,10 +165,9 @@ private:
             WebPAnimDecoderReset(m_decoder);
     }
 
-    QAtomicInt *m_inFlight; // the player's
-    QAtomicInt *m_latest;   // the player's: the newest token it gave out
-    QString m_path;         // of what is loaded
-    // A Lottie: the animation, drawn into m_canvas. A WebP: the decoder, over m_file's bytes.
+    QAtomicInt *m_inFlight;
+    QAtomicInt *m_latest;
+    QString m_path;
     Lottie_Animation *m_animation;
     WebPAnimDecoder *m_decoder;
     QByteArray m_file;
@@ -191,7 +183,6 @@ private:
     QTimer *m_timer;
 };
 
-// The one player, once made; setCovered() reads it without making one.
 static StickerPlayer *s_player = 0;
 
 bool StickerPlayer::s_covered = false;
@@ -208,7 +199,6 @@ StickerPlayer::StickerPlayer(QObject *parent)
       m_loop(false), m_latest(0), m_inFlight(0)
 {
     m_worker->moveToThread(m_thread);
-    // The worker dies on its own thread, when the thread ends (~StickerPlayer).
     connect(m_thread, SIGNAL(finished()), m_worker, SLOT(deleteLater()));
     connect(m_worker, SIGNAL(frameReady(int, QImage)), this, SLOT(onFrame(int, QImage)));
     connect(m_worker, SIGNAL(finished(int)), this, SLOT(onFinished(int)));
@@ -233,7 +223,6 @@ void StickerPlayer::play(bb::cascades::ImageView *view, const bb::cascades::Imag
     m_still = still;
     m_path = path;
     m_loop = loop;
-    // Under another page: it starts when a chat is on top again (setCovered).
     if (s_covered)
         return;
     begin();
@@ -255,7 +244,6 @@ void StickerPlayer::setCovered(bool covered)
     if (!s_player || !s_player->m_view)
         return;
     if (covered) {
-        // Paused: the view shows its still; m_view, m_path and m_loop stay so it can start again.
         ++s_player->m_token;
         s_player->m_latest.fetchAndStoreOrdered(s_player->m_token);
         QMetaObject::invokeMethod(s_player->m_worker, "halt", Qt::QueuedConnection);
@@ -278,7 +266,7 @@ bool StickerPlayer::playing(bb::cascades::ImageView *view) const
 
 void StickerPlayer::stop()
 {
-    ++m_token; // what the worker has queued is stale now
+    ++m_token;
     m_latest.fetchAndStoreOrdered(m_token);
     QMetaObject::invokeMethod(m_worker, "halt", Qt::QueuedConnection);
     if (m_view)
@@ -291,7 +279,6 @@ void StickerPlayer::onFrame(int token, const QImage &frame)
     m_inFlight.fetchAndStoreOrdered(0); // taken, drawn or not: the worker may send the next
     if (token != m_token)
         return;
-    // The view went with its card, or Off was chosen while it played.
     if (!m_view || Settings::stickerPlayMode() == 2) {
         stop();
         return;
@@ -307,7 +294,6 @@ void StickerPlayer::onFrame(int token, const QImage &frame)
 void StickerPlayer::onFinished(int token)
 {
     // Back to the still: the card puts it back anyway at the row's next update, and a jump then would look like a glitch.
-    // A sticker's last frame is usually its first.
     if (token == m_token && m_view) {
         m_view->setImage(m_still);
         m_view = 0;

@@ -11,7 +11,7 @@
 
 // At most this many pictures are downloaded or decoded at once: the engine is under a 30 MB cap and the phone has two cores.
 static const int kJobs = 4;
-// The grid's cells are 128 px stills; the preview shows the sticker's own file at the side the grid asks for (360 on the Q10).
+// The grid's cells are 128 px stills; the preview shows the sticker's own file at the side the grid asks for.
 static const int kGridSide = 128;
 
 static QVariantList at(int group, int item)
@@ -21,7 +21,6 @@ static QVariantList at(int group, int item)
     return path;
 }
 
-// A cell's key for Moves: its group's title and its sticker (a sticker may be in both groups).
 static QStringList cellKeys(const QString &title, const QStringList &hashes)
 {
     QStringList keys;
@@ -49,8 +48,7 @@ public:
     QVariant data(const QVariantList &indexPath) { return m_picker->rowData(indexPath); }
 
     void updated(const QVariantList &path) { emit itemUpdated(path); }
-    // Moves maps where each held header and cell went, so the grid keeps them: a bare AddRemove made every cell on screen
-    // again, and the page blinked.
+    // Moves maps where each held header and cell went, so the grid keeps them: a bare AddRemove made every cell on screen again.
     void changed(Moves *moves)
     {
         emit itemsChanged(bb::cascades::DataModelChangeType::AddRemove,
@@ -106,7 +104,6 @@ void StickerPicker::addGroup(QList<Group> *groups, const QVariantList &stickers,
         *groups << g;
 }
 
-// The two lists, Favourites then Recent, as one change for the grid.
 void StickerPicker::setLists(const QVariantMap &lists)
 {
     QList<Group> groups;
@@ -148,7 +145,7 @@ void StickerPicker::onReplied(const QString &id, const QString &, const QVariant
         m_loading = false;
         emit stateChanged();
     } else if (m_faveIds.remove(id)) {
-        load(); // the engine has changed it: the lists are asked again
+        load();
     } else if (id == m_previewId) {
         m_previewId.clear();
         const QString path = r["path"].toString();
@@ -159,8 +156,7 @@ void StickerPicker::onReplied(const QString &id, const QString &, const QVariant
     }
 }
 
-// Every failure of a request out, with its id: a picture that failed isn't asked again by this page (m_asked keeps it), and
-// the next in the queue takes its place.
+// A picture that failed isn't asked again by this page (m_asked keeps it), and the next in the queue takes its place.
 void StickerPicker::onFailed(const QString &id)
 {
     if (m_files.remove(id)) {
@@ -208,7 +204,6 @@ QVariant StickerPicker::rowData(const QVariantList &indexPath)
     return row;
 }
 
-// A sticker's picture is asked once, the first time a cell wants it, and waits in a queue for a place.
 void StickerPicker::ask(const QString &hash)
 {
     if (m_asked.contains(hash))
@@ -218,8 +213,7 @@ void StickerPicker::ask(const QString &hash)
     pump();
 }
 
-// Starts what the places allow. The last asked goes first: it is the cell the user is looking at. A file that is here is
-// decoded; any other is downloaded first (stickers.file), and decoded when it comes.
+// The last asked goes first: it is the cell on screen.
 void StickerPicker::pump()
 {
     while (m_files.size() + m_decoding < kJobs && !m_queue.isEmpty()) {
@@ -240,8 +234,7 @@ void StickerPicker::pump()
     }
 }
 
-// Decodes on a worker thread; onDecoded takes the result on this one. The grid's side is the cells' picture, any other the
-// preview's.
+// Decodes on a worker thread; onDecoded takes the result on this one. The grid's side is the cells' picture, any other the preview's.
 void StickerPicker::decode(const QString &hash, const QString &path, int side)
 {
     QFutureWatcher<QString> *watcher = new QFutureWatcher<QString>(this);
@@ -258,7 +251,7 @@ void StickerPicker::onDecoded()
 {
     QFutureWatcher<QString> *watcher = static_cast<QFutureWatcher<QString> *>(sender());
     watcher->deleteLater();
-    const QString file = watcher->result(); // the picture's PNG, "" when it failed
+    const QString file = watcher->result();
     if (watcher->property("side").toInt() != kGridSide) {
         if (watcher->property("tok").toInt() == m_previewTok && m_previewView && !file.isEmpty())
             m_previewView->setImage(bb::cascades::Image(QUrl::fromLocalFile(file)));
@@ -268,7 +261,6 @@ void StickerPicker::onDecoded()
     if (!file.isEmpty()) {
         const QString hash = watcher->property("hash").toString();
         m_images.insert(hash, bb::cascades::Image(QUrl::fromLocalFile(file)));
-        // Every cell with this sticker is read again (it may be in Favourites and in Recent).
         for (int g = 0; g < m_groups.size(); ++g) {
             for (int i = 0; i < m_groups.at(g).hashes.size(); ++i) {
                 if (m_groups.at(g).hashes.at(i) == hash)
