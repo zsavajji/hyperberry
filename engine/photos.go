@@ -18,46 +18,34 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// Chat pictures. Every person's, group's and channel's chat gets WhatsApp's small preview,
-// asked for one chat at a time, streamed to data/photos/<key>-<picture id>.jpg; chats.photo
-// holds the path, and the UI draws it over the initials tile. The picture's ID is in the file
-// name, so the ID to ask "has it changed?" with is read back from the column: no migration.
-// The info pages ask for the full-size picture themselves (full), kept in data/photos/full/.
-// The engine never decodes a picture (phase6.md 6.3): the bytes only stream to disk.
-// A group's members without a chat of their own get theirs for the group page (members), kept
-// in data/photos/members/ and asked again at most every memberPhotoAge.
-//
-// LIDs: hypermeow passes the JID it is given straight into the query (its only LID handling is
-// for the privacy token it attaches), so a chat keyed by LID is asked by LID, as WhatsApp Web
-// does. Whether the server answers it is unverified until the real link.
-// ponytail: if it doesn't, ask the number (cli.Store.LIDs.GetPNForLID) when the LID says "not set".
+// Chat pictures: WhatsApp's small preview, asked for one chat at a time, streamed to
+// data/photos/<key>-<picture id>.jpg; chats.photo holds the path. The ID in the file name is what
+// "has it changed?" is asked with, read back from the column.
+// The engine never decodes a picture: the bytes only stream to disk.
+// ponytail: a chat keyed by LID is asked by LID, as hypermeow passes the JID straight into the
+// query; ask the number (cli.Store.LIDs.GetPNForLID) if the server says "not set".
 
-// photoPause is the wait between two requests of a round.
-// ponytail: fixed, since WhatsApp's limit isn't known; a 429 ends the round. Back off by the
-// error instead if the real link hits it.
+// ponytail: fixed pause, since WhatsApp's limit isn't known; a 429 ends the round. Back off by
+// the error instead if it hits it.
 var photoPause = 300 * time.Millisecond
 
-// photoRoundGap keeps a flapping connection from starting a round at every Connected.
 const photoRoundGap = 30 * time.Minute
 
-// memberPrefix marks a queue entry as a group member without a chat: it shares the chats' queue,
+// Queue entries with this prefix are group members without a chat; they share the chats' queue,
 // so their pacing and their 429 stop.
 const memberPrefix = "member:"
 
-// memberPhotoAge is how long a member's picture, or the lack of one, is trusted: it is asked
-// again at most this often, besides when WhatsApp says it changed. The cache is the files in
-// members/ (the picture, or <key>.none for "has none"): their newest mtime is the last check, so
-// it survives a restart and opening a group again asks no one checked lately.
-// ponytail: a big group queues every unchecked member on its first open; a 429 ends the round
-// and the rest wait for the next open. Members who left keep their files until unlink.
+// The cache is the files in members/ (the picture, or <key>.none for "has none"): their newest
+// mtime is the last check, so it survives a restart.
+// ponytail: a big group queues every unchecked member on its first open; a 429 ends the round and
+// the rest wait for the next open. Members who left keep their files until unlink.
 const memberPhotoAge = 7 * 24 * time.Hour
 
-// photoFetch asks WhatsApp for jid's picture (the preview, or the full size) unless it is still
-// existing (an ID, "" for none), and streams it to dst(its ID). It returns the file's path, or
-// "" when the picture is the existing one. The not-set and hidden errors come back as they are.
+// Asks for jid's picture unless it is still existing (an ID, "" for none) and streams it to
+// dst(its ID). Returns the file's path, or "" when the picture is the existing one; the not-set
+// and hidden errors come back as they are.
 type photoFetch func(ctx context.Context, jid types.JID, preview bool, existing string, dst func(id string) string) (string, error)
 
-// clientFetch is photoFetch on a hypermeow client.
 func clientFetch(cli *whatsmeow.Client) photoFetch {
 	return func(ctx context.Context, jid types.JID, preview bool, existing string, dst func(string) string) (string, error) {
 		if jid.Server == types.NewsletterServer {
@@ -72,8 +60,6 @@ func clientFetch(cli *whatsmeow.Client) photoFetch {
 	}
 }
 
-// streamURL is a downloadTo getter that copies what url serves into the file: the picture is
-// never held whole.
 // ponytail: hypermeow's media HTTP client isn't exported; the default one does for a CDN URL.
 func streamURL(ctx context.Context, url string) func(f *os.File) (string, error) {
 	return func(f *os.File) (string, error) {
@@ -94,7 +80,6 @@ func streamURL(ctx context.Context, url string) func(f *os.File) (string, error)
 	}
 }
 
-// noPicture: the chat has none, or hides it from us.
 func noPicture(err error) bool {
 	return errors.Is(err, whatsmeow.ErrProfilePictureNotSet) || errors.Is(err, whatsmeow.ErrProfilePictureUnauthorized)
 }
@@ -104,8 +89,8 @@ func photoStops(err error) bool {
 	return errors.Is(err, whatsmeow.ErrIQRateOverLimit) || errors.Is(err, whatsmeow.ErrNotConnected)
 }
 
-// pictureID is the ID in a picture file's name ("<key>-<id>.jpg"; keys hold dashes, IDs don't),
-// "" for a path that isn't one.
+// The ID in a picture file's name ("<key>-<id>.jpg"; keys hold dashes, IDs don't), "" for a path
+// that isn't one.
 func pictureID(path string) string {
 	b := strings.TrimSuffix(filepath.Base(path), ".jpg")
 	if i := strings.LastIndex(b, "-"); i >= 0 {
@@ -114,16 +99,16 @@ func pictureID(path string) string {
 	return ""
 }
 
-// photoQueue is the one worker. A nil queue (a Session built bare in a test) does nothing.
+// A nil queue (a Session built bare in a test) does nothing.
 type photoQueue struct {
 	st    *Store
 	fetch func() photoFetch // the current client's: a logout replaces it
-	dir   string            // data/photos, absolute
+	dir   string
 
 	mu      sync.Mutex
-	todo    []string  // chat keys, once each
-	running bool      // a drain goroutine is alive
-	last    time.Time // when the last round started
+	todo    []string
+	running bool
+	last    time.Time
 
 	fullMu sync.Mutex // full: two pages don't write one file
 }
@@ -140,7 +125,7 @@ func (q *photoQueue) path(sub, key, id string) string {
 	return filepath.Join(q.dir, sub, fileSafe.Replace(key)+"-"+id+".jpg")
 }
 
-// connected starts a round, unless one started lately: Connected comes at every reconnect.
+// Starts a round unless one started lately: Connected comes at every reconnect.
 func (q *photoQueue) connected() {
 	if q == nil {
 		return
@@ -153,7 +138,6 @@ func (q *photoQueue) connected() {
 	}
 }
 
-// round queues every person's, group's and channel's chat, newest first, so the ones on screen are done first.
 // ponytail: a chat that appears after the round, or whose request failed, waits for the next
 // round or for its chat.open.
 func (q *photoQueue) round() {
@@ -189,7 +173,7 @@ func (q *photoQueue) chatKeys() []string {
 	return <-got
 }
 
-// changed queues the chat of a jid whose picture changed (it may be a number for a chat keyed by LID).
+// jid may be a number for a chat keyed by LID.
 func (q *photoQueue) changed(cli *whatsmeow.Client, jid types.JID) {
 	if q == nil {
 		return
@@ -204,8 +188,7 @@ func (q *photoQueue) changed(cli *whatsmeow.Client, jid types.JID) {
 	}
 }
 
-// add queues chats not queued yet and starts the worker if it isn't running. A key the worker
-// has already taken is queued again: it was asked before the news.
+// A key the worker has already taken is queued again: it was asked before the news.
 // ponytail: a chat opened during a round waits its turn; put it first if that shows.
 func (q *photoQueue) add(keys ...string) {
 	if q == nil {
@@ -224,8 +207,6 @@ func (q *photoQueue) add(keys ...string) {
 	}
 }
 
-// drain asks for one chat at a time, with a pause between, until the queue is empty or WhatsApp
-// says to stop (the rest wait for the next round).
 func (q *photoQueue) drain() {
 	for {
 		q.mu.Lock()
@@ -250,7 +231,6 @@ func (q *photoQueue) drain() {
 	}
 }
 
-// current is the chat's photo column ("" when none) and whether the chat exists.
 func (q *photoQueue) current(key string) (string, bool) {
 	type res struct {
 		path string
@@ -266,7 +246,6 @@ func (q *photoQueue) current(key string) (string, bool) {
 	return r.path, r.ok
 }
 
-// refresh brings one chat's preview up to date.
 func (q *photoQueue) refresh(key string) error {
 	if k, ok := strings.CutPrefix(key, memberPrefix); ok {
 		return q.member(k)
@@ -277,7 +256,7 @@ func (q *photoQueue) refresh(key string) error {
 	}
 	cur, ok := q.current(key)
 	if !ok {
-		return nil // the chat is gone
+		return nil
 	}
 	id := ""
 	if _, err := os.Stat(cur); err == nil {
@@ -292,7 +271,7 @@ func (q *photoQueue) refresh(key string) error {
 	case err != nil:
 		return err
 	case path == "":
-		return nil // unchanged
+		return nil
 	}
 	if path != cur {
 		q.set(key, path)
@@ -300,8 +279,8 @@ func (q *photoQueue) refresh(key string) error {
 	return nil
 }
 
-// set makes path the chat's photo ("" for none) and, once that has committed, removes the file
-// it replaces. It returns when the op has run.
+// Makes path the chat's photo ("" for none) and, once that has committed, removes the file it
+// replaces. Returns when the op has run.
 func (q *photoQueue) set(key, path string) {
 	done := make(chan struct{})
 	q.st.ops <- func(t *storeTx) {
@@ -325,9 +304,8 @@ func (q *photoQueue) set(key, path string) {
 	<-done
 }
 
-// full is jid's full-size picture's path, "" when it has none (or hides it). The info pages
-// ask each time: with the stored picture's ID an unchanged one costs no download. A failure
-// is logged and the stored picture, if any, is the answer.
+// The info pages ask each time: with the stored picture's ID an unchanged one costs no download.
+// A failure is logged and the stored picture, if any, is the answer.
 func (q *photoQueue) full(jid types.JID) string {
 	if q == nil {
 		return ""
@@ -359,13 +337,11 @@ func (q *photoQueue) full(jid types.JID) string {
 	return path
 }
 
-// memberNone is the mark that a member has no picture, or hides it.
 func (q *photoQueue) memberNone(key string) string {
 	return filepath.Join(q.dir, "members", fileSafe.Replace(key)+".none")
 }
 
-// memberCache is a member's pictures in members/ (one, but for a moment) and when they were last
-// checked: the newest mtime of those and the none mark, zero when never.
+// The newest mtime of the pictures and the none mark is the last check, zero when never.
 func (q *photoQueue) memberCache(key string) (jpgs []string, seen time.Time) {
 	jpgs, _ = filepath.Glob(q.path("members", key, "*"))
 	for _, f := range append([]string{q.memberNone(key)}, jpgs...) {
@@ -376,10 +352,8 @@ func (q *photoQueue) memberCache(key string) (jpgs []string, seen time.Time) {
 	return
 }
 
-// members fills in the Photo of a group's participants and queues the ones to ask: ours is the
-// profile's; one with a chat has the chat's (the chat rounds keep it fresh); the rest have the
-// file kept in members/, if any, and are queued unless checked within memberPhotoAge. It never
-// waits for the network.
+// Ours is the profile's; one with a chat has the chat's; the rest have the file kept in members/,
+// queued unless checked within memberPhotoAge. Never waits for the network.
 func (q *photoQueue) members(ps []participant) {
 	if q == nil {
 		return
@@ -418,8 +392,6 @@ func (q *photoQueue) members(ps []participant) {
 	q.add(todo...)
 }
 
-// member brings one member's preview up to date, as refresh does a chat's: the file in members/,
-// the none mark when they have no picture, and a photo event when it is not what it was.
 func (q *photoQueue) member(key string) error {
 	jid, err := types.ParseJID(key)
 	if err != nil || !isPerson(jid) {

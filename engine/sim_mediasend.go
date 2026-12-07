@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// handleMediaSend is the sim's media.send: the same validation and row as the real one's, then
-// sent, delivered and read at simTicks as msg.send's are. Nothing is uploaded.
 func (s *Sim) handleMediaSend(req json.RawMessage) (any, error) {
 	r, err := parseMediaSend(req)
 	if err != nil {

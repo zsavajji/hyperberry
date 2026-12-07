@@ -19,7 +19,6 @@ import (
 
 var pollNames = []string{"Yes", "No", "Maybe"}
 
-// pollMessage is a poll with the options above.
 func pollMessage(q string) *waE2E.Message {
 	var opts []*waE2E.PollCreationMessage_Option
 	for _, n := range pollNames {
@@ -28,7 +27,6 @@ func pollMessage(q string) *waE2E.Message {
 	return &waE2E.Message{PollCreationMessage: &waE2E.PollCreationMessage{Name: proto.String(q), Options: opts}}
 }
 
-// voteOf reads one vote: "" when there is none.
 func voteOf(t *testing.T, tx *storeTx, chat, msg, sender string) (options string, ts int64) {
 	t.Helper()
 	tx.tx.QueryRow("SELECT options, ts FROM poll_votes WHERE chat = ? AND msg = ? AND sender = ?", chat, msg, sender).Scan(&options, &ts)
@@ -53,7 +51,7 @@ func TestSetVote(t *testing.T) {
 	check("the same again", "0,2", 10, false)
 	tx.setVote(g, "p1", "bob", "Bob", "1", 20)
 	check("newer", "1", 20, true)
-	tx.setVote(g, "p1", "bob", "Bob", "0", 15) // out of order
+	tx.setVote(g, "p1", "bob", "Bob", "0", 15)
 	check("older", "1", 20, false)
 	tx.setVote(g, "p1", "bob", "", "2", 20) // a tie goes to the later arrival
 	check("same time", "2", 20, true)
@@ -63,14 +61,13 @@ func TestSetVote(t *testing.T) {
 		t.Errorf("an update with no name lost it: %q", name)
 	}
 
-	tx.setVote(g, "p1", "bob", "", "", 5) // taking the vote back, older than the vote
+	tx.setVote(g, "p1", "bob", "", "", 5)
 	check("older removal", "2", 20, false)
 	tx.setVote(g, "p1", "bob", "", "", 20)
 	check("removal", "", 0, true)
 	tx.setVote(g, "p1", "bob", "", "", 30)
 	check("removal of nothing", "", 0, false)
 
-	// Ours has sender "" and no name; each voter and each poll has a row of its own.
 	tx.setVote(g, "p1", "", "", "0", 40)
 	tx.setVote(g, "p1", "bob", "Bob", "1", 41)
 	tx.setVote(g, "p2", "bob", "Bob", "1", 42)
@@ -110,7 +107,6 @@ func TestVoteIndices(t *testing.T) {
 	}
 }
 
-// A vote that names none of the options is dropped; one that names nothing takes the vote back.
 func TestVoteSelection(t *testing.T) {
 	tx, _ := newTestTx(t)
 	poll, _ := rowFromMessage("c", &events.Message{Message: pollMessage("Q?"), Info: types.MessageInfo{ID: "p1"}}, "")
@@ -126,7 +122,6 @@ func TestVoteSelection(t *testing.T) {
 	}
 }
 
-// A v4 database, as shipped before the message types, keeps its rows and gets extra and poll_votes.
 func TestMigratePolls(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "chats.db")
 	old, err := sql.Open("sqlite3", "file:"+path)
@@ -165,7 +160,6 @@ func TestMigratePolls(t *testing.T) {
 	}
 }
 
-// A message row keeps its extra through insert and read.
 func TestExtraRoundTrip(t *testing.T) {
 	tx, _ := newTestTx(t)
 	tx.ensureChat("c", chatUser)
@@ -182,7 +176,6 @@ func TestExtraRoundTrip(t *testing.T) {
 	}
 }
 
-// webPoll is a poll of the history sync with the votes it carries.
 func webPoll(chat, id, from string, fromMe bool, ts uint64, ups ...*waWeb.PollUpdate) *waHistorySync.HistorySyncMsg {
 	m := webMsg(chat, id, from, "", fromMe, ts)
 	m.Message.Message, m.Message.PollUpdates = pollMessage("Pizza?"), ups
@@ -223,7 +216,7 @@ func TestHistoryVotes(t *testing.T) {
 			webPoll(pn.String(), "P1", "", true, 1700000000,
 				webVote(false, "", 1700000050000, "Maybe"),
 				webVote(true, "", 1700000051000, "Yes")),
-			webPoll(pn.String(), "P2", "", false, 1700000001), // no votes
+			webPoll(pn.String(), "P2", "", false, 1700000001),
 		}},
 	}}
 	st.history(ctx, tx, cli, &events.HistorySync{Data: hs})
@@ -251,14 +244,12 @@ func TestHistoryVotes(t *testing.T) {
 	if n := count(t, tx, "SELECT count(*) FROM reactions"); n != 1 {
 		t.Errorf("%d reactions, want 1 (G2's)", n)
 	}
-	// A vote leaves no row of its own and no preview: the chat's is its newest message's.
 	if n := count(t, tx, "SELECT count(*) FROM messages"); n != 4 {
 		t.Errorf("%d messages, want 4", n)
 	}
 	if p := previewOf(tx, lid.String()); p != "Poll: Pizza?" {
 		t.Errorf("1:1 preview %q", p)
 	}
-	// The same history again changes nothing.
 	tx.msgs = map[string]map[string]bool{}
 	st.history(ctx, tx, cli, &events.HistorySync{Data: hs})
 	if n := count(t, tx, "SELECT count(*) FROM poll_votes"); n != 4 || len(tx.msgs) != 0 {
@@ -266,8 +257,6 @@ func TestHistoryVotes(t *testing.T) {
 	}
 }
 
-// A live vote is decrypted with the poll's secret, matched to the options, and leaves no row, no
-// unread and no preview. Ours, from another device, is made with hypermeow's own encryption.
 func TestLiveVote(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)
@@ -321,8 +310,6 @@ func TestLiveVote(t *testing.T) {
 	}
 	quiet("after a vote")
 
-	// Without a millisecond stamp the message's time stands in (the same second here, which the
-	// later arrival wins); a vote for nothing takes ours back.
 	e = vote()
 	e.Message.PollUpdateMessage.SenderTimestampMS = nil
 	st.message(ctx, tx, cli, e)
@@ -331,7 +318,6 @@ func TestLiveVote(t *testing.T) {
 	}
 	quiet("after taking it back")
 
-	// A vote for a poll we don't hold, a payload that doesn't decrypt, and one for a message that isn't a poll are dropped.
 	e = vote("No")
 	e.Message.PollUpdateMessage.PollCreationMessageKey.ID = proto.String("NOPE")
 	st.message(ctx, tx, cli, e)
@@ -347,7 +333,6 @@ func TestLiveVote(t *testing.T) {
 	}
 }
 
-// poll_votes goes where reactions go: with its message, with its chat, and to the LID chat.
 func TestPollVotesGoWithTheirPoll(t *testing.T) {
 	tx, _ := newTestTx(t)
 	c, d := "g@g.us", "h@g.us"
@@ -389,8 +374,8 @@ func TestMergeChatMovesPollVotes(t *testing.T) {
 		m.Kind = msgPoll
 		tx.insertMessage(m)
 	}
-	tx.setVote(pn, "m1", pn, "Bob", "0", 10) // theirs, keyed by the number
-	tx.setVote(pn, "m1", "", "", "1", 10)    // ours
+	tx.setVote(pn, "m1", pn, "Bob", "0", 10)
+	tx.setVote(pn, "m1", "", "", "1", 10)
 	tx.setVote(pn, "m2", pn, "Bob", "2", 10)
 	tx.setVote(lid, "m1", lid, "Bob", "0,1", 20) // the LID chat has theirs on m1 already
 	mergeChat(tx, pn, lid)

@@ -38,7 +38,7 @@ func TestPrefsMerge(t *testing.T) {
 		t.Errorf("a new language: %v %v", ch, err)
 	}
 	n.close()
-	n = newNotifier(dir, waLog.Noop) // all of it kept, language included
+	n = newNotifier(dir, waLog.Noop)
 	defer n.close()
 	if n.notifyPreview() || n.mediaOnMobile() || *n.prefs.Language != "en_US" {
 		t.Errorf("reloaded %+v", n.prefs)
@@ -63,7 +63,6 @@ func TestPrefsAutoDownload(t *testing.T) {
 		}
 	}
 	check("defaults", true, true, true, false, false, true, false, false)
-	// Only the new fields are a request of their own, and each moves its own category.
 	if _, err := n.setPrefs([]byte(`{"autoVideo":true,"autoDoc":true}`)); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +76,7 @@ func TestPrefsAutoDownload(t *testing.T) {
 	}
 	check("photo on again", true, false, false, false, true, true, false, false)
 	n.close()
-	again := newNotifier(dir, waLog.Noop) // what a restart reads
+	again := newNotifier(dir, waLog.Noop)
 	defer again.close()
 	if !again.autoDownload(msgPhoto) || again.autoDownload(msgVoice) || !again.autoDownload(msgDoc) {
 		t.Errorf("after a restart: %+v", again.prefs)
@@ -125,14 +124,13 @@ func TestPrefsCacheLimit(t *testing.T) {
 	if got := n.cacheLimit(); got != 512<<20 {
 		t.Errorf("after refusals: %d", got)
 	}
-	again := newNotifier(dir, waLog.Noop) // what a restart reads
+	again := newNotifier(dir, waLog.Noop)
 	defer again.close()
 	if got := again.cacheLimit(); got != 512<<20 {
 		t.Errorf("after a restart: %d", got)
 	}
 }
 
-// A limit that comes down takes effect at once, with no decode or restart to wait for.
 func TestPrefsLowerLimitPrunes(t *testing.T) {
 	_, st, _, _ := hubSim(t)
 	big := filepath.Join(st.srv.dir, "cache", "voice", "big.wav")
@@ -173,7 +171,7 @@ func TestPrefsCloudflareDNS(t *testing.T) {
 	}
 	n.close()
 	useCloudflareDNS(false)
-	n = newNotifier(dir, waLog.Noop) // the stored choice at start
+	n = newNotifier(dir, waLog.Noop)
 	defer n.close()
 	if net.DefaultResolver != cloudflareResolver {
 		t.Error("not Cloudflare after a restart")

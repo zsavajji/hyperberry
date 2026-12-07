@@ -12,15 +12,10 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// displayName is the name to show for a person: the name in the phone's own address book, else
-// WhatsApp's contact name, else the push name, else the phone number. alt is the other address
-// (phone or LID) the caller knows, if any.
 func displayName(ctx context.Context, cli *whatsmeow.Client, jid, alt types.JID) string {
 	return resolveName(ctx, cli, jid, alt, "")
 }
 
-// resolveName is displayName with a push name from the message in hand, which beats the
-// phone-number fallback.
 func resolveName(ctx context.Context, cli *whatsmeow.Client, jid, alt types.JID, push string) string {
 	// WhatsApp's own account (its tips and notices) has no contact card, so it would be "+0".
 	if j := jid.ToNonAD(); j == types.PSAJID || j == types.LegacyPSAJID {
@@ -43,21 +38,17 @@ func resolveName(ctx context.Context, cli *whatsmeow.Client, jid, alt types.JID,
 			return ci.RedactedPhone
 		}
 	}
-	// Nothing known: "", which setName skips, so a name found earlier is never overwritten
-	// by a placeholder. The UI draws its own placeholder for a chat without a name.
+	// Nothing known: "", which setName skips, so a name found earlier is never overwritten by a
+	// placeholder.
 	return ""
 }
 
-// storedName is the name the phone's address book or the contact store holds for a person (saved
-// name, business name or push name), "" for none: no phone-number placeholder, so it never
-// replaces a push name a message brought.
+// "" for none, never a phone-number placeholder, so it cannot replace a push name.
 func storedName(ctx context.Context, cli *whatsmeow.Client, jid, alt types.JID) string {
 	name, _, _ := lookupName(ctx, cli, jid, alt)
 	return name
 }
 
-// lookupName is storedName with the addresses and contact cards it looked at, for resolveName's
-// fallbacks. The phone's book comes first, by any phone number the person has.
 func lookupName(ctx context.Context, cli *whatsmeow.Client, jid, alt types.JID) (name string, ids []types.JID, infos []types.ContactInfo) {
 	for _, j := range []types.JID{jid.ToNonAD(), alt.ToNonAD()} {
 		if j.IsEmpty() {
@@ -107,15 +98,12 @@ func lookupName(ctx context.Context, cli *whatsmeow.Client, jid, alt types.JID) 
 	return "", ids, infos
 }
 
-// renameAll gives the saved name to everyone we have a 1:1 chat with or a group message from,
-// for the names that arrive without an event (the address book a link brings in). It reads
-// the current names first and writes only what differs: messages has no index on sender, so an
-// UPDATE per person would scan the table per person. Only the contact store's names count, so a
-// push name from a message is never replaced by a phone number.
-// ponytail: two reads and one contact lookup per person on every connect, no writes once the
-// names agree; fine for hundreds, an "only after a contacts sync" flag if it shows on a big account.
+// Reads the current names first and writes only what differs: messages has no index on sender, so
+// an UPDATE per person would scan the table per person.
+// ponytail: two reads and a contact lookup per person on every connect; add an "only after a
+// contacts sync" flag if it shows on a big account.
 func (st *Store) renameAll(ctx context.Context, t *storeTx, cli *whatsmeow.Client) {
-	chats := map[string]string{}     // 1:1 chat -> name
+	chats := map[string]string{}
 	senders := map[string][]string{} // group sender -> the names its messages carry
 	read := func(q string, args []any, row func(k string, name sql.NullString)) {
 		rows, err := t.tx.Query(q, args...)
@@ -166,21 +154,17 @@ func (st *Store) renameAll(ctx context.Context, t *storeTx, cli *whatsmeow.Clien
 	}
 }
 
-// renameSender gives a person's name to the group messages they sent, whose sender_name is
-// written once at store time.
 func (t *storeTx) renameSender(key, name string) {
 	t.exec("UPDATE messages SET sender_name = ?1 WHERE sender = ?2 AND sender_name IS NOT ?1", name, key)
 }
 
-// mention is a person an "@" in a message's text points at: their key as chats and group
-// senders have it (the page the UI opens), "" for ourselves, and the name the text now carries.
+// mention is a person an "@" in a message's text points at; JID is "" for ourselves.
 type mention struct {
 	JID  string `json:"jid"`
 	Name string `json:"name"`
 }
 
-// mentionNames turns the "@<number>" WhatsApp sends for each mentioned person into "@name", and
-// lists the people it named. A mention whose "@<number>" isn't in the text is dropped.
+// WhatsApp sends "@<number>" for each mentioned person; it becomes "@name".
 func mentionNames(ctx context.Context, t *storeTx, cli *whatsmeow.Client, ci *waE2E.ContextInfo, text string) (string, []mention) {
 	var ms []mention
 	byUser := map[string]string{}
@@ -205,8 +189,7 @@ func mentionNames(ctx context.Context, t *storeTx, cli *whatsmeow.Client, ci *wa
 	return atNames(text, byUser), ms
 }
 
-// atNames replaces each "@<user>" of text with "@<name>". The longest user goes first, so
-// "@123" never eats the start of "@1234".
+// The longest user goes first, so "@123" never eats the start of "@1234".
 func atNames(text string, byUser map[string]string) string {
 	users := make([]string, 0, len(byUser))
 	for u := range byUser {
@@ -220,15 +203,13 @@ func atNames(text string, byUser map[string]string) string {
 	return strings.NewReplacer(pairs...).Replace(text)
 }
 
-// mentionWire turns the text of a message we send ("@Anna Lee", as the bubble shows it) into what
-// WhatsApp takes: "@<number>", the user part of the person's JID, and lists those JIDs. A mention
-// whose JID doesn't parse, or whose "@name" isn't in the text any more, is skipped.
-// ponytail: the JIDs are the UI's chat keys, LID first, sent even in a group addressed by phone
-// number; send the phone number there if Android shows such a mention wrong.
+// Turns the bubble's "@Anna Lee" into WhatsApp's "@<number>", the user part of the person's JID.
+// ponytail: sends the UI's chat-key JIDs (LID first), even in a group addressed by phone number;
+// send the phone number there if Android shows such a mention wrong.
 func mentionWire(text string, ms []mention) (wire string, jids []string) {
 	sorted := append([]mention(nil), ms...) // longest name first, so "@Ann" never takes the start of "@Anna"
 	sort.SliceStable(sorted, func(i, j int) bool { return len(sorted[i].Name) > len(sorted[j].Name) })
-	var pairs []string // one pass over the text, in this order
+	var pairs []string
 	seen := map[string]bool{}
 	for _, m := range sorted {
 		j, err := types.ParseJID(m.JID)
@@ -247,7 +228,6 @@ func mentionWire(text string, ms []mention) (wire string, jids []string) {
 	return strings.NewReplacer(pairs...).Replace(text), jids
 }
 
-// withMentions adds the mentions to a row's extra, a JSON object or "". Other keys stay as they were.
 func withMentions(extra string, ms []mention) string {
 	x := map[string]json.RawMessage{}
 	if extra != "" && json.Unmarshal([]byte(extra), &x) != nil {

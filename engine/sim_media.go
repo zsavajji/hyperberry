@@ -14,14 +14,14 @@ import (
 	"time"
 )
 
-// The sim's photos, documents and audio files (step 6.1): its history's media rows carry a
-// thumbnail, size and media_state 1, and media.get makes the file when asked, as a download.
+// History media rows carry a thumbnail, size and media_state 1; media.get makes the file when
+// asked, as a download.
 
 const (
 	simPhotoW, simPhotoH = 1600, 1200
-	simAudioChat         = 7  // Elena's history has the one audio file
-	simAudioIndex        = 5  // ... as its sixth message
-	simAudioSecs         = 20 // ... and it plays this long
+	simAudioChat         = 7
+	simAudioIndex        = 5
+	simAudioSecs         = 20
 )
 
 func (s *Sim) registerSimMedia() {
@@ -29,7 +29,6 @@ func (s *Sim) registerSimMedia() {
 	s.srv.HandleAsync("media.get", s.handleMediaGet)
 }
 
-// simAudio turns a generated history row into the incoming audio file.
 func simAudio(r *msgRow) {
 	r.Kind, r.Text, r.Out, r.Duration = msgAudio, "", false, simAudioSecs
 }
@@ -42,10 +41,8 @@ func simHash(s string) uint32 {
 	return h.Sum32()
 }
 
-// simGradient is a w by h picture whose colours come from id: a diagonal blend between a colour
-// and its opposite. Drawn straight into YCbCr 4:2:0 planes (1.5 bytes a pixel, 2.9 MB at
-// 1600x1200 where RGBA's 7.7 MB broke the phone's 30 MB cap, phase6.md 6.3); the blend is
-// linear, so it is the same in YCbCr as in RGB.
+// Drawn straight into YCbCr 4:2:0 planes (1.5 bytes a pixel, 2.9 MB at 1600x1200, where RGBA's
+// 7.7 MB broke the phone's 30 MB cap); the blend is linear, so it is the same in YCbCr as in RGB.
 func simGradient(w, h int, id string) *image.YCbCr {
 	k := simHash(id)
 	r, g, b := uint8(k), uint8(k>>8), uint8(k>>16)
@@ -72,10 +69,8 @@ func simJPEG(img image.Image, quality int) []byte {
 	return b.Bytes()
 }
 
-// simThumb is the inline thumbnail of message id.
 func simThumb(id string) []byte { return simJPEG(simGradient(80, 60, id), 70) }
 
-// simPDF is a valid one-page PDF that says "HyperBerry test".
 var simPDF = func() []byte {
 	text := "BT /F1 24 Tf 72 720 Td (HyperBerry test) Tj ET"
 	objs := []string{
@@ -101,8 +96,6 @@ var simPDF = func() []byte {
 	return b.Bytes()
 }()
 
-// seedMedia gives a seeded row its audio (voice notes: here already) or, for a photo, document
-// or audio file, what a history row has before the file comes: size, thumbnail, state 1.
 func (s *Sim) seedMedia(r *msgRow) {
 	s.voiceAudio(r)
 	switch r.Kind {
@@ -121,8 +114,6 @@ func (s *Sim) seedMedia(r *msgRow) {
 	}
 }
 
-// simFile is the download: a photo, a PDF or a WAV by the row's kind written into f, else an
-// error. It says the mimetype.
 func simFile(row msgRow, f *os.File) (string, error) {
 	switch {
 	case row.Kind == msgPhoto:
@@ -137,7 +128,6 @@ func simFile(row msgRow, f *os.File) (string, error) {
 	return "", errors.New("the simulated account has no such file")
 }
 
-// fetchMedia is the sim's download: a round trip, then the file as the real one stores it.
 func (s *Sim) fetchMedia(row msgRow) (string, error) {
 	return s.store.fetchMedia(s.srv.dir, row, func(f *os.File) (string, error) {
 		time.Sleep(simDelay)
@@ -156,8 +146,6 @@ func (s *Sim) handleMediaGet(req json.RawMessage) (any, error) {
 	return s.store.mediaGet(s.srv.dir, r, s.fetchMedia)
 }
 
-// handlePhoto is sim.photo: an incoming photo in chat n, now, on the server; it downloads at
-// once, as a live real photo does.
 func (s *Sim) handlePhoto(req json.RawMessage) (any, error) {
 	var r struct{ N int }
 	json.Unmarshal(req, &r)

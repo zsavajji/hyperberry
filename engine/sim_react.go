@@ -8,10 +8,6 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// The sim's reactions (step 5.11): msg.react writes ours as the real one does, sim.react is
-// someone reacting, and the seed has a few already.
-
-// simFamilyMembers are chat 1's members, as its hand-written talk and group.info have them.
 var simFamilyMembers = []string{"Mum", "Dad", "Luca", "Giorgia", "Marco"}
 
 func (s *Sim) registerSimReact() {
@@ -19,8 +15,6 @@ func (s *Sim) registerSimReact() {
 	s.srv.Handle("sim.react", s.handleSimReact)
 }
 
-// handleReact is msg.react: the same rows as the real one writes, after a round trip, with
-// nothing sent.
 func (s *Sim) handleReact(req json.RawMessage) (any, error) {
 	r, err := parseReact(req)
 	if err != nil {
@@ -38,9 +32,9 @@ func (s *Sim) handleReact(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// handleSimReact is sim.react: chat n reacts to our newest message in it (to its newest if we
-// have none), 👍 by default. In a group a member does, the next one on each call. emoji "" takes
-// back the newest reaction that is theirs.
+// Chat n reacts to our newest message in it (its newest if we have none), 👍 by default. In a
+// group a member does, the next one on each call; emoji "" takes back the newest reaction that is
+// theirs.
 func (s *Sim) handleSimReact(req json.RawMessage) (any, error) {
 	var r struct {
 		N     int
@@ -67,8 +61,6 @@ func (s *Sim) handleSimReact(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// simReact writes chat n's reaction as a live incoming one, preview included. It reports
-// whether the chat had a message.
 func simReact(t *storeTx, n int, emoji string, ts int64) bool {
 	c := simChats[n]
 	var id string
@@ -104,8 +96,6 @@ WHERE chat = ? AND msg = ? AND sender != '' ORDER BY ts DESC, rowid DESC LIMIT 1
 	return true
 }
 
-// seedReactions is the reactions in the sim's history: two Family messages (one ours, one with
-// our own reaction beside a member's) and Anna's reply to our newest. Their ids are the history's.
 func seedReactions(t *storeTx, now time.Time) {
 	ts, family, anna := now.Add(-time.Minute).Unix(), simChats[1].jid, simChats[0]
 	for _, r := range []struct{ chat, msg, who, emoji string }{

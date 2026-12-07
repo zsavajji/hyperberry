@@ -75,8 +75,7 @@ import (
 	"unsafe"
 )
 
-// startRing plays file as a ringtone, over and over, until stop is called. The caller runs it on a
-// goroutine of its own, so nothing on the call's path waits on mm-renderer.
+// Run it on a goroutine of its own, so nothing on the call's path waits on mm-renderer.
 func startRing(file string) (stop func(), err error) {
 	url := C.CString("file://" + file)
 	defer C.free(unsafe.Pointer(url))
@@ -85,8 +84,7 @@ func startRing(file string) (stop func(), err error) {
 		C.hb_ring_stop(r)
 		return nil, fmt.Errorf("mm-renderer failed at step %d", int(rc))
 	}
-	// Every mm-renderer call after the start is on this goroutine: a look every half second
-	// whether the tone has ended, to start it over, until stop.
+	// Every mm-renderer call after the start is on this goroutine.
 	quit, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)

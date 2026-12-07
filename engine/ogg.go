@@ -5,8 +5,8 @@ import (
 	"errors"
 )
 
-// The Ogg container of a voice note (PLAN.md §7): one logical stream, pages of whole packets.
-// Writing never splits a packet across pages; reading accepts any valid stream.
+// One logical stream, pages of whole packets: writing never splits a packet across pages; reading
+// accepts any valid stream.
 
 var oggCRCTable = func() (t [256]uint32) {
 	for i := range t {
@@ -37,14 +37,13 @@ const (
 	oggLast      = 4
 )
 
-// oggWriter appends pages to buf. The serial is fixed, so the same input always gives the same
-// bytes.
+// The serial is fixed, so the same input always gives the same bytes.
 type oggWriter struct {
 	buf []byte
 	seq uint32
 }
 
-// page writes packets as one page. They must fit in its 255 lacing values.
+// The packets must fit in the page's 255 lacing values.
 func (o *oggWriter) page(packets [][]byte, granule int64, flags byte) {
 	var lacing, body []byte
 	for _, p := range packets {
@@ -70,7 +69,6 @@ func (o *oggWriter) page(packets [][]byte, granule int64, flags byte) {
 	o.seq++
 }
 
-// lacingSize is how many lacing values a packet takes.
 func lacingSize(p []byte) int { return len(p)/255 + 1 }
 
 type oggPacket struct {
@@ -78,7 +76,6 @@ type oggPacket struct {
 	granule int64 // of the page the packet ends on
 }
 
-// oggPackets splits a stream into its packets, joining those continued across pages.
 func oggPackets(b []byte) ([]oggPacket, error) {
 	var out []oggPacket
 	var partial []byte

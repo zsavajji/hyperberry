@@ -13,8 +13,6 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// Voting in polls (step 6.5e): poll.vote sends our vote, then writes it to poll_votes.
-
 type voteReq struct {
 	Chat, ID string
 	Options  []int
@@ -22,16 +20,16 @@ type voteReq struct {
 
 func parseVote(req json.RawMessage) (voteReq, error) {
 	var r voteReq
-	// No options takes the vote back, missing or null as well as []: the UI's JSON writer
-	// (JsonDataAccess) may not keep an empty list as one.
+	// No options takes the vote back, missing or null as well as []: the UI's JSON writer may
+	// not keep an empty list as one.
 	if err := json.Unmarshal(req, &r); err != nil || r.Chat == "" || r.ID == "" {
 		return r, &Error{"bad_request", "poll.vote needs chat, id and options"}
 	}
 	return r, nil
 }
 
-// pollChoice checks the chosen indices against the poll row. It gives the chosen options' names
-// (what BuildPollVote hashes) and the indices as poll_votes keeps them, sorted: "0,2", "" for none.
+// Gives the chosen options' names (what BuildPollVote hashes) and the indices as poll_votes keeps
+// them, sorted: "0,2", "" for none.
 func pollChoice(row msgRow, chosen []int) ([]string, string, error) {
 	if row.Kind != msgPoll {
 		return nil, "", &Error{"bad_request", "not a poll"}
@@ -58,28 +56,25 @@ func pollChoice(row msgRow, chosen []int) ([]string, string, error) {
 	return names, strings.Join(parts, ","), nil
 }
 
-// pollInfo is the MessageInfo BuildPollVote wants for the poll row in the chat jid, whose author
-// is sender (pollSender).
 func pollInfo(jid types.JID, row msgRow, sender types.JID) *types.MessageInfo {
 	return &types.MessageInfo{ID: row.ID, MessageSource: types.MessageSource{
 		Chat: jid, Sender: sender, IsFromMe: row.Out, IsGroup: chatKind(jid) == chatGroup}}
 }
 
-// pollSender is the poll author's JID for EncryptPollVote. It looks the poll's message secret up
-// with it, and signs our vote as our LID, or as our number if the author is one. The vote must be
-// signed as SendMessage sends it, since the receiver builds the key from the stanza's sender:
+// The poll author's JID for EncryptPollVote, which looks the poll's message secret up with it and
+// signs our vote as our LID, or as our number if the author is one. The vote must be signed as
+// SendMessage sends it, since the receiver builds the key from the stanza's sender:
 //   - a 1:1 chat: SendMessage always sends as our LID, so the author must not be a number: the
 //     chat itself for theirs (reactSender), our LID for ours.
-//   - a group: as our LID in a LID-addressed group, as our number in the others. The poll's secret
-//     is stored under the author in that form (ours: the identity SendMessage sent it as; theirs:
-//     the message's sender), so ask the store, which matches a LID and its number alike, who it
-//     holds the secret under.
+//   - a group: as our LID in a LID-addressed group, as our number in the others. The poll's
+//     secret is stored under the author in that form, so ask the store, which matches a LID
+//     and its number alike, who it holds the secret under.
 //
 // ponytail: a 1:1 chat still keyed by phone number, with no LID known, signs the vote with our
 // number while SendMessage sends from our LID; chatKey makes the chat a LID one as soon as the
 // mapping is known. Look the LID up here if it shows.
 func pollSender(ctx context.Context, cli *whatsmeow.Client, jid types.JID, row msgRow) (types.JID, error) {
-	var who []types.JID // the forms of the author to ask the store with
+	var who []types.JID
 	if row.Out {
 		who = []types.JID{cli.Store.GetLID().ToNonAD(), cli.Store.GetJID().ToNonAD()}
 	} else {
@@ -101,8 +96,7 @@ func pollSender(ctx context.Context, cli *whatsmeow.Client, jid types.JID, row m
 	return who[0], nil // no secret: BuildPollVote says so
 }
 
-// handlePollVote is poll.vote: it sends our vote (no options takes it back), then writes it here,
-// since WhatsApp doesn't echo our own sends to this device.
+// Our vote is written here too, since WhatsApp doesn't echo our own sends to this device.
 func (s *Session) handlePollVote(req json.RawMessage) (any, error) {
 	r, err := parseVote(req)
 	if err != nil {

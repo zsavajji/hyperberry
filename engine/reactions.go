@@ -12,13 +12,11 @@ import (
 	"github.com/polymorfa/hypermeow/types/events"
 )
 
-// Reactions (step 5.11): the reactions table, written from live messages, history and our own
-// sends. sender is the reactor's chat key as messages.sender has it, "" for us.
+// reactions: sender is the reactor's chat key as messages.sender has it, "" for us.
 
-// setReaction is the one writer of the reactions table. emoji "" takes a reaction back. They
-// arrive out of order (history, a live one, the echo from our other devices), so the newest by
-// ts wins: an older reaction doesn't replace a newer one, and a removal only takes a reaction no
-// newer than itself. The message is named as changed only when a row did change.
+// Reactions arrive out of order (history, a live one, the echo from our other devices), so the
+// newest by ts wins and a removal (emoji "") only takes a reaction no newer than itself. The
+// message is named as changed only when a row did change.
 // ponytail: no tombstones, so a removal that comes before the reaction it removes lets that one
 // stay; keep removed rows (an empty emoji) if it shows.
 func (t *storeTx) setReaction(chat, msg, sender, name, emoji string, ts int64) {
@@ -38,8 +36,6 @@ WHERE excluded.ts >= reactions.ts AND (excluded.emoji != reactions.emoji OR excl
 	}
 }
 
-// reactPreview is the chat list line a live reaction leaves, "Anna reacted 👍". A removal
-// leaves none.
 func (t *storeTx) reactPreview(chat string, ts int64, who, emoji string, out bool) {
 	state := stateRead
 	if out {
@@ -48,8 +44,7 @@ func (t *storeTx) reactPreview(chat string, ts int64, who, emoji string, out boo
 	t.setLast(chat, ts, who+" reacted "+emoji, out, state)
 }
 
-// reactedByUs writes a reaction of ours that was sent from this device: WhatsApp doesn't echo it
-// back, so the row and the preview are written here, as a live one from another device would.
+// WhatsApp doesn't echo it back, so the row and the preview are written here.
 func (t *storeTx) reactedByUs(chat, msg, emoji string, ts int64) {
 	t.setReaction(chat, msg, "", "", emoji, ts)
 	if emoji != "" {
@@ -57,10 +52,9 @@ func (t *storeTx) reactedByUs(chat, msg, emoji string, ts int64) {
 	}
 }
 
-// actorKey is the key of whoever sent a live reaction or poll vote, as the reactions and
-// poll_votes tables have it: "" for us. In a 1:1 chat the actor is the chat, so the chat's own key
-// stands for them: history addresses them by the chat's JID alone (ParseWebMessage), and
-// chatKey(Sender, SenderAlt) would not always find the LID the chat is keyed by.
+// "" for us. In a 1:1 chat the actor is the chat's own key: history addresses them by the chat's
+// JID alone (ParseWebMessage), and chatKey(Sender, SenderAlt) would not always find the LID the
+// chat is keyed by.
 func actorKey(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key string, e *events.Message) string {
 	switch {
 	case e.Info.IsFromMe:
@@ -71,8 +65,6 @@ func actorKey(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key string
 	return key
 }
 
-// liveReaction stores a reaction message (live, or one that history carries as a message) and
-// leaves its preview on the chat.
 func liveReaction(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key string, e *events.Message, r *waE2E.ReactionMessage, name string) {
 	ts := r.GetSenderTimestampMS() / 1000
 	if ts == 0 {
@@ -88,9 +80,6 @@ func liveReaction(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key st
 	}
 }
 
-// historyReactions stores the reactions a history message carries. Their keys are the
-// reactions' own: FromMe says the reaction is ours, Participant who reacted in a group. The chat
-// preview is not touched: they are old news.
 // ponytail: a reaction to a message chats.db doesn't hold stays as a row of its own; prune if
 // chats.db grows.
 func historyReactions(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key string, chat, alt types.JID, ev *events.Message) {
@@ -105,8 +94,7 @@ func historyReactions(ctx context.Context, t *storeTx, cli *whatsmeow.Client, ke
 	}
 }
 
-// historyActor says who a reaction or poll vote of a history message is by, from its key: FromMe
-// is us, Participant the sender in a group. ok is false for a group's with no sender.
+// ok is false for a group message with no sender.
 func historyActor(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key string, chat, alt types.JID, k *waCommon.MessageKey) (sender, name string, ok bool) {
 	if k.GetFromMe() {
 		return "", "", true
@@ -124,9 +112,8 @@ func historyActor(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key st
 	return sender, resolveName(ctx, cli, who, whoAlt, ""), true
 }
 
-// moveReactions takes the phone-number chat's reactions to the LID chat (mergeChat). In a 1:1
-// chat their reactions are keyed by the chat itself, so that key moves too. What can't move,
-// because the LID chat has the row already, is dropped.
+// In a 1:1 chat their reactions are keyed by the chat itself, so that key moves too. What can't
+// move, because the LID chat has the row already, is dropped.
 func moveReactions(tx *storeTx, from, to string) {
 	tx.exec("UPDATE OR IGNORE reactions SET chat = ? WHERE chat = ?", to, from)
 	tx.exec("DELETE FROM reactions WHERE chat = ?", from)
@@ -144,7 +131,6 @@ func parseReact(req json.RawMessage) (reactReq, error) {
 	return r, nil
 }
 
-// reactable reads the message a reaction names, through the writer as deletable does.
 func (st *Store) reactable(chat, id string) (msgRow, error) {
 	var row msgRow
 	var ok bool
@@ -174,8 +160,7 @@ func reactSender(row msgRow, chat types.JID) (types.JID, error) {
 	return types.EmptyJID, &Error{"not_found", "the message's sender is unknown"}
 }
 
-// handleReact is msg.react: it sends the reaction (emoji "" takes ours back), then writes it
-// here, since WhatsApp doesn't echo our own sends to this device.
+// Our own reaction is written here too, since WhatsApp doesn't echo our own sends to this device.
 func (s *Session) handleReact(req json.RawMessage) (any, error) {
 	r, err := parseReact(req)
 	if err != nil {

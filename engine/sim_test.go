@@ -26,7 +26,6 @@ func newTestSim(t *testing.T) (*Sim, *Store, *conn) {
 	return newSim(ts.Server, st, waLog.Noop), st, ts.login(t)
 }
 
-// next reads until event ev and returns it; other events and replies are skipped.
 func next(t *testing.T, c *conn, ev string) map[string]any {
 	t.Helper()
 	for i := 0; i < 500; i++ {
@@ -38,7 +37,6 @@ func next(t *testing.T, c *conn, ev string) map[string]any {
 	return nil
 }
 
-// eventually polls chats.db until q gives want.
 func eventually(t *testing.T, st *Store, want int, q string, args ...any) {
 	t.Helper()
 	n := -1
@@ -81,7 +79,6 @@ func TestSimLinkMessageRemove(t *testing.T) {
 		t.Errorf("then: %v", m)
 	}
 	next(t, c, "chats")
-	// The UI leaves the linking page once the seed has committed (the user's, 2026-11-01).
 	if m := next(t, c, "link"); m["state"] != linkReady || m["syncing"] != nil {
 		t.Errorf("after the seed: %v", m)
 	}
@@ -89,7 +86,6 @@ func TestSimLinkMessageRemove(t *testing.T) {
 	eventually(t, st, 1, "SELECT count(*) FROM chats WHERE archived = 1")
 	eventually(t, st, 1, "SELECT count(*) FROM messages WHERE deleted = 1 AND id LIKE 'SIMSEED%'")
 
-	// A restarted engine finds the account linked.
 	if newSim(s.srv, st, waLog.Noop).hello().(map[string]any)["state"] != linkReady {
 		t.Error("restart: want ready")
 	}
@@ -116,7 +112,6 @@ func TestSimLinkMessageRemove(t *testing.T) {
 	}
 	eventually(t, st, 0, "SELECT count(*) FROM chats")
 	eventually(t, st, 0, "SELECT count(*) FROM messages")
-	// The seed's voice notes go too (the wipe after the commit).
 	for end := time.Now().Add(2 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 		if _, err := os.Stat(voice); os.IsNotExist(err) {
 			break

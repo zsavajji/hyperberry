@@ -15,7 +15,6 @@ func (s *Sim) registerVoiceSend() {
 	s.srv.Handle("voice.cancel", s.handleVoiceCancel)
 }
 
-// handleVoiceStart is voice.start: the same polling and encoding, with "recording" as a log line.
 func (s *Sim) handleVoiceStart(req json.RawMessage) (any, error) {
 	r, err := parseVoicePath(req, "voice.start")
 	if err != nil {
@@ -31,8 +30,6 @@ func (s *Sim) handleVoiceStart(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// handleVoiceSend is voice.send: encoded and queued before the reply, then sent, delivered and
-// read at simTicks as msg.send's are, and played simPlayed after read.
 func (s *Sim) handleVoiceSend(req json.RawMessage) (any, error) {
 	r, err := parseVoicePath(req, "voice.send")
 	if err != nil {

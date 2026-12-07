@@ -7,10 +7,8 @@ import (
 	"time"
 )
 
-// The sim's stories, for the list of who viewed ours: sim.story is a text story of ours, sim.storyview
-// someone viewing the newest one, and story.delete takes one back as the viewer's trash can asks.
-// ponytail: text stories only and no story.post, story.get or story.seen; add them when the sim has to
-// show photos, videos or other people's stories.
+// ponytail: text stories only and no story.post, story.get or story.seen; add them when the sim
+// has to show photos, videos or other people's stories.
 
 func (s *Sim) registerSimStories() {
 	s.srv.Handle("sim.story", s.handleSimStory)
@@ -18,7 +16,6 @@ func (s *Sim) registerSimStories() {
 	s.srv.Handle("story.delete", s.handleSimStoryDelete)
 }
 
-// handleSimStory is sim.story: a text story of ours, born seen, as story.post writes one.
 func (s *Sim) handleSimStory(req json.RawMessage) (any, error) {
 	var r struct{ Text string }
 	json.Unmarshal(req, &r)
@@ -37,7 +34,6 @@ func (s *Sim) handleSimStory(req json.RawMessage) (any, error) {
 	return map[string]string{"id": row.ID}, nil
 }
 
-// handleSimStoryView is sim.storyview: chat n's person views our newest story. A group can't.
 func (s *Sim) handleSimStoryView(req json.RawMessage) (any, error) {
 	var r struct{ N int }
 	json.Unmarshal(req, &r)
@@ -64,7 +60,6 @@ func (s *Sim) handleSimStoryView(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// handleSimStoryDelete is story.delete: the row goes with nothing sent, and storyop says so.
 func (s *Sim) handleSimStoryDelete(req json.RawMessage) (any, error) {
 	var r struct{ ID string }
 	if err := json.Unmarshal(req, &r); err != nil || r.ID == "" {

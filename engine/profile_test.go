@@ -9,7 +9,6 @@ import (
 	"time"
 )
 
-// jpegFile writes a file that starts like a JPEG and returns its path.
 func jpegFile(t *testing.T, name string, size int) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), name)
