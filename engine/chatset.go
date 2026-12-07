@@ -10,18 +10,15 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// chatSetReq is chat.set; every field but Chat is optional, and a field that is absent is left alone.
 type chatSetReq struct {
-	Chat    string
-	Pin     *bool
-	Mute    *int64 // unix seconds until; 0 off; -1 always
-	Archive *bool
-	Unread  *bool
-	// Translate is the language the chat's incoming messages are shown in, "" off. Local only.
+	Chat      string
+	Pin       *bool
+	Mute      *int64 // unix seconds until; 0 off; -1 always
+	Archive   *bool
+	Unread    *bool
 	Translate *string
 }
 
-// validLang: a language code as the UI sends it (it, pt-BR), or empty.
 func validLang(s string) bool {
 	if len(s) > 8 {
 		return false
@@ -43,8 +40,7 @@ func parseChatSet(req json.RawMessage) (chatSetReq, error) {
 	return r, nil
 }
 
-// apply updates the row at once; the server's echo of the patch then agrees. Archiving unpins,
-// as WhatsApp does.
+// applyChatSet: archiving unpins, as WhatsApp does.
 func (st *Store) applyChatSet(r chatSetReq) {
 	st.ops <- func(t *storeTx) {
 		if r.Archive != nil {
@@ -118,15 +114,15 @@ func (s *Session) handleChatSet(req json.RawMessage) (any, error) {
 	defer cancel()
 	for _, p := range patches {
 		if err := cli.SendAppState(ctx, p); err != nil {
-			// ponytail: the local change stays; the main phone isn't told. Queue and retry if that matters.
+			// ponytail: the main phone isn't told. Queue and retry if that matters.
 			s.log.Warnf("chat.set: app state: %v", err)
 		}
 	}
 	return nil, nil
 }
 
-// lastKey is the chat's newest message as app-state patches want it; the zero time and nil key
-// when the chat has none (hypermeow then uses now).
+// lastKey is the chat's newest message as app-state patches want it; zero time and nil key when the
+// chat has none (hypermeow then uses now).
 func (st *Store) lastKey(chat string) (time.Time, *waCommon.MessageKey) {
 	type res struct {
 		ts  time.Time
@@ -152,7 +148,6 @@ func (st *Store) lastKey(chat string) (time.Time, *waCommon.MessageKey) {
 	return r.ts, r.key
 }
 
-// handleChatSet is chat.set: the same rows change as with the real one, nothing is sent.
 func (s *Sim) handleChatSet(req json.RawMessage) (any, error) {
 	r, err := parseChatSet(req)
 	if err != nil {

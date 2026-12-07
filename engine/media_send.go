@@ -15,24 +15,15 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Sending photos, videos, audio files and documents (step 6.2): media.send. The kind comes
-// from the file's extension; the row is in as sending before the reply, the upload and the
-// send follow it.
-
-// maxSendSize is the biggest file media.send takes.
-// ponytail: a fixed cap, picked for a phone's upload time; the file streams now, so memory is
-// not why. Raise it if it gets in the way.
+// ponytail: maxSendSize is a fixed cap picked for a phone's upload time, not memory. Raise it if
+// it gets in the way.
 const maxSendSize = 100 << 20
 
-// maxThumb is the biggest thumbnail media.send takes, decoded: WhatsApp's are a few KB.
 const maxThumb = 16 << 10
 
-// mediaTimeout bounds a media upload or download: a video of tens of MB takes minutes on a
-// phone's data connection, past sendTimeout's minute.
+// mediaTimeout: a video of tens of MB takes minutes on mobile data, past sendTimeout's minute.
 const mediaTimeout = 10 * time.Minute
 
-// sendMimes are the mimetypes of the extensions we send by name: mediaExts reversed (it has the
-// extensions of what WhatsApp sends), and JPEG.
 var sendMimes = func() map[string]string {
 	m := map[string]string{".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 	for typ, ext := range mediaExts {
@@ -41,9 +32,8 @@ var sendMimes = func() map[string]string {
 	return m
 }()
 
-// sendKind says what a file goes as, by its extension (any case), and its mimetype.
-// ponytail: PNG and GIF go as documents rather than being re-encoded; a re-encode to JPEG (and
-// the loss of GIF's frames) if people expect them as pictures.
+// ponytail: PNG and GIF go as documents rather than being re-encoded; re-encode to JPEG (losing
+// GIF's frames) if people expect them as pictures.
 func sendKind(path string) (kind int, mimeType string) {
 	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {
@@ -65,17 +55,17 @@ func sendKind(path string) (kind int, mimeType string) {
 	return kind, "application/octet-stream"
 }
 
-// mediaSendReq is media.send. Thumb (a JPEG, base64 in the JSON), Width and Height are a
-// photo's, made by the UI: the engine never decodes a picture, its memory is too small.
-// Caption goes with a photo or a video only; the UI sends the other kinds' as a text message.
+// mediaSendReq: Thumb (a JPEG, base64), Width and Height are a photo's, made by the UI: the engine
+// never decodes a picture, its memory is too small. Caption goes with a photo or a video only; the
+// UI sends the other kinds' as a text message.
 type mediaSendReq struct {
 	Chat, Path, Quote, Caption string
-	ID                         string // the id the caller chose for the message, if it did (beginSend)
-	Original                   string // the file Path is a copy of, if it is one (the UI outbox's): extra.original records it, not Path
+	ID                         string
+	Original                   string // the file Path is a copy of, if it is one: extra.original records it, not Path
 	Thumb                      []byte
 	File                       bool // as a document whatever the extension: the staged bar's As file on a JPEG
 	Width, Height              int
-	size                       int64 // from the stat of parseMediaSend
+	size                       int64
 }
 
 func parseMediaSend(req json.RawMessage) (mediaSendReq, error) {
@@ -97,19 +87,17 @@ func parseMediaSend(req json.RawMessage) (mediaSendReq, error) {
 	return r, nil
 }
 
-// mediaOut is what the upload needs once the row is in.
 type mediaOut struct {
-	row     msgRow // as queued
+	row     msgRow
 	mime    string
 	quote   msgRow
-	created bool // the chat was new
-	// poster is a video's thumbnail as the message carries it: the UI draws one with a play mark, so the
-	// phones that get it show a video and not a grey box. Our own row keeps none (the UI marks a video by itself); the
-	// send keeps it in outbox-engine/<id>.poster (posterPath) until it is over, for a rebuild after a restart.
+	created bool
+	// poster is a video's thumbnail as the message carries it (the UI draws one with a play mark).
+	// Our own row keeps none; the send keeps it in outbox-engine/<id>.poster until it is over, for a
+	// rebuild after a restart.
 	poster []byte
 }
 
-// kind is what the file goes as: by its extension, or a document when the caller says so (File).
 func (r mediaSendReq) kind() (kind int, mimeType string) {
 	kind, mimeType = sendKind(r.Path)
 	if r.File {
@@ -118,9 +106,8 @@ func (r mediaSendReq) kind() (kind int, mimeType string) {
 	return kind, mimeType
 }
 
-// queueMedia puts our row in as sending, and is the one place both accounts build it. A
-// photo's thumbnail and size are the UI's, and a photo's or a video's caption is its text; the
-// other kinds ignore them.
+// queueMedia is the one place both accounts build the row. A photo's or a video's caption is its
+// text; the other kinds ignore it.
 func (st *Store) queueMedia(jid types.JID, r mediaSendReq, id string) *mediaOut {
 	kind, mimeType := r.kind()
 	o := &mediaOut{mime: mimeType, row: msgRow{Chat: r.Chat, ID: id, TS: time.Now().Unix(), Out: true,
@@ -133,7 +120,7 @@ func (st *Store) queueMedia(jid types.JID, r mediaSendReq, id string) *mediaOut 
 	case msgDoc:
 		o.row.Text = filepath.Base(r.Path)
 	}
-	if r.Original != "" { // the file the row's path stands for, which it goes back to once the send is over (sendfiles.go)
+	if r.Original != "" { // the file the row's path stands for, which it goes back to once the send is over
 		o.row.Extra = withOriginal(o.row.Extra, r.Original)
 	}
 	o.quote, o.created = st.queueRow(jid, r.Chat, r.Quote, o.row)
@@ -143,11 +130,8 @@ func (st *Store) queueMedia(jid types.JID, r mediaSendReq, id string) *mediaOut 
 var uploadTypes = map[int]whatsmeow.MediaType{msgPhoto: whatsmeow.MediaImage, msgVideo: whatsmeow.MediaVideo,
 	msgAudio: whatsmeow.MediaAudio, msgDoc: whatsmeow.MediaDocument}
 
-// mediaMessage is the message of an uploaded file; ci quotes, or is nil. A photo carries the
-// thumbnail and size the UI gave, if it gave them; a photo and a video carry the row's text as
-// their caption.
-// ponytail: a video has no length, and its thumbnail is the UI's poster (a play mark on grey), not a frame of
-// it: nothing here can decode one.
+// ponytail: a video has no length, and its thumbnail is the UI's poster, not a frame: nothing here
+// can decode one.
 func mediaMessage(o *mediaOut, up whatsmeow.UploadResponse, ci *waE2E.ContextInfo) *waE2E.Message {
 	r := o.row
 	switch r.Kind {
@@ -180,8 +164,6 @@ func mediaMessage(o *mediaOut, up whatsmeow.UploadResponse, ci *waE2E.ContextInf
 		FileName: &r.Text, Title: &r.Text, ContextInfo: ci}}
 }
 
-// handleMediaSend is media.send: the file is kept and the row is in as sending before the reply; the upload and the
-// send follow it, in the chat's worker (outgoing.go).
 func (s *Session) handleMediaSend(req json.RawMessage) (any, error) {
 	r, err := parseMediaSend(req)
 	if err != nil {
@@ -194,7 +176,7 @@ func (s *Session) handleMediaSend(req json.RawMessage) (any, error) {
 	if dup {
 		return sendReply(cli, id), nil
 	}
-	// The row's path is the kept file, and the file it was made from (the caller's original, else Path) its extra.original.
+	// The row's path is the kept file; the file it was made from (the caller's original, else Path) is its extra.original.
 	var poster []byte
 	if kind, _ := r.kind(); kind == msgVideo {
 		poster = r.Thumb
@@ -215,9 +197,8 @@ func (s *Session) handleMediaSend(req json.RawMessage) (any, error) {
 	return sendReply(cli, id), nil
 }
 
-// uploadTemp makes the file the upload encrypts into, under <data dir>/cache/upload/, and the
-// func that closes and removes it. A crash leaves the file there until the cache goes.
-// pruneCache sweeps the stale ones after a day.
+// uploadTemp makes the file the upload encrypts into, under cache/upload/. A crash leaves it
+// there; pruneCache sweeps stale ones after a day.
 func uploadTemp(dir string) (*os.File, func(), error) {
 	d := filepath.Join(dir, "cache", "upload")
 	if err := os.MkdirAll(d, 0o755); err != nil {
@@ -230,8 +211,6 @@ func uploadTemp(dir string) (*os.File, func(), error) {
 	return f, func() { f.Close(); os.Remove(f.Name()) }, nil
 }
 
-// uploadFile streams the file at path through UploadReader: read, encrypted into a temporary
-// file, sent. The engine never holds the file.
 func (s *Session) uploadFile(ctx context.Context, cli *whatsmeow.Client, path string, typ whatsmeow.MediaType) (whatsmeow.UploadResponse, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -246,7 +225,6 @@ func (s *Session) uploadFile(ctx context.Context, cli *whatsmeow.Client, path st
 	return cli.UploadReader(ctx, f, tmp, typ)
 }
 
-// uploadMedia is one attempt at a media send: the upload, then the message. It returns the server's time and the upload.
 func (s *Session) uploadMedia(cli *whatsmeow.Client, jid types.JID, o *mediaOut) (sendDone, error) {
 	chat, id := o.row.Chat, o.row.ID
 	ctx, cancel := context.WithTimeout(context.Background(), mediaTimeout)
@@ -259,7 +237,6 @@ func (s *Session) uploadMedia(cli *whatsmeow.Client, jid types.JID, o *mediaOut)
 		}
 		var resp whatsmeow.SendResponse
 		if resp, err = cli.SendMessage(ctx, jid, mediaMessage(o, up, ci), whatsmeow.SendRequestExtra{ID: id}); err == nil {
-			// The upload, as a received file's: a caption edit sends the message again (editContent).
 			info, _ := json.Marshal(mediaInfo{up.DirectPath, up.MediaKey, up.FileEncSHA256, up.FileSHA256, up.FileLength, o.mime})
 			return sendDone{resp.Timestamp.Unix(), string(info)}, nil
 		}

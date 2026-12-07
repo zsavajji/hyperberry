@@ -13,7 +13,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// sameJSON compares two JSON documents whatever the order of their keys; "" is no document.
 func sameJSON(a, b string) bool {
 	if a == "" || b == "" {
 		return a == b
@@ -28,7 +27,6 @@ func TestMoreKinds(t *testing.T) {
 	pin := func(typ waE2E.PinInChatMessage_Type) *waE2E.Message {
 		return &waE2E.Message{PinInChatMessage: &waE2E.PinInChatMessage{Type: typ.Enum(), Key: &waCommon.MessageKey{ID: proto.String("PINNED")}}}
 	}
-	// A pin lasts as long as the main phone set, in the message's context (the test's clock is 100).
 	lasting := func(m *waE2E.Message, secs uint32) *waE2E.Message {
 		m.MessageContextInfo = &waE2E.MessageContextInfo{MessageAddOnDurationInSecs: proto.Uint32(secs)}
 		return m
@@ -46,9 +44,9 @@ func TestMoreKinds(t *testing.T) {
 		m     *waE2E.Message
 		kind  int
 		text  string
-		prev  string // chat preview
+		prev  string
 		extra string
-		once  bool // the message came in a view-once wrapper
+		once  bool
 	}{
 		{"location", &waE2E.Message{LocationMessage: &waE2E.LocationMessage{Name: proto.String("Duomo"), Address: proto.String("Piazza Duomo"),
 			DegreesLatitude: proto.Float64(45.464), DegreesLongitude: proto.Float64(9.19), JPEGThumbnail: []byte{1}}},
@@ -123,7 +121,6 @@ func TestMoreKinds(t *testing.T) {
 		{"gif", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{GifPlayback: proto.Bool(true), Seconds: proto.Uint32(3)}},
 			msgVideo, "", "Video", `{"gif":true}`, false},
 		{"video", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{Seconds: proto.Uint32(3)}}, msgVideo, "", "Video", "", false},
-		// The premade thumbnail's keys (liveVideoThumb fetches it): the bytes are base64 in the JSON.
 		{"video with a premade thumbnail", &waE2E.Message{VideoMessage: &waE2E.VideoMessage{Seconds: proto.Uint32(3), ThumbnailDirectPath: proto.String("/v/t/p"),
 			ThumbnailSHA256: []byte{1, 2, 3}, ThumbnailEncSHA256: []byte{4, 5, 6}}},
 			msgVideo, "", "Video", `{"thumbPath":"/v/t/p","thumbSha":"AQID","thumbEncSha":"BAUG"}`, false},
@@ -138,7 +135,6 @@ func TestMoreKinds(t *testing.T) {
 		{"animated sticker", &waE2E.Message{StickerMessage: &waE2E.StickerMessage{IsAnimated: proto.Bool(true)}}, msgSticker, "", "Sticker", `{"animated":true}`, false},
 		{"payment stays unknown", &waE2E.Message{SendPaymentMessage: &waE2E.SendPaymentMessage{}}, msgOther, unknownText, "Message", "", false},
 	}
-	// Every kind again as a forward: they now come wrapped (seen on the Q10 2026-11-15).
 	for _, tc := range tests {
 		tc.name, tc.m = "forwarded "+tc.name, &waE2E.Message{BotForwardedMessage: &waE2E.FutureProofMessage{Message: tc.m}}
 		tests = append(tests, tc)
@@ -164,7 +160,6 @@ func jsonStr(s string) string {
 	return string(b)
 }
 
-// What a row keeps beside its extra: the thumbnails, and the sticker's download details.
 func TestKindThumbs(t *testing.T) {
 	row := func(m *waE2E.Message) msgRow {
 		t.Helper()
@@ -232,7 +227,6 @@ func TestSilentMessages(t *testing.T) {
 			t.Errorf("%s: made a row", name)
 		}
 	}
-	// What no list names stays "Message", so the log hears of it.
 	if k, tx, ok := content(&waE2E.Message{SendPaymentMessage: &waE2E.SendPaymentMessage{}}); !ok || k != msgOther || tx != unknownText {
 		t.Errorf("unknown: %d %q %v", k, tx, ok)
 	}
@@ -301,7 +295,6 @@ func TestFlattenMore(t *testing.T) {
 		if k, text, ok := content(tc.m); !ok || k != tc.kind || text != tc.text {
 			t.Errorf("%s: %d %q %v", tc.name, k, text, ok)
 		}
-		// The replies keep their quote (the wrapped ones have none of their own).
 		if id, prev := quoteOf(tc.m); id != "" && (id != "q1" || prev != "old") {
 			t.Errorf("%s: quote %q %q", tc.name, id, prev)
 		}
@@ -312,7 +305,6 @@ func TestFlattenMore(t *testing.T) {
 		}
 	}
 
-	// The product's picture keeps its download details, on a clone: the event's message is left alone.
 	img := flatten(prodPhoto).GetImageMessage()
 	if img.GetDirectPath() != "/img" || img.GetCaption() != "Mug" || prodPhoto.GetProductMessage().GetProduct().GetProductImage().Caption != nil {
 		t.Errorf("product picture: %v", img)
@@ -321,7 +313,6 @@ func TestFlattenMore(t *testing.T) {
 		t.Errorf("order picture: %v", o)
 	}
 
-	// A round video note is a video, an instant photo a photo; both keep their quotes.
 	ptv := &waE2E.Message{PtvMessage: &waE2E.VideoMessage{DirectPath: str("/v"), Seconds: proto.Uint32(7), ContextInfo: ci}}
 	if v := flatten(ptv).GetVideoMessage(); v.GetDirectPath() != "/v" || v.GetSeconds() != 7 {
 		t.Errorf("ptv: %v", v)
@@ -335,7 +326,6 @@ func TestFlattenMore(t *testing.T) {
 			t.Errorf("quote of %v: %q %q", m, id, prev)
 		}
 	}
-	// A wrapper with nothing in it, and a list with nothing to show, come back as they were.
 	for name, m := range map[string]*waE2E.Message{
 		"empty spoiler": {SpoilerMessage: &waE2E.FutureProofMessage{}},
 		"empty list":    {ListMessage: &waE2E.ListMessage{}},
@@ -360,7 +350,6 @@ func TestPrice(t *testing.T) {
 	}
 }
 
-// A reply to, or with, any kind quotes: the ContextInfo is read from whichever field is set.
 func TestQuoteOfKinds(t *testing.T) {
 	str := proto.String
 	reply := func(quoted *waE2E.Message) *waE2E.ContextInfo {
@@ -402,7 +391,6 @@ func TestQuoteOfKinds(t *testing.T) {
 	}
 }
 
-// A notice in a chat export reads in English, not as its code.
 func TestExportNotice(t *testing.T) {
 	got := exportText("a@s.whatsapp.net", "Anna", false, []msgRow{{TS: 0, Kind: msgNotice, Text: "missed_call"}})
 	if want := "Anna: Missed voice call\n"; got[len(got)-len(want):] != want {
@@ -410,8 +398,6 @@ func TestExportNotice(t *testing.T) {
 	}
 }
 
-// An HD, HEVC or AV1 copy is dropped, by its association or by its paired media type; an album's photo and the
-// standard copy stay.
 func TestSecondCopy(t *testing.T) {
 	child := func(a waE2E.MessageAssociation_AssociationType) *events.Message {
 		return &events.Message{IsAssociatedChild: true, Message: &waE2E.Message{

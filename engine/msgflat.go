@@ -9,8 +9,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// bizMsg is what a business message says, whichever of its three formats carried it: at most
-// one of the media, the lines of text in order, and the labels of the buttons.
 type bizMsg struct {
 	doc     *waE2E.DocumentMessage
 	img     *waE2E.ImageMessage
@@ -22,13 +20,9 @@ type bizMsg struct {
 	ci      *waE2E.ContextInfo
 }
 
-// flatten turns a business message into a plain one: the official account and businesses send
-// interactive, template and buttons messages (a video with a title, a text and a button), and
-// the Q10 can't act on their buttons (they open the phone's own settings or a business's
-// flows). So they show as what they wrap, a photo, video, document or text, with the title, the
-// text, the footer and the button labels as its caption. Lists, their replies, products and
-// orders do the same (msgbiz.go), which also unwraps round video notes and the future-proof
-// wrappers. Anything else, and a business message with nothing to show, comes back as it was.
+// flatten shows a business message as what it wraps (photo, video, document or text), with the
+// title, text, footer and button labels as its caption: the buttons can't be acted on. Anything
+// else, and a business message with nothing to show, comes back as it was.
 func flatten(m *waE2E.Message) *waE2E.Message {
 	var b bizMsg
 	switch {
@@ -41,7 +35,7 @@ func flatten(m *waE2E.Message) *waE2E.Message {
 	default:
 		var ok bool
 		if b, ok = moreBiz(m); !ok {
-			return unwrap(m) // msgbiz.go
+			return unwrap(m)
 		}
 	}
 	if out := b.message(); out != nil {
@@ -59,14 +53,14 @@ func fromInteractive(i *waE2E.InteractiveMessage) bizMsg {
 		var p struct {
 			DisplayText string `json:"display_text"`
 		}
-		json.Unmarshal([]byte(nb.GetButtonParamsJSON()), &p) // not JSON: no label
+		json.Unmarshal([]byte(nb.GetButtonParamsJSON()), &p)
 		b.buttons = append(b.buttons, p.DisplayText)
 	}
 	return b
 }
 
-// fromTemplate reads the hydrated forms, the two places WhatsApp puts one. The unhydrated
-// four-row template is made of message templates the Q10 can't fill in: it stays "Message".
+// fromTemplate reads the hydrated forms; the unhydrated four-row template can't be filled in and
+// stays "Message".
 func fromTemplate(t *waE2E.TemplateMessage) bizMsg {
 	h := cmp.Or(t.GetHydratedTemplate(), t.GetHydratedFourRowTemplate())
 	b := bizMsg{doc: h.GetDocumentMessage(), img: h.GetImageMessage(), vid: h.GetVideoMessage(),
@@ -89,7 +83,6 @@ func fromButtons(m *waE2E.ButtonsMessage) bizMsg {
 	return b
 }
 
-// text is the lines, then a blank line and the button labels one to a line; empty parts go.
 func (b bizMsg) text() string {
 	var out, labels []string
 	for _, l := range b.lines {
@@ -112,8 +105,8 @@ func (b bizMsg) text() string {
 	return text
 }
 
-// message is the plain message for b, or nil when there is neither media nor text. The media
-// is cloned: the event's message isn't ours to change.
+// message returns nil when there is neither media nor text. The media is cloned: the event's
+// message isn't ours to change.
 func (b bizMsg) message() *waE2E.Message {
 	text := b.text()
 	switch {

@@ -18,7 +18,6 @@ func TestBookContacts(t *testing.T) {
 		return []types.IsOnWhatsAppResponse{
 			{Query: p[0], IsIn: true, JID: types.NewJID("393331111111", types.DefaultUserServer)},
 			{Query: "+39 333 2222222", IsIn: false},
-			// no Query: matched by its phone number
 			{IsIn: true, JID: types.NewJID("99", types.HiddenUserServer), PhoneNumber: types.NewJID("393333333333", types.DefaultUserServer)},
 		}, nil
 	}

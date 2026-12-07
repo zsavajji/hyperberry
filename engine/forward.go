@@ -9,16 +9,15 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// forwardScore is how many times a row's message was forwarded, from its extra; 0 when never.
 func forwardScore(extra string) int {
 	var x struct{ Forwarded int }
 	json.Unmarshal([]byte(extra), &x) // not JSON, or no such key: never forwarded
 	return x.Forwarded
 }
 
-// forwardContent is the message that sends m again, marked forwarded, and its new forwarding score,
-// the row's plus one. A media message points at the upload already on the server, as editContent's
-// does, so nothing is downloaded or uploaded again; mediaInfo has no URL and DirectPath is enough.
+// forwardContent returns the forwarded message and its new score (the row's plus one). A media
+// message points at the upload already on the server, so nothing is downloaded or uploaded again;
+// mediaInfo has no URL and DirectPath is enough.
 func forwardContent(m msgRow) (*waE2E.Message, int, error) {
 	if m.Deleted {
 		return nil, 0, &Error{"not_found", "that message was deleted"}
@@ -29,7 +28,7 @@ func forwardContent(m msgRow) (*waE2E.Message, int, error) {
 	case msgText:
 		return &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: &m.Text, ContextInfo: ci}}, score, nil
 	case msgPhoto, msgVideo, msgDoc, msgAudio, msgVoice, msgSticker:
-	default: // a location, contact, poll, event, invite, or a line the app words
+	default:
 		return nil, 0, &Error{"bad_request", "this kind of message can't be forwarded"}
 	}
 	var info mediaInfo
@@ -59,7 +58,7 @@ func forwardContent(m msgRow) (*waE2E.Message, int, error) {
 	case *waE2E.StickerMessage:
 		d.ContextInfo = ci
 		msg.StickerMessage = d
-		if info.lottie() { // wrapped, as WhatsApp sends one (stickerOut)
+		if info.lottie() { // wrapped, as WhatsApp sends one
 			d.IsLottie, d.IsAnimated = proto.Bool(true), proto.Bool(true)
 			msg = &waE2E.Message{LottieStickerMessage: &waE2E.FutureProofMessage{Message: msg}}
 		}
@@ -73,7 +72,6 @@ func forwardContent(m msgRow) (*waE2E.Message, int, error) {
 	return msg, score, nil
 }
 
-// forwardReq is msg.forward: ID is the message to forward, NewID the id the caller chose for the copy, if it did (beginSend).
 type forwardReq struct {
 	Chat, ID, To string
 	NewID        string `json:"newId"`
@@ -87,8 +85,6 @@ func parseForward(req json.RawMessage) (forwardReq, error) {
 	return r, nil
 }
 
-// forwardCopy reads the message a forward names and returns what goes on the wire and our row of it
-// in the target chat, as sending: the real account and the simulated one both build it here.
 func (st *Store) forwardCopy(r forwardReq, id string, now int64) (*waE2E.Message, msgRow, error) {
 	rows, _ := st.deletable(r.Chat, []string{r.ID}, false)
 	if len(rows) == 0 {
@@ -105,7 +101,6 @@ func (st *Store) forwardCopy(r forwardReq, id string, now int64) (*waE2E.Message
 		Extra: withKey("", "forwarded", strconv.Itoa(score))}, nil
 }
 
-// handleForward is msg.forward: one message goes to one chat, as handleSend sends a text.
 func (s *Session) handleForward(req json.RawMessage) (any, error) {
 	r, err := parseForward(req)
 	if err != nil {

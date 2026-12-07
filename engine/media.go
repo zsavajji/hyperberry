@@ -12,8 +12,6 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// mediaInfo is what Download needs of a voice note, kept in messages.media. The byte slices
-// are base64 in the JSON.
 type mediaInfo struct {
 	DirectPath    string `json:"directPath"`
 	MediaKey      []byte `json:"mediaKey"`
@@ -23,8 +21,8 @@ type mediaInfo struct {
 	Mimetype      string `json:"mimetype"`
 }
 
-// message rebuilds the part of the message that hypermeow's Download reads; its type picks the
-// media type, so it follows the row's kind (voice notes and audio files are both audio).
+// message's type picks hypermeow's media type, so it follows the row's kind (voice notes and audio
+// files are both audio).
 func (m mediaInfo) message(kind int) whatsmeow.DownloadableMessage {
 	switch kind {
 	case msgPhoto:
@@ -57,12 +55,10 @@ func writeFile(path string, data []byte) error {
 
 func oggPath(dir, id string) string { return filepath.Join(dir, "voice", id+".ogg") }
 
-// cachedWAV is the decoded copy voice.play plays.
 func cachedWAV(dir, id string) string { return filepath.Join(dir, "cache", "voice", id+".wav") }
 
-// downloadVoice fetches a note, decrypted, into voice/<id>.ogg and moves its media_state to 2,
-// or to 3 on a failure. A note with no waveform gets one from the decoded audio. It streams to
-// disk like any other file, though a note is small: one way of downloading.
+// downloadVoice moves media_state to 2, or to 3 on a failure. A note with no waveform gets one from
+// the decoded audio.
 func (st *Store) downloadVoice(ctx context.Context, cli *whatsmeow.Client, dir string, row msgRow) error {
 	var wf []byte
 	err := func() error {
@@ -95,23 +91,20 @@ func (st *Store) downloadVoice(ctx context.Context, cli *whatsmeow.Client, dir s
 	return err
 }
 
-// onCellular is whether the default network is mobile data; tests swap it.
 var onCellular = cellular
 
-// holdLive: a live message's file waits for a tap on mobile data when the user turned that
-// off (step 6.6c), on top of the categories. Stickers still come: they're small, and the chat fetches them as it draws them.
+// holdLive: a live message's file waits for a tap on mobile data when that is turned off. Stickers
+// still come: they're small, and the chat fetches them as it draws them.
 func (st *Store) holdLive(row msgRow) bool {
 	return row.Kind != msgSticker && !st.nt.mediaOnMobile() && onCellular()
 }
 
-// liveMedia downloads the file of a message that just arrived and that the user's categories let come by itself: a voice
-// note, a photo, a sticker, and, when they are on, an audio file, a video or a document.
 func (st *Store) liveMedia(cli *whatsmeow.Client, row msgRow) {
 	if st.holdLive(row) {
 		st.log.Debugf("media %s: waits for a tap, mobile data is off", row.ID)
 		return
 	}
-	timeout := sendTimeout // a video or a file can be big: it gets what a tap's download gets
+	timeout := sendTimeout
 	if row.Kind == msgVideo || row.Kind == msgDoc || row.Kind == msgAudio {
 		timeout = mediaTimeout
 	}
@@ -122,21 +115,18 @@ func (st *Store) liveMedia(cli *whatsmeow.Client, row msgRow) {
 	}
 }
 
-// mediaVideoThumbnail is the key type of a video's premade thumbnail (Baileys' "thumbnail-video"): hypermeow names only
-// the link preview's, and takes the type as an argument.
+// mediaVideoThumbnail is the key type of a video's premade thumbnail (Baileys' "thumbnail-video");
+// hypermeow names only the link preview's.
 const mediaVideoThumbnail whatsmeow.MediaType = "WhatsApp Video Thumbnail Keys"
 
-// thumbInfo is what fillExtra keeps of a video's premade thumbnail.
 type thumbInfo struct {
 	Path   string `json:"thumbPath"`
 	SHA    []byte `json:"thumbSha"`
 	EncSHA []byte `json:"thumbEncSha"`
 }
 
-// liveVideoThumb swaps a video that just arrived's inline thumbnail (about 100 px, from WhatsApp's own phone) for the
-// premade larger one when the sender gave it (the user, 2026-11-12: "use a premade one if available"; the video itself is
-// never decoded here). It waits for a tap's rules (mobile data off), as a photo does. Anything that fails leaves the
-// inline thumbnail, and the log says why when the download fails or is not a JPEG.
+// liveVideoThumb swaps the inline thumbnail (about 100 px) for the premade larger one when the
+// sender gave it. It waits on mobile data as a photo does; any failure leaves the inline one.
 func (st *Store) liveVideoThumb(cli *whatsmeow.Client, row msgRow) {
 	var ti thumbInfo
 	if json.Unmarshal([]byte(row.Extra), &ti) != nil || ti.Path == "" {
@@ -160,7 +150,6 @@ func (st *Store) liveVideoThumb(cli *whatsmeow.Client, row msgRow) {
 	st.ops <- func(t *storeTx) { t.setThumb(row.Chat, row.ID, data) }
 }
 
-// row reads one message through the writer.
 func (st *Store) row(chat, id string) (msgRow, bool) {
 	type got struct {
 		r  msgRow
@@ -175,8 +164,8 @@ func (st *Store) row(chat, id string) (msgRow, bool) {
 	return g.r, g.ok
 }
 
-// isSending says whether our row is still to be sent: a receipt hasn't moved it on, msg.cancel hasn't taken it back, it
-// isn't failed or revoked. The worker asks right before sending (try, outgoing.go).
+// isSending is false once a receipt, msg.cancel, a failure or a revoke has moved the row on. The
+// worker asks right before sending.
 func (st *Store) isSending(chat, id string) bool {
 	m, ok := st.row(chat, id)
 	return ok && m.Out && m.State == stateSending && !m.Deleted
@@ -192,8 +181,6 @@ func parseVoice(req json.RawMessage) (voiceReq, error) {
 	return r, nil
 }
 
-// playVoice is voice.play for both the real and the simulated account: fetch gets the OGG when
-// it isn't here, notify sends the played receipt the first time one of theirs is played.
 func (st *Store) playVoice(dir string, r voiceReq, fetch, notify func(msgRow) error) (any, error) {
 	row, ok := st.row(r.Chat, r.ID)
 	if !ok || row.Kind != msgVoice {
@@ -230,7 +217,7 @@ func (st *Store) playVoice(dir string, r voiceReq, fetch, notify func(msgRow) er
 
 func registerMedia(srv *Server, s *Session) {
 	srv.Handle("voice.play", s.handleVoicePlay)
-	// Async: a download takes as long as the file is big, and the media.cancel behind it must be read meanwhile.
+	// Async: media.cancel must be read while a download runs.
 	srv.HandleAsync("media.get", s.handleMediaGet)
 	srv.Handle("media.cancel", s.handleMediaCancel)
 	srv.Handle("story.get", s.handleStoryGet)

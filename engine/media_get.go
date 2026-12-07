@@ -17,17 +17,11 @@ import (
 	"github.com/polymorfa/hypermeow"
 )
 
-// Photos, videos, audio files and documents (step 6.1): media.get downloads one when it isn't
-// here and answers where it is. Voice notes keep voice.play, and media.get gives their OGG.
-
-// photoPath is where a photo lives: in the sandbox, for our own viewer.
 func photoPath(dir, id string) string { return filepath.Join(dir, "media", id+".jpg") }
 
-// stickerPath is where a sticker lives: WebP, which the UI decodes itself (step 6.5b).
 func stickerPath(dir, id string) string { return filepath.Join(dir, "media", id+".webp") }
 
-// mediaExts are the extensions of what WhatsApp sends, since the phone has no mime database;
-// anything else is asked of mime, then falls back by kind.
+// mediaExts: the phone has no mime database; anything else is asked of mime, then falls back by kind.
 var mediaExts = map[string]string{
 	"audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/aac": ".aac", "audio/amr": ".amr", "audio/ogg": ".ogg",
 	"audio/wav": ".wav", "video/mp4": ".mp4", "video/3gpp": ".3gp", "video/quicktime": ".mov",
@@ -50,9 +44,8 @@ func mediaExt(mimeType string, kind int) string {
 	return ".bin"
 }
 
-// mediaTarget is the file a download of row is written to: a photo or sticker in media/, a voice note as
-// voice.play has it, the rest in Downloads under the document's own name or <id>.<ext>. A name
-// already taken there gets the message id in front.
+// mediaTarget puts photos and stickers in media/, the rest in Downloads under the document's own
+// name or <id>.<ext>. A name already taken there gets the message id in front.
 func mediaTarget(dir string, row msgRow, mimeType string) string {
 	switch row.Kind {
 	case msgPhoto:
@@ -75,7 +68,6 @@ func mediaTarget(dir string, row msgRow, mimeType string) string {
 	return filepath.Join(dl, name)
 }
 
-// mediaHere is the path of row's downloaded file, or "" when it isn't here.
 func mediaHere(dir string, row msgRow) string {
 	p := row.Path
 	if row.Kind == msgVoice {
@@ -89,17 +81,14 @@ func mediaHere(dir string, row msgRow) string {
 	return ""
 }
 
-// memUsage is the engine's memory, for the log: the phone caps it at about 30 MB (phase6.md 6.3).
 func memUsage() string {
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
 	return fmt.Sprintf("heap %d MB, from the OS %d MB", ms.HeapAlloc>>20, ms.Sys>>20)
 }
 
-// downloadTo has get write a download into the temporary file tmp, and once it is whole (synced
-// and closed) moves it to target(mimeType), the mimetype being what get answers. A failed
-// download leaves nothing behind, and a half file never has the final name. tmp must be in the
-// directory the target will be in.
+// downloadTo moves tmp to target(mimeType) once get has written it whole; a half file never has the
+// final name and a failed download leaves nothing behind. tmp must be in the target's directory.
 func downloadTo(tmp string, get func(f *os.File) (string, error), target func(mimeType string) string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(tmp), 0o755); err != nil {
 		return "", err
@@ -127,14 +116,11 @@ func downloadTo(tmp string, get func(f *os.File) (string, error), target func(mi
 	return path, nil
 }
 
-// progressInterval is how often a download's progress goes to the UI.
 const progressInterval = 200 * time.Millisecond
 
-// progressFile is the file a download writes into, counting the bytes: hypermeow copies the response into it with
-// io.Copy, which would give the embedded *os.File's own ReadFrom the whole copy, so ReadFrom goes through Write here.
-// emit gets the count, at most every progressInterval and never above size (what is written is the encrypted file, a
-// few bytes more than the decrypted one). A retry after a lost connection writes from the start again, and the count
-// goes on from where it was, so the ring jumps to full and waits.
+// progressFile counts the bytes written; ReadFrom goes through Write because io.Copy would hand the
+// embedded *os.File the whole copy. emit never exceeds size (the encrypted file is a few bytes
+// bigger). A retry restarts the file but not the count, so the ring jumps to full and waits.
 type progressFile struct {
 	*os.File
 	size, done int64
@@ -156,8 +142,6 @@ func (p *progressFile) ReadFrom(r io.Reader) (int64, error) {
 	return io.Copy(struct{ io.Writer }{p}, r)
 }
 
-// downloadMedia fetches row's file and moves its media_state to 2 with its path, or to 3 on a
-// failure. A voice note goes through downloadVoice.
 func (st *Store) downloadMedia(ctx context.Context, cli *whatsmeow.Client, dir string, row msgRow) (string, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -182,10 +166,9 @@ func (st *Store) downloadMedia(ctx context.Context, cli *whatsmeow.Client, dir s
 	})
 }
 
-// fetchMedia is the download of the real and the simulated account: get writes the file into f
-// and says what it is (the real one knows from the row, the sim makes it up), the rest is
-// shared. One message downloads at a time, so a tap during a live photo's download waits and
-// finds the file.
+// fetchMedia serves the real and the simulated account: get writes the file into f and says what it
+// is (the real one knows from the row, the sim makes it up). One message downloads at a time, so a
+// tap during a live photo's download waits and finds the file.
 func (st *Store) fetchMedia(dir string, row msgRow, get func(f *os.File) (string, error)) (string, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
@@ -206,7 +189,7 @@ func (st *Store) fetchMedia(dir string, row msgRow, get func(f *os.File) (string
 	tmp := filepath.Join(filepath.Dir(mediaTarget(dir, row, "")), row.ID+".tmp")
 	path, err := downloadTo(tmp, get, func(mimeType string) string { return mediaTarget(dir, row, mimeType) })
 	if errors.Is(err, context.Canceled) {
-		return "", err // the user's cancel, not a failure: the row stays as it was, and a tap fetches it again
+		return "", err // a cancel, not a failure: the row stays as it was
 	}
 	state := 2
 	if err != nil {
@@ -226,8 +209,6 @@ func parseMediaGet(req json.RawMessage) (mediaReq, error) {
 	return r, nil
 }
 
-// mediaGet is media.get for both accounts: the path at once when the file is here, else fetch
-// downloads it first.
 func (st *Store) mediaGet(dir string, r mediaReq, fetch func(msgRow) (string, error)) (any, error) {
 	row, ok := st.row(r.Chat, r.ID)
 	if !ok || row.MediaState == 0 {
@@ -261,8 +242,8 @@ func (s *Session) handleMediaGet(req json.RawMessage) (any, error) {
 	fetch := func(row msgRow) (string, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), mediaTimeout)
 		defer cancel()
-		// media.cancel finds the cancel here; a newer media.get of the same message replaces it, and this one's end then
-		// leaves the newer one's alone.
+		// media.cancel finds the cancel here; a newer media.get of the same message replaces it, and
+		// this one's end leaves the newer one's alone.
 		stop := context.CancelFunc(cancel)
 		key := r.Chat + "/" + r.ID
 		s.cancels.Store(key, &stop)
@@ -272,8 +253,8 @@ func (s *Session) handleMediaGet(req json.RawMessage) (any, error) {
 	return s.store.mediaGet(s.srv.dir, r, fetch)
 }
 
-// handleMediaCancel is media.cancel: the media.get of that message, if one is running, ends with "cancelled". It
-// answers ok either way: a download that just finished is not an error.
+// handleMediaCancel ends the running media.get of that message with "cancelled"; it answers ok
+// either way, as a download that just finished is not an error.
 func (s *Session) handleMediaCancel(req json.RawMessage) (any, error) {
 	var r mediaReq
 	if err := json.Unmarshal(req, &r); err != nil || r.Chat == "" || r.ID == "" {

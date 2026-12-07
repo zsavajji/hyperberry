@@ -7,10 +7,7 @@ import (
 	"github.com/polymorfa/hypermeow/proto/waE2E"
 )
 
-// More of flatten (step 6.5): the list, reply, product and order formats that read as text (or a
-// photo), and the wrappers that hold an ordinary message.
-
-// moreBiz reads the formats msgflat.go's three don't cover. Replies carry only what was chosen.
+// moreBiz: replies carry only what was chosen.
 func moreBiz(m *waE2E.Message) (bizMsg, bool) {
 	switch {
 	case m.GetListMessage() != nil:
@@ -53,7 +50,6 @@ func moreBiz(m *waE2E.Message) (bizMsg, bool) {
 	return bizMsg{}, false
 }
 
-// price words an amount in thousandths as "12.50 EUR"; "" for none.
 func price(amount1000 int64, currency string) string {
 	if amount1000 == 0 {
 		return ""
@@ -62,10 +58,9 @@ func price(amount1000 int64, currency string) string {
 	return strings.TrimSpace(fmt.Sprintf("%d.%02d %s", cents/100, cents%100, currency))
 }
 
-// unwrap turns the messages that hold an ordinary one into it: a round video note is a video, an
-// instant photo a photo, and the future-proof wrappers (spoilers, the newer polls, questions) are
-// what they wrap. Anything else comes back as it was. ContextInfo stays with the wrapped message,
-// so quotes work.
+// unwrap turns a round video note into a video, an instant photo into a photo, and the
+// future-proof wrappers into what they wrap. ContextInfo stays with the wrapped message, so quotes
+// work.
 func unwrap(m *waE2E.Message) *waE2E.Message {
 	switch {
 	case m.GetPtvMessage() != nil:

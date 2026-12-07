@@ -12,7 +12,6 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// inviteLink is a WhatsApp group or channel link, with or without its scheme: what a tap on a link in a message hands over.
 var inviteLink = regexp.MustCompile(`^(?:https?://)?(?:www\.)?(?:chat\.whatsapp\.com/(?:invite/)?([A-Za-z0-9_-]+)|whatsapp\.com/channel/([A-Za-z0-9_-]+))`)
 
 const (
@@ -31,7 +30,6 @@ func parseInvite(url string) (kind, code string, ok bool) {
 	return inviteChannel, m[2], true
 }
 
-// ready is client() for requests with no chat to parse.
 func (s *Session) ready() (*whatsmeow.Client, error) {
 	cli := s.client()
 	if cli.Store.ID == nil {
@@ -40,7 +38,6 @@ func (s *Session) ready() (*whatsmeow.Client, error) {
 	return cli, nil
 }
 
-// inviteErr tells a link or card that no longer works from a failure worth retrying.
 func inviteErr(err error) error {
 	for _, bad := range []error{whatsmeow.ErrInviteLinkInvalid, whatsmeow.ErrInviteLinkRevoked, whatsmeow.ErrGroupNotFound} {
 		if errors.Is(err, bad) {
@@ -48,7 +45,7 @@ func inviteErr(err error) error {
 		}
 	}
 	// A 401 isn't one of hypermeow's: WhatsApp keeps someone an admin removed from coming back by
-	// link (Q10, 2026-11-07, a link to a group the number had been removed from). Retrying won't help.
+	// link. Retrying won't help.
 	if errors.Is(err, whatsmeow.ErrIQNotAuthorized) {
 		return &Error{"invite_not_allowed", err.Error()}
 	}
@@ -132,7 +129,6 @@ func (s *Session) handleInviteAccept(req json.RawMessage) (any, error) {
 	return map[string]string{"jid": jid.String()}, nil
 }
 
-// inviteOf reads an invite card's row: extra has group, code and expires as fillExtra keeps them.
 func inviteOf(row msgRow, now int64) (group types.JID, code string, expires int64, err error) {
 	var x struct {
 		Group   string
@@ -185,14 +181,14 @@ func (s *Session) handleGroupJoin(req json.RawMessage) (any, error) {
 	return map[string]string{"jid": group.String()}, nil
 }
 
-// hasChatRow asks the writer whether the chat is in chats.db.
 func (st *Store) hasChatRow(jid string) bool {
 	c := make(chan bool, 1)
 	st.ops <- func(t *storeTx) { c <- t.hasChat(jid) }
 	return <-c
 }
 
-// madeChat puts a chat just joined in chats.db and returns once that's committed, so the UI finds it when it opens it. Its name and picture may still follow by event.
+// madeChat returns once the chat is committed, so the UI finds it when it opens it; its name and
+// picture may still follow by event.
 func (st *Store) madeChat(jid string, kind int, name string) {
 	st.ops <- func(t *storeTx) {
 		t.ensureChat(jid, kind)

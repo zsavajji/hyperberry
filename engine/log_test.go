@@ -17,7 +17,7 @@ func TestRotator(t *testing.T) {
 		t.Fatal(err)
 	}
 	var last string
-	for i := 0; i < 10486; i++ { // ~1 MiB
+	for i := 0; i < 10486; i++ {
 		last = fmt.Sprintf("%-99d\n", i)
 		if _, err := r.Write([]byte(last)); err != nil {
 			t.Fatal(err)

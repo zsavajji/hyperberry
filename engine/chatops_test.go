@@ -38,7 +38,7 @@ func TestExportText(t *testing.T) {
 	group := exportText("120363000000000001@g.us", "Family", true, []msgRow{
 		{TS: t0, Out: true, Kind: msgText, Text: "Hi all"},
 		{TS: t0 + 60, Sender: "111@lid", SenderName: "Mum", Kind: msgText, Text: "Dessert?"},
-		{TS: t0 + 120, Sender: "222@lid", Kind: msgSticker}, // no name: the number
+		{TS: t0 + 120, Sender: "222@lid", Kind: msgSticker},
 		{TS: t0 + 180, Sender: "111@lid", SenderName: "Mum", Kind: msgDoc, Text: "menu.pdf"},
 		{TS: t0 + 240, Kind: msgService, Text: "Luca added Marco"},
 		{TS: t0 + 300, Sender: "111@lid", SenderName: "Mum", Kind: msgVideo, Deleted: true},
@@ -53,7 +53,6 @@ func TestExportText(t *testing.T) {
 		t.Errorf("group:\n%s\nwant:\n%s", group, want)
 	}
 
-	// No name known: the chat key's user part.
 	if got := exportText("393330000007@s.whatsapp.net", "", false, []msgRow{{TS: t0, Kind: msgText, Text: "x"}}); got != "14/11/23, 22:13 - 393330000007: x\n" {
 		t.Errorf("unnamed: %q", got)
 	}
@@ -142,7 +141,7 @@ func TestClearChatPatch(t *testing.T) {
 func TestIsBlocked(t *testing.T) {
 	bl := &types.Blocklist{Items: []types.BlocklistItem{
 		{LID: types.NewJID("111", types.HiddenUserServer), PN: types.NewJID("393330000001", types.DefaultUserServer)},
-		{LID: types.NewJID("222", types.HiddenUserServer)}, // no number known
+		{LID: types.NewJID("222", types.HiddenUserServer)},
 	}}
 	for _, c := range []struct {
 		users []string
@@ -244,7 +243,7 @@ func TestSimClearDeleteChat(t *testing.T) {
 	}
 	eventually(t, st, 0, "SELECT count(*) FROM messages WHERE chat = ?", family)
 	eventually(t, st, 1, "SELECT count(*) FROM chats WHERE jid = ? AND last_preview IS NULL AND unread = 0 AND last_ts IS NOT NULL", family)
-	for _, f := range []string{ogg, wav} { // removed once the batch has committed
+	for _, f := range []string{ogg, wav} {
 		for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
 			if _, err := os.Stat(f); err != nil {
 				break
@@ -287,7 +286,6 @@ func TestSimExport(t *testing.T) {
 	if _, err := s.store.handleExport([]byte(`{"chat":"nobody@s.whatsapp.net"}`)); code(err) != "bad_chat" {
 		t.Errorf("unknown chat: %v", err)
 	}
-	// A group's name can have characters a file name can't.
 	if got := fileSafe.Replace(`a/b\c:d*e?f"g<h>i|j`); got != "a_b_c_d_e_f_g_h_i_j" {
 		t.Errorf("file name %q", got)
 	}

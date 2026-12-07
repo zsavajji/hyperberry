@@ -9,11 +9,7 @@ import (
 	"github.com/polymorfa/hypermeow/types/events"
 )
 
-// The message kinds of step 6.5: what content() says of them, and what fillExtra keeps of each
-// in messages.extra (docs/protocol.md has the contract).
-
-// noticeWords are the English forms of a notice's codes, for previews; the UI words the
-// notice itself in the phone's language.
+// noticeWords are English, for previews; the UI words the notice itself in the phone's language.
 var noticeWords = map[string]string{
 	"call": "Voice call", "video_call": "Video call",
 	"missed_call": "Missed voice call", "missed_video_call": "Missed video call",
@@ -21,7 +17,6 @@ var noticeWords = map[string]string{
 	"view_once": "View once message", "on_phone": "Message on your phone",
 }
 
-// joinLines joins the parts that aren't empty, one to a line.
 func joinLines(parts ...string) string {
 	var out []string
 	for _, p := range parts {
@@ -32,16 +27,13 @@ func joinLines(parts ...string) string {
 	return strings.Join(out, "\n")
 }
 
-// pollOf is the poll a message creates: WhatsApp has sent it in six fields over the years (the
-// fourth, a wrapper, is opened by flatten).
 func pollOf(m *waE2E.Message) *waE2E.PollCreationMessage {
 	return cmp.Or(m.GetPollCreationMessage(), m.GetPollCreationMessageV2(), m.GetPollCreationMessageV3(),
 		m.GetPollCreationMessageV5(), m.GetPollCreationMessageV6())
 }
 
-// silent lists the messages with nothing to show, one by one so that content() still logs a
-// type it hasn't heard of: the votes (polls.go) and event replies, encrypted reactions, an
-// album's parent (its photos arrive as messages of their own), and the key and history traffic.
+// silent lists the messages with nothing to show one by one, so that content() still logs a type it
+// hasn't heard of. An album's parent has no content: its photos arrive as messages of their own.
 func silent(m *waE2E.Message) bool {
 	return m.GetPollUpdateMessage() != nil || m.GetEncEventResponseMessage() != nil ||
 		m.GetEncReactionMessage() != nil || m.GetKeepInChatMessage() != nil || m.GetAlbumMessage() != nil ||
@@ -51,10 +43,9 @@ func silent(m *waE2E.Message) bool {
 		m.GetSecretEncryptedMessage() != nil
 }
 
-// secondCopy names the extra upload of a photo or video that also comes as a message of its own: the HD, HEVC,
-// AV1 or streamed copy a phone sends beside the standard one, "" for any other message. A poster's Android sent
-// one video story twice, H.264 and HEVC; BB10 decodes no HEVC, so that copy played black with sound
-// (2026-11-22). An album's photos are associated children too, and stay.
+// secondCopy names the HD, HEVC, AV1 or streamed copy a phone sends beside the standard one, ""
+// for any other message. BB10 decodes no HEVC, so that copy plays black with sound. An album's
+// photos are associated children too, and stay.
 func secondCopy(e *events.Message) string {
 	if e.IsAssociatedChild {
 		switch t := e.Message.GetMessageContextInfo().GetMessageAssociation().GetAssociationType(); t {
@@ -72,8 +63,8 @@ func secondCopy(e *events.Message) string {
 	return ""
 }
 
-// moreKinds is content() for the kinds of step 6.5. done is false when m is none of them or the
-// silent ones; ok is false when it is one with nothing to show.
+// moreKinds is content() for these kinds. done is false when m is none of them or a silent one; ok
+// is false when it is one with nothing to show.
 func moreKinds(m *waE2E.Message) (kind int, text string, ok, done bool) {
 	switch {
 	case m.GetLocationMessage() != nil:
@@ -128,7 +119,6 @@ func moreKinds(m *waE2E.Message) (kind int, text string, ok, done bool) {
 	return 0, "", false, false
 }
 
-// contactName is the name a shared contact shows: the sender's own, else the vCard's.
 func contactName(c *waE2E.ContactMessage) string {
 	if n := strings.TrimSpace(c.GetDisplayName()); n != "" {
 		return n
@@ -139,9 +129,8 @@ func contactName(c *waE2E.ContactMessage) string {
 	return ""
 }
 
-// vcardValues lists the values of a vCard's lines of one property, in order, trimmed and not
-// empty. A line is "name;parameters:value", the name possibly behind a group ("item1.TEL"), and
-// the value is what follows the first colon.
+// vcardValues: a line is "name;parameters:value", the name possibly behind a group ("item1.TEL"),
+// and the value is what follows the first colon.
 // ponytail: no unfolding of continued lines or unescaping; WhatsApp's vCards don't fold.
 func vcardValues(vcard, prop string) []string {
 	vals := []string{}
@@ -167,7 +156,6 @@ type sharedContact struct {
 	VCard string   `json:"vcard"`
 }
 
-// keep sets x[k] unless v is empty or zero: the extras leave out what they don't have.
 func keep[T comparable](x map[string]any, k string, v T) {
 	var zero T
 	if v != zero {
@@ -175,13 +163,10 @@ func keep[T comparable](x map[string]any, k string, v T) {
 	}
 }
 
-// fillExtra adds what a message keeps of its kind: messages.extra as JSON, and the thumbnail
-// of a link preview, a location or an invite. Kinds with nothing to keep leave Extra "". m is
-// flattened, and r already has the kind content() gave it.
 func fillExtra(r *msgRow, m *waE2E.Message) {
 	x := map[string]any{}
-	// A video's premade thumbnail, WhatsApp's larger one when the sender gave it: where it is and how to check it, for
-	// liveVideoThumb to fetch (its key is the message's own, in media).
+	// A video's premade thumbnail: where it is and how to check it, for liveVideoThumb to fetch (its
+	// key is the message's own, in media).
 	if v := m.GetVideoMessage(); v.GetThumbnailDirectPath() != "" {
 		x["thumbPath"], x["thumbSha"], x["thumbEncSha"] = v.GetThumbnailDirectPath(), v.GetThumbnailSHA256(), v.GetThumbnailEncSHA256()
 	}
@@ -251,8 +236,6 @@ func fillExtra(r *msgRow, m *waE2E.Message) {
 	}
 }
 
-// withKey sets key to the JSON value raw in a row's extra, keeping what's there: a spoiler, a
-// forward. WhatsApp's wrappers for both are opened by flatten, so apply looks for them first.
 func withKey(extra, key, raw string) string {
 	x := map[string]json.RawMessage{}
 	if extra != "" && json.Unmarshal([]byte(extra), &x) != nil {

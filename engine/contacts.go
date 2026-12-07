@@ -14,12 +14,9 @@ import (
 type contact struct {
 	JID   string `json:"jid"`
 	Name  string `json:"name"`
-	Photo string `json:"photo,omitempty"` // the small picture's path when we have one (photos.go); the others arrive as photo events
+	Photo string `json:"photo,omitempty"`
 }
 
-// withPhotos fills the contacts' pictures the way a group's members get theirs: the chat's, else the one fetched and
-// kept for group pages; the ones we have none of yet are fetched in the background and announced as photo events.
-// A nil queue (a bare Session) leaves them without.
 func withPhotos(q *photoQueue, out []contact) {
 	ps := make([]participant, len(out))
 	for i, c := range out {
@@ -37,7 +34,6 @@ func registerContacts(srv *Server, s *Session) {
 	srv.Handle("contact.lookup", s.handleLookup)
 }
 
-// lookupPhone is contact.lookup's number: its digits, country code first, as wa.me writes it.
 func lookupPhone(req json.RawMessage) (string, error) {
 	var r struct{ Phone string }
 	json.Unmarshal(req, &r)
@@ -53,8 +49,6 @@ func lookupPhone(req json.RawMessage) (string, error) {
 	return n, nil
 }
 
-// handleLookup is contact.lookup, a wa.me link's number: the chat key it has (contactKey, so the
-// LID's chat when one is known), or not_on_whatsapp. IsOnWhatsApp goes through onWhatsApp's cache.
 func (s *Session) handleLookup(req json.RawMessage) (any, error) {
 	n, err := lookupPhone(req)
 	if err != nil {
@@ -78,10 +72,9 @@ func (s *Session) handleLookup(req json.RawMessage) (any, error) {
 	return map[string]string{"jid": contactKey(ctx, cli, found[0].PN)}, nil
 }
 
-// handleBook is contacts.book: the phone's address book, which names people before WhatsApp's
-// does. It works unlinked (the UI sends it on every connect); once linked, a changed book renames
-// the chats and group messages at once. An empty list is the UI's decision and is taken as such.
-// Only counts are logged: the book is names and numbers.
+// handleBook works unlinked (the UI sends it on every connect); once linked, a changed book renames
+// chats and group messages at once. An empty list is taken as the UI's decision. Only counts are
+// logged: the book is names and numbers.
 func (s *Session) handleBook(req json.RawMessage) (any, error) {
 	var r struct{ Entries []bookEntry }
 	if err := json.Unmarshal(req, &r); err != nil {
@@ -95,15 +88,14 @@ func (s *Session) handleBook(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// sortContacts orders by name, ignoring case.
 func sortContacts(c []contact) {
 	sort.SliceStable(c, func(i, j int) bool {
 		return strings.ToLower(c[i].Name) < strings.ToLower(c[j].Name)
 	})
 }
 
-// savedName is the name in the address book: the full name, else the first, else the business
-// name. A push name isn't one: everyone who ever wrote to us has it.
+// savedName is the full name, else the first, else the business name. A push name isn't one:
+// everyone who ever wrote to us has it.
 func savedName(c types.ContactInfo) string {
 	for _, n := range []string{c.FullName, c.FirstName, c.BusinessName} {
 		if n != "" {
@@ -113,8 +105,6 @@ func savedName(c types.ContactInfo) string {
 	return ""
 }
 
-// contactKey is the key of a phone JID's 1:1 chat: its LID when the store knows one, as chatKey
-// does, but without the merge: this only reads.
 func contactKey(ctx context.Context, cli *whatsmeow.Client, jid types.JID) string {
 	if jid.Server == types.DefaultUserServer {
 		if lid, err := cli.Store.LIDs.GetLIDForPN(ctx, jid); err == nil && lid.Server == types.HiddenUserServer {
@@ -124,30 +114,24 @@ func contactKey(ctx context.Context, cli *whatsmeow.Client, jid types.JID) strin
 	return jid.String()
 }
 
-// phoneName is a number of the phone's book that has WhatsApp.
 type phoneName struct {
 	PN   types.JID
 	Name string
 }
 
-// waCache remembers what IsOnWhatsApp said of each number (digits, country code first), an empty
-// JID for not registered.
 type waCache struct {
 	mu   sync.Mutex
 	seen map[string]types.JID
 }
 
-// onWhatsApp remembers what IsOnWhatsApp said of each number, "" for not registered, so the picker
-// asks only about numbers it hasn't asked about. For the process's life: a number's registration
-// rarely changes, and an engine start asks again.
+// waCache remembers IsOnWhatsApp's answer per number (digits, country code first), an empty JID
+// for not registered. onWhatsApp lives for the process: registration rarely changes.
 var onWhatsApp = &waCache{seen: map[string]types.JID{}}
 
-// askBatch is how many numbers go to IsOnWhatsApp at once.
 const askBatch = 200
 
-// bookContacts are the book's numbers that have WhatsApp, named as the book names them. ask is
-// IsOnWhatsApp, asked only about numbers the cache doesn't know, in batches of at most 200. A failed ask
-// is logged by the caller and leaves those numbers out until the next list.
+// bookContacts asks (IsOnWhatsApp) only about numbers the cache doesn't know. A failed ask is
+// logged by the caller and leaves those numbers out until the next list.
 func bookContacts(cands map[string]string, cache *waCache, ask func(phones []string) ([]types.IsOnWhatsAppResponse, error)) ([]phoneName, error) {
 	nums := make([]string, 0, len(cands))
 	for n := range cands {
@@ -206,10 +190,6 @@ func bookContacts(cands map[string]string, cache *waCache, ask func(phones []str
 	return out, err
 }
 
-// handleContacts is contacts.list: WhatsApp's saved contacts (the main phone's book) plus the
-// numbers of the Q10's own address book that WhatsApp says are registered (IsOnWhatsApp, asked once
-// per number per engine run, see onWhatsApp). Both are keyed as the 1:1 chat is (contactKey), and
-// named by the Q10's book first, as names.go does. A failed ask leaves the book's numbers out.
 func (s *Session) handleContacts(json.RawMessage) (any, error) {
 	cli := s.client()
 	if cli.Store.ID == nil {
