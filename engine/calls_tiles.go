@@ -8,15 +8,13 @@ import (
 	"github.com/purpshell/meowcaller"
 )
 
-// A group video call's tiles (phase 7e, V2; docs/protocol2.md "Video in calls"): each participant's
-// frames come apart by sender, and the ones in a tile (up to groupTiles) go on the video link with the
-// tile in the flags' high byte. Calls.mu guards all of it.
+// A group call's frames come by sender; those in a tile go on the video link with the tile in the
+// flags' high byte. Calls.mu guards the tile state.
 
 const groupTiles = 4
 
-// videoStale: a sender with no frame for this long is no longer sending (and leaves a tile it got by
-// itself); tileSweep is how often the tiles are checked for that. Vars for the tests, read once per
-// call, when it is hooked.
+// videoStale: a sender with no frame for this long is no longer sending and leaves a tile it got by
+// itself; tileSweep is how often that is checked. Vars for the tests, read once per call at hook.
 var (
 	videoStale = 3 * time.Second
 	tileSweep  = time.Second
@@ -40,7 +38,6 @@ type tileState struct {
 	pli     [groupTiles]time.Time // last keyframe request for the tile
 }
 
-// sending is whether a sender had a frame lately.
 func (ts *tileState) sending(j types.JID) bool {
 	s := ts.senders[j]
 	return s != nil && time.Since(s.last) < ts.stale
@@ -58,7 +55,6 @@ func (ts *tileState) tileOf(j types.JID) int {
 	return -1
 }
 
-// release frees a tile.
 func (ts *tileState) release(i int) {
 	ts.tiles[i], ts.manual[i], ts.waitIDR[i] = types.EmptyJID, false, false
 }
@@ -72,8 +68,8 @@ func (c *Calls) askKeyframe(cs *callState, ssrc uint32) {
 	}()
 }
 
-// groupFrame is one participant's access unit (meowcaller's OnParticipantVideoFrame). A sender with no
-// tile takes the first free one; a tile's frames wait for the sender's IDR, asking for it.
+// groupFrame: a sender with no tile takes the first free one; a tile's frames wait for the sender's
+// IDR, asking for it.
 func (c *Calls) groupFrame(cs *callState, f meowcaller.ParticipantVideoFrame) {
 	if f.Sender.IsEmpty() {
 		return
@@ -131,9 +127,8 @@ func (c *Calls) groupFrame(cs *callState, f meowcaller.ParticipantVideoFrame) {
 	}
 }
 
-// sweepTiles frees the tiles of senders that went quiet (the ones nobody set by hand) and of senders
-// that left the call, every `every`, until the call ends. It also sends the people again, which is
-// how `video` going false reaches the UI.
+// sweepTiles frees the tiles of quiet senders (unless set by hand) and of those who left the call.
+// Its sendPeople is how `video` going false reaches the UI.
 func (c *Calls) sweepTiles(cs *callState, every time.Duration) {
 	tk := time.NewTicker(every)
 	defer tk.Stop()
@@ -159,8 +154,7 @@ func (c *Calls) sweepTiles(cs *callState, every time.Duration) {
 	}
 }
 
-// senderOff is a sender's video state going off: they are not sending, and leave a tile they got by
-// themselves.
+// senderOff: a sender whose video state goes off leaves a tile they got by themselves.
 func (c *Calls) senderOff(cs *callState, who types.JID) {
 	if who.IsEmpty() {
 		return
@@ -181,8 +175,8 @@ func (c *Calls) senderOff(cs *callState, who types.JID) {
 	c.sendPeople(cs)
 }
 
-// handleTiles is `call.tiles {id, jids}`: the tiles set by hand, in order; "" keeps one free. A tile
-// whose sender changes waits for their IDR, which is asked of them at once.
+// handleTiles is `call.tiles {id, jids}`: the tiles in order, "" keeps one free. A tile whose
+// sender changes waits for their IDR, asked at once.
 func (c *Calls) handleTiles(req json.RawMessage) (any, error) {
 	cs, err := c.get(req)
 	if err != nil {
@@ -235,8 +229,7 @@ func (c *Calls) handleTiles(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// tileKeyframe is the UI's decoder for tile t asking for a keyframe: its sender is asked, at most
-// once every pliEvery.
+// tileKeyframe asks tile t's sender for a keyframe, at most once every pliEvery.
 func (c *Calls) tileKeyframe(cs *callState, t int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

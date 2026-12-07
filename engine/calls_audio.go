@@ -11,8 +11,7 @@ import (
 	"github.com/purpshell/meowcaller"
 )
 
-// The audio link of step 7.2 (docs/protocol2.md): raw PCM, 16 kHz mono s16le, between the UI's
-// microphone and speaker and meowcaller's float32 frames of 960 samples.
+// The audio link carries raw PCM, 16 kHz mono s16le; meowcaller works in float32 frames of 960 samples.
 
 const (
 	frameBytes = meowcaller.FrameSamples * 2
@@ -23,8 +22,8 @@ const (
 	peerQueue = 8
 )
 
-// audioGrace is how long a call may be without an audio link, after it had one, before it is
-// hung up: the UI was closed and nothing can play or record. A var for the tests.
+// audioGrace is how long a call may lack the audio link it had before it is hung up (the UI is
+// closed, nothing can play or record). A var for the tests.
 var audioGrace = 3 * time.Second
 
 // micSource is the call's AudioSource: the UI's frames, newest kept. meowcaller's send loop pulls
@@ -39,7 +38,7 @@ func (m *micSource) push(f []float32) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if len(m.q) == micQueue {
-		m.q = append(m.q[:0], m.q[1:]...) // the oldest goes
+		m.q = append(m.q[:0], m.q[1:]...)
 	}
 	m.q = append(m.q, f)
 }
@@ -136,9 +135,8 @@ func (c *Calls) attachAudio(id string, conn net.Conn, ok []byte) bool {
 	return c.attachLink(id, conn, ok, peerQueue, func(cs *callState) *atomic.Pointer[audioLink] { return &cs.link }, c.readLink)
 }
 
-// attachLink takes a link's connection over for the live call id, after the ok line. It fills the
-// slot the call keeps that kind of link in; a link already there is replaced and closed. read runs
-// on the connection until it closes.
+// attachLink takes a link's connection over for live call id after writing ok. A link already in
+// slot is replaced and closed; read runs until the connection closes.
 func (c *Calls) attachLink(id string, conn net.Conn, ok []byte, queue int, slot func(*callState) *atomic.Pointer[audioLink], read func(*callState, *audioLink)) bool {
 	c.mu.Lock()
 	cs := c.cur

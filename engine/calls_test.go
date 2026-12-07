@@ -17,7 +17,6 @@ import (
 	"github.com/purpshell/meowcaller"
 )
 
-// fakeCall stands in for meowcaller's *Call.
 type fakeCall struct {
 	id    string
 	peer  types.JID
@@ -31,7 +30,6 @@ type fakeCall struct {
 	group *meowcaller.GroupCallState // nil: not a group call
 	onGS  func(meowcaller.GroupCallState)
 
-	// Video (calls_video_test.go).
 	video, ours, theirs bool
 	acceptErr           error // what AcceptVideo returns
 	vsink               meowcaller.VideoSink
@@ -39,8 +37,8 @@ type fakeCall struct {
 	onKey               func()
 	sent                []sentAU
 	orients             []int
-	onPVF               func(meowcaller.ParticipantVideoFrame) // group video, calls_tiles_test.go
-	keyframes           []uint32                               // the SSRCs RequestParticipantKeyframe got
+	onPVF               func(meowcaller.ParticipantVideoFrame)
+	keyframes           []uint32 // the SSRCs RequestParticipantKeyframe got
 }
 
 func (f *fakeCall) ID() string      { return f.id }
@@ -68,9 +66,8 @@ func (f *fakeCall) GroupState() (meowcaller.GroupCallState, bool) {
 	return *f.group, true
 }
 
-// OnGroupState replays the current roster at once, on the caller's goroutine, as meowcaller's
-// does (its notification queue runs inline when idle): registering it with Calls.mu held
-// deadlocked the engine on the Q10 (246).
+// OnGroupState replays the roster inline, as meowcaller's does (its notification queue runs inline
+// when idle), so registering it with Calls.mu held deadlocks.
 func (f *fakeCall) OnGroupState(fn func(meowcaller.GroupCallState)) {
 	f.mu.Lock()
 	f.onGS = fn
@@ -81,8 +78,8 @@ func (f *fakeCall) OnGroupState(fn func(meowcaller.GroupCallState)) {
 	}
 }
 
-// roster is meowcaller sending the group call's roster. OnGroupState is registered on a goroutine of
-// its own (calls.go hook), so it may not be in yet.
+// roster is meowcaller sending the roster. OnGroupState is registered on its own goroutine, so it
+// may not be in yet.
 func (f *fakeCall) roster(gs meowcaller.GroupCallState) {
 	for {
 		f.mu.Lock()
@@ -113,7 +110,6 @@ func (f *fakeCall) count(what string) (n int) {
 	return
 }
 
-// setPhase is meowcaller moving the call on.
 func (f *fakeCall) setPhase(p meowcaller.CallPhase) {
 	f.mu.Lock()
 	f.phase = p

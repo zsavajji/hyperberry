@@ -15,11 +15,7 @@ import (
 	"github.com/purpshell/meowcaller"
 )
 
-// Calls of step 7.2 (docs/protocol2.md): one live voice call at a time, meowcaller's signalling
-// and media on one side, the UI's `call` events, requests and audio link on the other. The audio
-// itself lives in the UI (calls_audio.go).
-
-// liveCall is what calls.go uses of meowcaller's *Call, so tests can fake one.
+// liveCall is the part of meowcaller's *Call used here, so tests can fake one.
 type liveCall interface {
 	ID() string
 	Peer() types.JID
@@ -31,7 +27,6 @@ type liveCall interface {
 	OnEnd(func(reason string))
 	Play(meowcaller.AudioSource) *meowcaller.Player
 	Receive(meowcaller.AudioSink)
-	// Video, step 7c.2 (calls_video.go).
 	IsVideo() bool
 	IsSendingVideo() bool
 	IsReceivingVideo() bool
@@ -43,10 +38,9 @@ type liveCall interface {
 	SendVideoWithDuration(au []byte, d time.Duration) error
 	OnVideoState(func(meowcaller.VideoState))
 	OnVideoKeyframeRequest(func())
-	// Group calls, phase 7d (the group's JID is empty for an ad-hoc one).
+	// GroupState's group JID is empty for an ad-hoc group call.
 	GroupState() (meowcaller.GroupCallState, bool)
 	OnGroupState(func(meowcaller.GroupCallState))
-	// Group video, phase 7e (calls_tiles.go).
 	OnParticipantVideoFrame(func(meowcaller.ParticipantVideoFrame))
 	RequestParticipantKeyframe(ssrc uint32) error
 }
@@ -60,12 +54,12 @@ type callState struct {
 	name         string // for the Hub item and a new chat
 	by           string // a group call's starter, by name (incoming)
 	out          bool
-	offer        int64         // unix seconds: the row's ts
-	state        string        // the last state sent
-	since        int64         // unix ms of "active"
-	reconnecting bool          // meowcaller is restoring the media link (phase7b.md 7b.5)
-	lostAt       time.Time     // when the link was last lost
-	answering    bool          // we pressed Answer
+	offer        int64  // unix seconds: the row's ts
+	state        string // the last state sent
+	since        int64  // unix ms of "active"
+	reconnecting bool   // meowcaller is restoring the media link
+	lostAt       time.Time
+	answering    bool
 	forced       string        // the reason to end with, whatever meowcaller says (offline)
 	ring         chan struct{} // the ringtone, nil once silenced
 	item         bool          // the Hub item is up
@@ -73,15 +67,14 @@ type callState struct {
 	mic          *micSource
 	link         atomic.Pointer[audioLink]
 	vid          videoState
-	picture      string // the chat's full-size picture, once fetched ("" until then, or none)
+	picture      string // the chat's full-size picture, "" until fetched or when none
 
-	// A group call's people (roster, below).
 	roster     []meowcaller.GroupCallParticipant // the group call's people, us left out
-	names      map[types.JID]string              // their names, looked up once per call
-	photos     map[types.JID]string              // their pictures' paths, "" when none
+	names      map[types.JID]string              // looked up once per call
+	photos     map[types.JID]string              // pictures' paths, "" when none
 	asked      map[types.JID]bool                // a lookup is running or done
 	peopleSent string                            // the people last sent, to send only changes
-	tiles      tileState                         // a group video call's tiles (calls_tiles.go)
+	tiles      tileState
 }
 
 // Calls owns the live call. The seams are what Session fills in; tests fill their own.
@@ -96,7 +89,7 @@ type Calls struct {
 	dial func(ctx context.Context, target string, video bool, members []string) (liveCall, error)
 	// resolve is the chats.db key and the name of a caller.
 	resolve func(peer types.JID) (key, name string)
-	// photo is the small picture's path for a person's chat key, "" when none (the group page's lookup).
+	// photo is the small picture's path for a person's chat key, "" when none.
 	photo func(key string) string
 	// picture is a chat's full-size picture's path, "" when none; it may ask the network.
 	picture func(chat string) string
@@ -124,7 +117,6 @@ func newCalls(st *Store, srv *Server, log waLog.Logger) *Calls {
 	return c
 }
 
-// registerSimCalls: the simulated account has no calls.
 func registerSimCalls(srv *Server) {
 	srv.Handle("call.start", func(json.RawMessage) (any, error) {
 		return nil, &Error{"simulated", "the simulated account has no calls"}
@@ -134,10 +126,9 @@ func registerSimCalls(srv *Server) {
 	}
 }
 
-// callReason turns meowcaller's end reason into the contract's. The raw words seen in its source:
-// "rejected" (our Reject, or the peer's), "hangup" (our Hangup), "server:<code>" (the server
-// refused the offer), "offer_failed", and WhatsApp's own terminate reason ("accepted_elsewhere",
-// "" for a plain hang-up; the rest are guesses by substring).
+// callReason maps meowcaller's end reason to the contract's. Raw values: "rejected", "hangup",
+// "server:<code>", "offer_failed", or WhatsApp's terminate reason ("accepted_elsewhere", "" for a
+// plain hang-up); the rest are guessed by substring.
 func callReason(raw string) string {
 	r := strings.ToLower(raw)
 	switch {
@@ -186,8 +177,8 @@ func (cs *callState) body(reason string) map[string]any {
 	return m
 }
 
-// people is the group call's people for the event, in the roster's order; "" is a name or a photo
-// not yet looked up, or none; video is whether they send, tile the tile they are in (-1: none). Call it with c.mu held.
+// people is the event's people in roster order: a "" name or photo is not looked up yet or none,
+// tile -1 is none. Call it with c.mu held.
 func (cs *callState) people() []map[string]any {
 	out := make([]map[string]any, 0, len(cs.roster))
 	for _, p := range cs.roster {
@@ -219,7 +210,6 @@ func (c *Calls) get(req json.RawMessage) (*callState, error) {
 	return nil, &Error{"not_found", "no such live call"}
 }
 
-// isGroupKey is whether a chat key is a group's.
 func isGroupKey(chat string) bool {
 	jid, err := types.ParseJID(chat)
 	return err == nil && jid.Server == types.GroupServer
@@ -275,7 +265,7 @@ func (c *Calls) handleStart(req json.RawMessage) (any, error) {
 	cs.call, cs.id = call, call.ID()
 	c.hook(cs)
 	c.mu.Unlock()
-	// What the phases did before the callbacks were in.
+	// Phases that passed before the callbacks were hooked.
 	if call.State() == meowcaller.CallPhaseEnded {
 		c.finish(cs, "offer_failed")
 	} else {
@@ -324,9 +314,8 @@ func (c *Calls) handleHangup(req json.RawMessage) (any, error) {
 	return nil, c.endNow(cs, cs.call.Hangup, "hangup")
 }
 
-// endNow runs meowcaller's end of the call, which finishes it before it sends: a failed send
-// only means the other side finds out late, so it is logged, not the UI's error. The finish
-// is also done here, for a call meowcaller no longer knew.
+// endNow: meowcaller finishes the call before it sends, so a failed send is logged, not returned.
+// finish also runs here, for a call meowcaller no longer knows.
 func (c *Calls) endNow(cs *callState, end func() error, raw string) error {
 	if err := end(); err != nil {
 		c.log.Warnf("call %s: ending: %v", cs.id, err)
@@ -346,9 +335,9 @@ func (c *Calls) hook(cs *callState) {
 	if cs.group {
 		cs.names, cs.photos, cs.asked = map[types.JID]string{}, map[types.JID]string{}, map[types.JID]bool{}
 		cs.tiles = tileState{stale: videoStale, senders: map[types.JID]*sender{}}
-		// On a goroutine of its own: meowcaller replays the roster inline, on the registering
-		// goroutine, and roster takes c.mu, which hook's caller holds (the engine deadlocked in
-		// 246). The replay is the latest roster, so registering late misses nothing.
+		// On its own goroutine: meowcaller replays the roster inline on the registering goroutine,
+		// and roster takes c.mu, which hook's caller holds. The replay is the latest roster, so
+		// registering late misses nothing.
 		go cs.call.OnGroupState(func(gs meowcaller.GroupCallState) { c.roster(cs, gs) })
 	}
 	if c.picture != nil {
@@ -356,8 +345,8 @@ func (c *Calls) hook(cs *callState) {
 	}
 }
 
-// fetchPicture looks the chat's full-size picture up once per call, off the lock (it may ask the
-// network), and sends the event again with it: the call screen shows the preview until then.
+// fetchPicture runs off the lock (it may ask the network) and sends the event again; the call
+// screen shows the preview until then.
 func (c *Calls) fetchPicture(cs *callState) {
 	p := c.picture(cs.chat)
 	c.mu.Lock()
@@ -371,9 +360,8 @@ func (c *Calls) fetchPicture(cs *callState) {
 	}
 }
 
-// roster follows a group call's roster: who is in the call and who is only rung. A name is looked
-// up once per call, off meowcaller's goroutine (a lookup may ask the network), and the event goes
-// out again as each arrives.
+// roster follows who is in a group call and who is only rung. Names are looked up once per call,
+// off meowcaller's goroutine (a lookup may ask the network).
 func (c *Calls) roster(cs *callState, gs meowcaller.GroupCallState) {
 	c.mu.Lock()
 	if cs.ended || c.cur != cs {
@@ -411,16 +399,15 @@ func (c *Calls) roster(cs *callState, gs meowcaller.GroupCallState) {
 	}
 }
 
-// sendPeople sends the `call` event again if the people changed since the last one. Before the
-// first state there is no event to send: the first phase event carries them. Call it with c.mu held.
+// sendPeople re-sends the event if the people changed. Before the first state nothing is sent:
+// the first phase event carries them. Call it with c.mu held.
 func (c *Calls) sendPeople(cs *callState) {
 	if b, _ := json.Marshal(cs.people()); cs.state != "" && string(b) != cs.peopleSent {
 		c.srv.Emit("call", cs.body(""))
 	}
 }
 
-// offer is an incoming call. A second one while a call is live is turned away at once, and is a
-// missed call in its chat.
+// offer: a second incoming call while one is live is rejected at once and logged as missed.
 func (c *Calls) offer(call liveCall) {
 	c.mu.Lock()
 	busy := c.cur != nil
@@ -444,8 +431,7 @@ func (c *Calls) offer(call liveCall) {
 	c.phase(cs, meowcaller.CallPhaseRinging)
 }
 
-// whose is the chat a call belongs in, and its name: the group's for a call bound to a group
-// (then by is its starter's name), else the caller's.
+// whose is the chat a call belongs in and its name: the group's (by is the starter), else the caller's.
 func (c *Calls) whose(call liveCall) (key, name, by string, group bool) {
 	if gs, ok := call.GroupState(); ok && !gs.GroupJID.IsEmpty() {
 		key = gs.GroupJID.ToNonAD().String()
@@ -456,11 +442,9 @@ func (c *Calls) whose(call liveCall) (key, name, by string, group bool) {
 	return key, name, "", false
 }
 
-// endedOffer is an offer that comes already over: the call rang while the engine was off, and
-// WhatsApp hands it on at the next connection, marked is_call_ended or with a terminate reason.
-// meowcaller drops it ("not a live call"), so here it is a missed call, as the main phone shows,
-// unless another device of ours took it (a reason with "elsewhere"). A group call is logged in
-// the group's chat. A row already written (the same call id) isn't counted twice.
+// endedOffer: an offer that rang while the engine was off arrives on reconnect marked is_call_ended
+// or with a terminate reason; meowcaller drops it, so it is logged here as missed, unless another
+// device of ours took it ("elsewhere"). The same call id isn't counted twice.
 func (c *Calls) endedOffer(e *events.CallOffer) {
 	if e.Data == nil {
 		return
@@ -511,8 +495,7 @@ func (c *Calls) turnAway(call liveCall) {
 	c.writeRow(cs, "missed_call", 0, true)
 }
 
-// phase follows meowcaller's phase changes; the ending comes through finish. Reconnecting is no
-// state: the state stays and the flag says it.
+// phase follows meowcaller's phases; the end comes through finish. Reconnecting keeps the state and sets the flag.
 func (c *Calls) phase(cs *callState, p meowcaller.CallPhase) {
 	re := p == meowcaller.CallPhaseReconnecting
 	st := callPhase(p, cs.out)
@@ -550,9 +533,8 @@ func (c *Calls) phase(cs *callState, p meowcaller.CallPhase) {
 	c.srv.Emit("call", cs.body(""))
 }
 
-// groupReconnectLimit is how long a group call may be reconnecting before we end it: meowcaller
-// hangs up a 1:1 call whose media isn't back within 30 s (its last try may run 4 s past) but
-// leaves a group call open and silent.
+// groupReconnectLimit: meowcaller hangs up a 1:1 call whose media isn't back within 30 s (its last
+// try may run 4 s past) but leaves a group call open and silent.
 var groupReconnectLimit = 35 * time.Second
 
 // giveUp ends a group call still reconnecting from the loss at at.
@@ -573,8 +555,7 @@ func (c *Calls) giveUp(cs *callState, at time.Time) {
 	c.finish(cs, "hangup")
 }
 
-// finish ends the call for good: the event, the audio link, the ring and the row. It is
-// idempotent, since meowcaller's callback and our own request both come here.
+// finish is idempotent: meowcaller's callback and our own request both come here.
 func (c *Calls) finish(cs *callState, raw string) {
 	c.mu.Lock()
 	if cs.ended {
@@ -618,8 +599,8 @@ func (c *Calls) finish(cs *callState, raw string) {
 	}
 }
 
-// drop ends the live call because the connection to WhatsApp is gone (or the device unlinked).
-// Off the caller's goroutine: it is a session event, and Hangup sends.
+// drop ends the live call when the WhatsApp connection is gone or the device unlinked. It hangs up
+// off the caller's goroutine: it runs from a session event, and Hangup sends.
 func (c *Calls) drop() {
 	if c == nil {
 		return
@@ -635,14 +616,13 @@ func (c *Calls) drop() {
 	}
 	go func() {
 		if cs.call != nil {
-			cs.call.Hangup() // nothing to send on, probably
+			cs.call.Hangup()
 		}
 		c.finish(cs, "hangup")
 	}()
 }
 
-// reconnecting is whether the live call's media link is being restored (the connection to
-// WhatsApp is not).
+// reconnecting is whether the live call's media link (not the WhatsApp connection) is being restored.
 func (c *Calls) reconnecting() bool {
 	if c == nil {
 		return false
@@ -652,9 +632,8 @@ func (c *Calls) reconnecting() bool {
 	return c.cur != nil && c.cur.reconnecting
 }
 
-// writeRow writes the call's row in its chat, through the writer, as a live message would: a
-// chat that is new is made, the preview follows, and a missed call is unread and alerts. secs < 0
-// is no duration.
+// writeRow writes the call's row as a live message would: a new chat is made, the preview follows,
+// a missed call is unread and alerts. secs < 0 is no duration.
 func (c *Calls) writeRow(cs *callState, text string, secs int, missed bool) {
 	row := msgRow{Chat: cs.chat, ID: "call-" + cs.id, TS: cs.offer, Out: cs.out, State: stateRead,
 		Kind: msgNotice, Text: cs.kind(text)}
