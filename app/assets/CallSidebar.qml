@@ -1,22 +1,14 @@
 import bb.cascades 1.4
 import hyperberry 1.0
 
-// The people drawer's sidebar (step 7e V3), in the look of the stock BB10 TabbedPane sidebar (measured
-// on the Q10, 2026-11-11): #1e1e1e, 548 px wide, a row of 99 px per person (picture, name, a camera
-// mark while they send video, dimmed until they are connected) with a 2 px #343434 line at its foot,
-// the list centred vertically (it fills the height and scrolls only when the rows are more than fit).
-// It never moves: it sits at the left, under the call screen's page (CallSheet's callPage), which
-// slides right off it, and shows only while the drawer does (drawer.shown). Only then: with video the
-// page is transparent over the video's windows, and an opaque sidebar under it would hide them while
-// the drawer is shut. In a video call the row of the tile shown alone (videoView.solo) is lit. The
-// rows are kept by person (sync), so they don't flicker or jump as people come and go. CallDrawer
-// has the logic: a tap on a row is drawer.pick, a drag on the sidebar to the left drawer.dragTouch.
+// The sidebar of the people drawer, in the look of the stock BB10 TabbedPane sidebar. It never moves: it sits at the left, under the call screen's page, which
+// slides right off it, and shows only while the drawer does: with video the page is transparent over the video's windows, and an opaque sidebar
+// under it would hide them while the drawer is shut. The rows are kept by person (sync), so they don't flicker or jump as people come and go.
 // Sizes are the Q10's px, scaled by sheet.px().
 Container {
     id: side
-    // The sidebar's height, from its layout (the list is capped to it).
     property real h: 0
-    // How many rows there are (rows.size() is no binding).
+    // rows.size() is no binding.
     property int count: 0
     visible: drawer.shown
     horizontalAlignment: HorizontalAlignment.Left
@@ -39,10 +31,7 @@ Container {
             id: rows
         }
     ]
-    // Fills rows with people: the rows are walked in step with people, a person's row moved to its
-    // place (removeAt + insert), replaced when it changed, inserted when missing, and the rows
-    // left over past the end removed. Each person's row is looked for from this index on only: the
-    // ones before are the earlier people's.
+    // Each person's row is looked for from this index on only: the ones before are the earlier people's.
     function sync(people) {
         var n = people ? people.length : 0
         for (var i = 0; i < n; i++) {
@@ -81,8 +70,7 @@ Container {
         id: list
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Center
-        // As tall as its rows, so that they sit in the middle, and no taller than the sidebar (then
-        // it fills it and scrolls); the rows' own height until the sidebar has reported its.
+        // As tall as its rows, so that they sit in the middle, and no taller than the sidebar (then it fills it and scrolls).
         preferredHeight: side.h > 0 ? Math.min(side.count * list.rowHeight, side.h) : side.count * list.rowHeight
         dataModel: rows
         // What a row reads (a delegate reaches the app's values only through its view).
@@ -99,7 +87,6 @@ Container {
             ListItemComponent {
                 Container {
                     id: row
-                    // The person whose tile is the one shown alone.
                     property bool selected: ListItemData.tile >= 0 && ListItemData.tile == row.ListItem.view.solo
                     horizontalAlignment: HorizontalAlignment.Fill
                     preferredHeight: row.ListItem.view.rowHeight
@@ -114,7 +101,6 @@ Container {
                         layout: StackLayout {
                             orientation: LayoutOrientation.LeftToRight
                         }
-                        // Square, as our pictures are; the initial on grey while there is none.
                         Container {
                             verticalAlignment: VerticalAlignment.Center
                             preferredWidth: row.ListItem.view.pic
@@ -165,7 +151,6 @@ Container {
                             filterColor: Color.create("#aaaaaa")
                         }
                     }
-                    // The separator at the row's foot, and the lit row's line at its top.
                     Container {
                         horizontalAlignment: HorizontalAlignment.Fill
                         verticalAlignment: VerticalAlignment.Bottom

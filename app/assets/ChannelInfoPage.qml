@@ -2,16 +2,14 @@ import bb.cascades 1.4
 import bb.system 1.2
 import hyperberry 1.0
 
-// A channel's info (step 6.6h): picture, name, followers, description, and Unfollow. chat is a chat
-// list row, set right after createObject(). The page asks the engine itself (channel.info) through
-// its own ContactInfo, so the answer goes with the page.
+// chat is a chat list row, set right after createObject(). The page asks the engine itself (channel.info) through its own ContactInfo, so
+// the answer goes with the page.
 Page {
     id: page
     property variant chat
     property variant info: channel.info
     property bool loaded: info.followers !== undefined
     property bool failed: !loaded && engine.failure.cmd == "channel.info"
-    // The full size once the engine answers; the list's preview until then, or when there is no full one.
     property string picture: info.picture || (chat && chat.photo) || ""
     property bool hasPicture: picture != ""
     onChatChanged: channel.ask(chat.jid)
@@ -41,8 +39,7 @@ Page {
             onFinished: {
                 if (value == SystemUiResult.ConfirmButtonSelection) {
                     engine.request("channel.unfollow", {"chat": page.chat.jid})
-                    // This page and the chat page under it go: the chat is gone. The user lands on
-                    // whatever is below (the Channels page, or the chat list), as backToList in main.qml.
+                    // This page and the chat page under it go: the chat is gone.
                     for (var i = 0; i < 2 && nav.count() > 1; i++) {
                         var old = nav.at(nav.count() - 1)
                         nav.remove(old)
@@ -53,11 +50,10 @@ Page {
         }
     ]
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
-        // Filling: left alone it takes its content's width (ContactInfoPage, the Q20, 2026-11-30).
+        // Filling: left alone it takes its content's width.
         ScrollView {
             horizontalAlignment: HorizontalAlignment.Fill
             verticalAlignment: VerticalAlignment.Fill
@@ -85,7 +81,7 @@ Page {
                             textStyle.fontSizeValue: 300 * zoom
                             textStyle.color: Color.White
                         }
-                        // The picture opens full size on a tap, and on the Classic's trackpad: it takes the focus, dimmed (the user, 2026-11-20).
+                        // The picture opens full size on a tap, and on the Classic's trackpad: it takes the focus, dimmed.
                         ImageView {
                             id: bigPhoto
                             visible: page.hasPicture
@@ -122,8 +118,7 @@ Page {
                     Label {
                         visible: page.loaded
                         horizontalAlignment: HorizontalAlignment.Center
-                        // 0 until channel.info answers: the hidden label is still evaluated, and qsTr's
-                        // count must be a number (undefined logged an error on every open, 0.0.1.178).
+                        // 0 until channel.info answers: the hidden label is still evaluated, and qsTr's count must be a number.
                         text: qsTr("%Ln followers", "", page.info.followers || 0)
                         textStyle.textAlign: TextAlign.Center
                         textStyle.fontSize: FontSize.PercentageValue
@@ -161,7 +156,6 @@ Page {
                         horizontalAlignment: HorizontalAlignment.Fill
                         multiline: true
                         text: page.info.description || ""
-                        // Active, so a link in it can be tapped.
                         content.flags: TextContentFlag.ActiveText
                         textFormat: TextFormat.Plain
                         textStyle.base: nav.emojiStyle

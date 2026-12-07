@@ -3,15 +3,12 @@ import "errors.js" as Errors
 import "countries.js" as Countries
 import "phone.js" as Phone
 
-// Linking by pairing code (PLAN.md §7): pick the country, type the phone's number, the engine
-// returns a code, and the linking page below shows it in large type. A number typed or pasted
-// with "+" or "00" picks its own country (user, 2026-10-31).
+// A number typed or pasted with "+" or "00" picks its own country.
 Page {
     id: page
     property bool asking: false
     property string failedCmd: engine.failure.cmd || ""
     property string linkState: engine.link.state || ""
-    // The chosen country, from phone.js; the phone's region to start with.
     property variant country: Phone.byRegion(Phone.all(Countries.data, phoneLocale.language), phoneLocale.region)
     // When the picker closed: the Enter that chose a country can reach the number field too.
     property double pickedAt: 0
@@ -48,8 +45,6 @@ Page {
         })
         nav.push(picker)
     }
-    // An international number, typed or pasted: its country goes to the row above, and the
-    // field keeps the rest.
     function detect(text) {
         var t = text.replace(/^\s+/, "")
         if (t.charAt(0) != "+" && t.substr(0, 2) != "00")
@@ -75,7 +70,6 @@ Page {
     onCreationCompleted: number.requestFocus()
 
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
@@ -98,10 +92,8 @@ Page {
                 layout: StackLayout {
                     orientation: LayoutOrientation.LeftToRight
                 }
-                // The country, at the number's start (user, 2026-10-31): a box like a button,
-                // as tall as the field, that opens the picker. The Classic's trackpad reaches it: FocusPolicy.Key, not KeyAndTouch,
-                // so a touch leaves the focus (and the keyboard) in the field; lit as while pressed, and a click (Enter) opens the
-                // picker (the user, 2026-11-20).
+                // A box like a button, as tall as the field, that opens the picker. The Classic's trackpad reaches it: FocusPolicy.Key, not KeyAndTouch, so a touch
+                // leaves the focus (and the keyboard) in the field; lit as while pressed, and a click (Enter) opens the picker.
                 Container {
                     id: countryBox
                     property bool pressed: false
@@ -160,7 +152,6 @@ Page {
                 text: Errors.errorText(engine.failure)
             }
         }
-        // The wait takes the middle of the space left.
         Container {
             horizontalAlignment: HorizontalAlignment.Fill
             verticalAlignment: VerticalAlignment.Fill

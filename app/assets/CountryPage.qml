@@ -2,9 +2,7 @@ import bb.cascades 1.4
 import "countries.js" as Countries
 import "phone.js" as Phone
 
-// The linking page's country picker (step 2.3): every country with its flag and calling code,
-// in the phone's language. Typing filters by name or code; Enter takes the first match.
-// picked(country) hands the choice back.
+// Typing filters by name or code; Enter takes the first match.
 Page {
     id: page
     signal picked(variant country)
@@ -33,7 +31,6 @@ Page {
     }
 
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill

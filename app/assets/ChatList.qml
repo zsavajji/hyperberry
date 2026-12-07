@@ -2,17 +2,14 @@ import bb.cascades 1.4
 import bb.system 1.2
 import hyperberry 1.0
 
-// The rows of a chat list, for ChatsPage and ArchivedPage: the model is set by the page, which
-// takes chatTapped. The rows are C++ (ChatRows.cpp): they reach the work through the list's
-// functions and properties, and the long-press menu calls the functions.
+// The rows are C++ (ChatRows.cpp): they reach the work through the list's functions and properties, and the long-press menu calls the functions.
 ListView {
     id: list
-    // The Passport's keyboard scrolls the list (KeyboardScroll), which takes the focus for it (ChatsPage's refocus; the
-    // user, 2026-11-25: it did nothing), and on a touch too: it scrolled once, then stopped, the focus gone elsewhere. The
-    // Classic's trackpad steps through the rows as before.
+    // The Passport's keyboard scrolls the list (KeyboardScroll), which takes the focus for it, and on a touch too: it scrolled once, then stopped,
+    // the focus gone elsewhere. The Classic's trackpad steps through the rows as before.
     focusPolicy: screenWidth >= 1440 ? FocusPolicy.KeyAndTouch : FocusPolicy.Default
-    // A touch on the list still lost it the focus (the user, 2026-11-25): set by the page while it is the top one, the
-    // list takes it back a moment after a touch ends. Not once a chat opened over it: its composer has the focus then.
+    // A touch on the list still lost it the focus: set by the page while it is the top one, the list takes it back a moment after a touch ends.
+    // Not once a chat opened over it: its composer has the focus then.
     property bool refocusOnTouch: false
     onTouch: {
         if (refocusOnTouch && (event.isUp() || event.isCancel())) {
@@ -22,20 +19,17 @@ ListView {
     eventHandlers: KeyboardScroll {
         list: list
     }
-    // The shared emoji style and sizes (main.qml), set by the page.
     property variant emojiStyle
     property int bodySize
     property int smallSize
     property real textScale: settings.textScale
     property bool compact: settings.compact
-    // Bright\'s darker text (CardStyle.h).
     property bool bright: settings.theme == 1
     property string pressColor: nav.pressColor
-    // True on the Archived page, where "Archive" reads "Unarchive".
     property bool archivedList: false
     // True on the Channels page: the row's menu has Unfollow for Archive, and no pin or mute.
     property bool channelList: false
-    // The rows' Call reads it here: a list item can't see the engine context property (0.0.1.191).
+    // The rows' Call reads it here: a list item can't see the engine context property.
     property bool linked: engine.linked
     signal chatTapped(variant chat)
 
@@ -67,8 +61,7 @@ ListView {
             set(chat.jid, {"mute": 0})
         } else {
             muteDialog.jid = chat.jid
-            // Filled here: a SystemListDialog isn't a Cascades control and has no
-            // onCreationCompleted; assigning one failed the whole page (0.0.1.76).
+            // Filled here: a SystemListDialog isn't a Cascades control and has no onCreationCompleted; assigning one failed the whole page.
             if (!muteDialog.filled) {
                 muteDialog.appendItem(qsTr("8 hours"), true, true)
                 muteDialog.appendItem(qsTr("1 week"))
@@ -112,7 +105,6 @@ ListView {
                 }
             }
         },
-        // As the contact page's Delete chat: gone here, and on the main phone (chat.delete).
         SystemDialog {
             id: deleteDialog
             property string jid

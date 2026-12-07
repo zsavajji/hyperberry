@@ -1,8 +1,6 @@
 import bb.cascades 1.4
 import bb.system 1.2
 
-// The channels followed (step 6.6g): the chat list's rows and menu over channelChats, whose menu
-// has Unfollow. Opening the page asks the engine for news. There's no directory to search, so
 // Follow takes a link, which the same dialog as a tapped one asks to confirm.
 Page {
     id: page
@@ -48,7 +46,6 @@ Page {
         nav.push(chatPage)
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         layout: DockLayout {}
         horizontalAlignment: HorizontalAlignment.Fill

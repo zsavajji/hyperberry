@@ -1,7 +1,5 @@
 import bb.cascades 1.4
 
-// One column of the Passport's short Active Frame (PassportCover.qml): a kind's icon over its count, the accent when
-// there is something, quiet when 0.
 Container {
     property int count: 0
     property string icon

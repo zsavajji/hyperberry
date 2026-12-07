@@ -1,13 +1,11 @@
 import bb.cascades 1.4
 
-// Settings > Chats and Calls: saved as they change. Each lives in `settings`.
 Page {
     id: page
     titleBar: TitleBar {
         title: qsTr("Chats and Calls")
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill

@@ -1,11 +1,8 @@
 import bb.cascades 1.4
 
-// ⋮ → Contact info / Group info / Channel info, and the title bar's tap (step 5.8): the info page of a person, a
-// group or a channel, out of ChatPage.qml to keep that file short. The page sets the title (its translations
-// are the page's). Added to the menu for people, groups and channels (ActionItem has no visible).
+// The page sets the title (its translations are the page's). Added to the menu for people, groups and channels (ActionItem has no visible).
 ActionItem {
     id: action
-    // The chat page's chat (a ChatListModel row) and ChatController.
     property variant chat
     property variant chatCtl
     imageSource: "asset:///images/contacts_action.png"
@@ -24,8 +21,7 @@ ActionItem {
             source: "ChannelInfoPage.qml"
         }
     ]
-    // A person's page asks the engine itself, with a fresh row for the mute state; a group's gets the
-    // controller, so it reads what the chat page already asked for. The chat page stays under it, so
+    // A person's page asks the engine itself, with a fresh row for the mute state; a group's gets the controller. The chat page stays under it, so
     // it outlives the info page.
     function showInfo() {
         if (!chat || chat.kind == 2) {
@@ -44,10 +40,8 @@ ActionItem {
         p.ctl = chatCtl
         nav.push(p)
     }
-    // A mention's link in a message (MessageCard.cpp): the person's page, with the row built as
-    // GroupInfoPage's openPerson does: the one-to-one chat's, else one like the contact picker's.
-    // A member brings the initials and colour; for someone who isn't one (any more) the name is the
-    // link's "@name" and the tile one initial on a fixed colour.
+    // A mention's link in a message: the person's page, with the row built as GroupInfoPage's openPerson does. A member brings the initials and
+    // colour; for someone who isn't one (any more) the name is the link's "@name" and the tile one initial on a fixed colour.
     // ponytail: that tile is plain; the controller's initials() and pickColor() if it shows.
     function showPerson(jid, name) {
         var row = chats.chat(jid)

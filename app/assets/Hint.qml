@@ -1,19 +1,15 @@
 import bb.cascades 1.4
 import hyperberry 1.0
 
-// A first-time hint in the look of the BB10 lock screen's yellow tutorial hints (read off the Q10;
-// the system's own are not readable by apps, so this is redrawn): a square-cornered box nearly the
-// screen's width, #DCD427 at 95 % with a dark frame for a shadow, a white disc with an italic "i" in
-// #66661F at its left, dark text, and white double chevrons below it pointing the gesture's way.
-// The owner places it (it fills the width, so only the vertical alignment matters) and calls show(ms);
-// it hides after ms, or at a tap (dismissed), or at hide(). Sizes in the Q10's px, scaled to the screen.
+// A first-time hint in the look of the BB10 lock screen's yellow tutorial hints, redrawn: the system's own are not readable by apps. The owner places it
+// (it fills the width, so only the vertical alignment matters) and calls show(ms); it hides after ms, or at a tap (dismissed), or at hide().
+// Sizes in the Q10's px, scaled to the screen.
 Container {
     id: hint
     property string text
     // The chevrons' turn in degrees: they point up as drawn, 90 points them right (a swipe from the
     // left edge), 270 left.
     property real arrowRotation: 0
-    // The chevrons sit at the left edge instead of the middle.
     property bool arrowAtLeft: false
     signal dismissed
     visible: false
@@ -46,8 +42,7 @@ Container {
         horizontalAlignment: HorizontalAlignment.Fill
         leftPadding: hint.px(24)
         rightPadding: hint.px(24)
-        // The shadow: a darker frame, 4 px round and 2 px lower. ponytail: a soft blur would need an
-        // image; add it if the Q10 shows this one as too hard.
+        // The shadow: a darker frame. ponytail: a soft blur would need an image.
         Container {
             horizontalAlignment: HorizontalAlignment.Fill
             leftPadding: pxZoom * ui.px(4)

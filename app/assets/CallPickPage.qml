@@ -2,17 +2,13 @@ import bb.cascades 1.4
 import bb.system 1.2
 import hyperberry 1.0
 
-// Who to call in a group (step 7d.G4): its members, ours left out, ticked as NewGroupPage ticks
-// contacts, for a voice call or a video one (step 7e). Both stay off below two ticked; they ask first
-// when everyone or more than 5 are ticked. done fires once call.start is sent (a failure is worded by
-// main.qml's toast); the pusher pops.
+// Who to call in a group: its members, ours left out, ticked as NewGroupPage ticks contacts. Both calls stay off below two ticked; they ask first
+// when everyone or more than 5 are ticked. done fires once call.start is sent (a failure is worded by main.qml's toast); the pusher pops.
 Page {
     id: page
     property string chat
-    // Which call the confirm dialog is for.
     property bool pendingVideo: false
     signal done
-    // The pusher calls this before the push: chat is set first, then the members are asked for.
     function load(jid) {
         chat = jid
         picker.loadGroup(jid)
@@ -77,7 +73,6 @@ Page {
         }
     ]
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         layout: DockLayout {}
         horizontalAlignment: HorizontalAlignment.Fill
@@ -112,7 +107,6 @@ Page {
                 }
             }
             ListView {
-                // The rows reach the shared emoji style and sizes through the view, as the chat list's do.
                 property variant emojiStyle: nav.emojiStyle
                 property int bodySize: nav.bodySize
                 property int smallSize: nav.smallSize

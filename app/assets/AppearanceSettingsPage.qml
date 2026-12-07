@@ -1,13 +1,11 @@
 import bb.cascades 1.4
 
-// Settings > Appearance: saved as they change. Each lives in `settings`.
 Page {
     id: page
     titleBar: TitleBar {
         title: qsTr("Appearance")
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
@@ -35,8 +33,6 @@ Page {
                     textStyle.fontSizeValue: nav.smallSize
                     textStyle.color: ui.palette.secondaryTextOnPlain
                 }
-                // The Dark theme's page: pure black, or #181818 like Android's (the user's ask, 2026-11-19). The Bright theme has
-                // one page colour, so there it is not offered.
                 DropDown {
                     visible: settings.theme == 0
                     title: qsTr("Dark background")
