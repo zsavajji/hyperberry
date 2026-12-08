@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"mime"
 	"sort"
 	"strings"
 
@@ -64,7 +65,7 @@ func content(m *waE2E.Message) (kind int, text string, ok bool) {
 	case m.GetVideoMessage() != nil:
 		return msgVideo, m.GetVideoMessage().GetCaption(), true
 	case m.GetAudioMessage() != nil:
-		if m.GetAudioMessage().GetPTT() {
+		if isVoice(m.GetAudioMessage()) {
 			return msgVoice, "", true
 		}
 		return msgAudio, "", true
@@ -148,7 +149,7 @@ func rowFromMessage(key string, e *events.Message, senderName string) (msgRow, b
 		r.Kind, r.Text = msgNotice, "view_once"
 		return r, true
 	}
-	if a := m.GetAudioMessage(); a != nil && a.GetPTT() {
+	if a := m.GetAudioMessage(); isVoice(a) {
 		r.Duration, r.Waveform = int(a.GetSeconds()), a.GetWaveform()
 		if a.GetDirectPath() != "" {
 			info := mediaInfo{a.GetDirectPath(), a.GetMediaKey(), a.GetFileEncSHA256(), a.GetFileSHA256(),
@@ -161,6 +162,17 @@ func rowFromMessage(key string, e *events.Message, senderName string) (msgRow, b
 	fillMedia(&r, m)
 	fillExtra(&r, m)
 	return r, true
+}
+
+// isVoice: a voice note, or an Ogg Opus audio file (a forwarded or shared note sent without the
+// voice flag), which the phone's player can't decode and the voice player can.
+// ponytail: plain audio/ogg is taken for Opus; a Vorbis file without codecs=vorbis then fails to play.
+func isVoice(a *waE2E.AudioMessage) bool {
+	if a.GetPTT() {
+		return true
+	}
+	typ, params, _ := mime.ParseMediaType(a.GetMimetype())
+	return typ == "audio/opus" || typ == "audio/ogg" && params["codecs"] != "vorbis"
 }
 
 // fillMedia adds what a photo, video, sticker, document or audio file row carries (step 6.1),
@@ -185,7 +197,7 @@ func fillMedia(r *msgRow, m *waE2E.Message) {
 		d := m.GetDocumentMessage()
 		r.Thumb = d.GetJPEGThumbnail()
 		info = mediaInfo{d.GetDirectPath(), d.GetMediaKey(), d.GetFileEncSHA256(), d.GetFileSHA256(), d.GetFileLength(), d.GetMimetype()}
-	case m.GetAudioMessage() != nil && !m.GetAudioMessage().GetPTT():
+	case m.GetAudioMessage() != nil && !isVoice(m.GetAudioMessage()):
 		a := m.GetAudioMessage()
 		r.Duration = int(a.GetSeconds())
 		info = mediaInfo{a.GetDirectPath(), a.GetMediaKey(), a.GetFileEncSHA256(), a.GetFileSHA256(), a.GetFileLength(), a.GetMimetype()}
