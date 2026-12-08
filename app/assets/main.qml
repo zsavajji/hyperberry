@@ -469,6 +469,17 @@ TabbedPane {
                 viewer.start()
             }
 
+            // A received audio file in our player: path is what plays (the WAV the engine made for Ogg Opus), original the downloaded file.
+            function showAudio(path, original, title) {
+                var viewer = videoDef.createObject()
+                viewer.audio = true
+                viewer.path = path
+                viewer.original = original
+                viewer.title = title
+                push(viewer)
+                viewer.start()
+            }
+
             // An album's page (step 6.5g): members are its messages' maps, list the chat's ListView, whose
             // openMedia opens one. Here and not in the card: a list item sees no nav, and a page made by a
             // card that is recycled meanwhile would lose its bindings.

@@ -9,12 +9,20 @@ import hyperberry 1.0
 // sends them away). A GIF (a video that plays by itself) loops and has only the stock bar. path is the file's
 // absolute path, ratio its height over its width and gif the kind, set right after createObject(); start() plays it,
 // once the page is pushed. When the player can't play, the system's app gets the file, as every video did before
-// this page.
+// this page. An audio file (nav.showAudio) is the same page with no picture: the audio icon and the file's name
+// stand in its place and the bars stay; path is what plays (the engine's WAV for Ogg Opus) and original the file.
 Page {
     id: page
     property string path
     property real ratio: 0.75
     property bool gif: false
+    // An audio file: no picture, the audio icon and the file's name in its place.
+    property bool audio: false
+    // The file the system's app gets if our player fails: for audio the downloaded file, while path is the WAV the engine
+    // made. "" means path.
+    property string original: ""
+    // The file's name, shown under the icon.
+    property string title: ""
     // Read by main.qml's nav: no peeking while this page is on top, or a drag on the timeline slides the page away.
     property bool noPeek: true
     property bool handedOver: false
@@ -65,7 +73,7 @@ Page {
         console.log("chat video: " + why)
         if (!page.handedOver) {
             page.handedOver = true
-            opener.openFile(page.path)
+            opener.openFile(page.original != "" ? page.original : page.path)
         }
     }
     function toggle() {
@@ -94,6 +102,9 @@ Page {
         }
     }
     function tapped() {
+        if (page.audio) {
+            return
+        }
         if (page.barShown) {
             page.hideBar()
         } else {
@@ -133,7 +144,7 @@ Page {
         },
         MediaPlayer {
             id: player
-            videoOutput: VideoOutput.PrimaryDisplay
+            videoOutput: page.audio ? VideoOutput.None : VideoOutput.PrimaryDisplay
             windowId: surface.windowId
             windowGroupId: surface.windowGroup
             statusInterval: 250
@@ -167,7 +178,7 @@ Page {
             interval: 3000
             singleShot: true
             onTimeout: {
-                if (page.playing && !page.scrubbing) {
+                if (page.playing && !page.scrubbing && !page.audio) {
                     page.hideBar()
                 }
             }
@@ -190,8 +201,30 @@ Page {
             property real fit: Math.min(area.layoutFrame.width, area.layoutFrame.height / page.ratio)
             preferredWidth: fit
             preferredHeight: fit * page.ratio
-            visible: boundToWindow
+            visible: !page.audio && boundToWindow
             updatedProperties: WindowProperty.Size | WindowProperty.Position | WindowProperty.Visible
+        }
+        // An audio file: the audio icon and the file's name, in the middle.
+        Container {
+            visible: page.audio
+            horizontalAlignment: HorizontalAlignment.Center
+            verticalAlignment: VerticalAlignment.Center
+            leftPadding: page.side
+            rightPadding: page.side
+            ImageView {
+                horizontalAlignment: HorizontalAlignment.Center
+                preferredWidth: zoom * ui.du(24)
+                preferredHeight: zoom * ui.du(24)
+                imageSource: "asset:///images/audio.png"
+                filterColor: ui.palette.primary
+            }
+            Label {
+                horizontalAlignment: HorizontalAlignment.Center
+                multiline: true
+                text: page.title
+                textStyle.color: Color.White
+                textStyle.textAlign: TextAlign.Center
+            }
         }
         // Taps: the bars away and back. Under our bar, which takes its own.
         Container {

@@ -31,7 +31,13 @@ Page {
         if (failedCmd == "msg.delete") {
             deleteFailed.show()
         } else if (failedCmd == "voice.play") {
-            if (playerObj) playerObj.fail(engine.failure.code)
+            // ponytail: a failure names no request, so a voice note's failure while an audio file is converting is taken as the file's.
+            if (page.audioReq != "") {
+                page.audioReq = ""
+                if (!media.openFile(page.audioFile)) mediaFailed.show()
+            } else if (playerObj) {
+                playerObj.fail(engine.failure.code)
+            }
         } else if (failedCmd == "media.get") {
             if (engine.failure.code != "cancelled") {
                 mediaFailed.show()
@@ -67,6 +73,7 @@ Page {
         ctl.messages.loadingChanged.connect(page.loaded)
         ctl.messages.translateStalled.connect(page.translateStalled)
         media.ready.connect(page.mediaReady)
+        ctl.voiceReady.connect(page.audioReady)
         media.pictureEdited.connect(page.stage) // the editor's file is staged in place, the caption (the composer's text) kept
         media.openFailed.connect(mediaFailed.show)
     }
@@ -572,14 +579,31 @@ Page {
     // the ones that land.
     property real videoRatio: 0.75
     property bool videoGif: false
-    // A photo and a video open in our viewers, anything else in the system's app for its type.
+    // The voice.play request for an audio file opening in our player, and its downloaded file.
+    property string audioReq: ""
+    property string audioFile: ""
+    // A photo, a video and an audio file open in our viewers, anything else in the system's app for its type.
     function mediaReady(msgId, kind, path) {
         if (kind == "photo") {
             nav.showPhoto(path)
         } else if (kind == "video") {
             nav.showVideo(path, page.videoRatio, page.videoGif)
+        } else if (kind == "audio" || /\.(ogg|oga|opus|mp3|m4a|aac|amr|wav|flac)$/i.test(path)) {
+            page.audioFile = path
+            page.audioReq = engine.request("voice.play", {"chat": page.chat.jid, "id": msgId})
+            if (page.audioReq == "" && !media.openFile(path)) {
+                mediaFailed.show()
+            }
         } else if (!media.openFile(path)) {
             mediaFailed.show()
+        }
+    }
+    // ChatController's voiceReady: the engine's answer for the audio file, which plays in our viewer. The voice player's
+    // own replies carry other ids.
+    function audioReady(id, path) {
+        if (page.audioReq != "" && id == page.audioReq) {
+            page.audioReq = ""
+            nav.showAudio(path, page.audioFile, page.audioFile.substring(page.audioFile.lastIndexOf("/") + 1))
         }
     }
     // Called by ChatsPage once the page is pushed: every key, the first included, goes through the
