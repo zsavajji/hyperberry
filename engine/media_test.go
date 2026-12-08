@@ -1,10 +1,14 @@
 package main
 
 import (
+	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
 // decodedSecs is how long an OGG on disk plays, by decoding it.
@@ -76,6 +80,40 @@ func TestSimVoicePlay(t *testing.T) {
 	}
 	if _, err := s.handleVoicePlay([]byte(`{"chat":"` + chat + `"}`)); code(err) != "bad_request" {
 		t.Errorf("no id: %v", err)
+	}
+}
+
+func TestPlayableFile(t *testing.T) {
+	dir := t.TempDir()
+	st := &Store{nt: newNotifier(dir, waLog.Noop), log: waLog.Noop}
+	defer st.nt.close()
+	pcm := make([]int16, 48000)
+	for i := range pcm {
+		pcm[i] = int16(8000 * math.Sin(float64(i)*0.1))
+	}
+	ogg, err := encodeOpus(pcm, 48000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opus, mp3 := filepath.Join(dir, "a.ogg"), filepath.Join(dir, "b.mp3")
+	os.WriteFile(opus, ogg, 0o644)
+	os.WriteFile(mp3, []byte("ID3"+strings.Repeat("x", 100)), 0o644)
+
+	r, err := st.playableFile(dir, msgRow{ID: "a", Kind: msgDoc, MediaState: 2, Path: opus})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := r.(map[string]string)["path"]
+	b, _ := os.ReadFile(path)
+	if _, info, err := readWAV(b); filepath.Ext(path) != ".wav" || err != nil || info.rate != 48000 {
+		t.Fatalf("wav %q: %v, %v", path, info, err)
+	}
+	r, err = st.playableFile(dir, msgRow{ID: "b", Kind: msgAudio, MediaState: 2, Path: mp3})
+	if err != nil || r.(map[string]string)["path"] != mp3 {
+		t.Errorf("mp3: %v, %v", r, err)
+	}
+	if _, err := st.playableFile(dir, msgRow{ID: "c", Kind: msgDoc, Path: mp3}); code(err) != "not_found" {
+		t.Errorf("not downloaded: %v", err)
 	}
 }
 

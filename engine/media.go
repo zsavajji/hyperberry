@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -196,12 +197,15 @@ func parseVoice(req json.RawMessage) (voiceReq, error) {
 // it isn't here, notify sends the played receipt the first time one of theirs is played.
 func (st *Store) playVoice(dir string, r voiceReq, fetch, notify func(msgRow) error) (any, error) {
 	row, ok := st.row(r.Chat, r.ID)
-	if !ok || row.Kind != msgVoice {
+	if !ok || (row.Kind != msgVoice && row.Kind != msgDoc && row.Kind != msgAudio) {
 		return nil, &Error{"not_found", "no such voice note"}
 	}
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
+	}
+	if row.Kind != msgVoice {
+		return st.playableFile(dir, row)
 	}
 	ogg, wav := oggPath(dir, r.ID), cachedWAV(dir, r.ID)
 	if _, err := os.Stat(ogg); err != nil {
@@ -224,6 +228,39 @@ func (st *Store) playVoice(dir string, r voiceReq, fetch, notify func(msgRow) er
 			st.log.Warnf("played receipt: %v", err) // the phone still shows it unplayed; nothing to retry
 		}
 		st.ops <- func(t *storeTx) { t.setPlayed(r.Chat, r.ID) }
+	}
+	return map[string]string{"path": wav}, nil
+}
+
+// playableFile is voice.play for an audio file or a document in a chat (dir absolute): the
+// downloaded file as it is, or as a WAV when it is Ogg Opus, which BB10's MediaPlayer can't decode.
+// No fetch, no played receipt: only voice notes have them.
+func (st *Store) playableFile(dir string, row msgRow) (any, error) {
+	file := mediaHere(dir, row)
+	if file == "" {
+		return nil, &Error{"not_found", "the file isn't here"}
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	head := make([]byte, 36)
+	_, err = io.ReadFull(f, head)
+	f.Close()
+	if err != nil || string(head[:4]) != "OggS" || string(head[28:36]) != "OpusHead" {
+		return map[string]string{"path": file}, nil
+	}
+	wav := cachedWAV(dir, row.ID)
+	if _, err := os.Stat(wav); err != nil {
+		// ponytail: the whole .ogg is read into memory (eachOpus takes a []byte), so a very long recording costs its size in RAM; stream the reader if one shows.
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		if err := opusToWAV(data, wav); err != nil {
+			return nil, err
+		}
+		go pruneCache(dir, st.nt.cacheLimit(), wav, time.Now(), st.log)
 	}
 	return map[string]string{"path": wav}, nil
 }
