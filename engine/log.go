@@ -11,12 +11,10 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// logMax is the size of data/logs/hyperberryd.log; with its one older copy the phone keeps
-// at most twice this.
+// logMax is the size of data/logs/hyperberryd.log; with its one older copy the phone keeps at most
+// twice this.
 const logMax = 256 << 10
 
-// rotator keeps a log file under max bytes with one older copy: when a write would cross max,
-// path is renamed to path+".1" (replacing the previous one) and a new file starts.
 type rotator struct {
 	mu   sync.Mutex
 	path string
@@ -73,7 +71,6 @@ func (r *rotator) Close() error {
 	return r.f.Close()
 }
 
-// newLogger gives hypermeow's logger interface, writing readable lines to w.
 func newLogger(w io.Writer, level string) waLog.Logger {
 	lvl, err := zerolog.ParseLevel(strings.ToLower(level))
 	if err != nil {

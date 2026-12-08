@@ -2,8 +2,7 @@
 
 #include <string.h>
 
-// The stream and picture formats VideoDecoder deals in: Annex-B access units in, Qualcomm's
-// tiled NV12 out.
+// Annex-B access units in, Qualcomm's tiled NV12 out.
 
 struct Nal
 {
@@ -50,7 +49,6 @@ QList<QByteArray> VideoDecoder::splitAccessUnits(const QByteArray &d)
     return out;
 }
 
-// SPS and PPS of an access unit, start codes kept; empty if it has none.
 QByteArray VideoDecoder::parameterSets(const QByteArray &d)
 {
     QList<Nal> nals = scanNals(d);
@@ -64,7 +62,7 @@ QByteArray VideoDecoder::parameterSets(const QByteArray &d)
     return out;
 }
 
-// Qualcomm's 64x32 tile order inside a plane (found by trying; the interleave of rows 2 apart).
+// Qualcomm's 64x32 tile order inside a plane, rows interleaved two apart (found empirically).
 static size_t tilePos(size_t x, size_t y, size_t w, size_t h)
 {
     size_t f = x + (y & ~size_t(1)) * w;

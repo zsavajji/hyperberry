@@ -1,7 +1,5 @@
 import bb.cascades 1.4
 
-// The archived chats (step 5.3): the chat list's rows and menu over archivedChats, whose
-// "Unarchive" brings a chat back.
 Page {
     id: page
     attachedObjects: [
@@ -21,7 +19,6 @@ Page {
         chatPage.focusComposer()
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         layout: DockLayout {}
         horizontalAlignment: HorizontalAlignment.Fill

@@ -12,18 +12,12 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// runEngine serves the session to the UI until a signal; with sim, the simulated account
-// (sim.go) instead, unless this engine is linked.
 func runEngine(container *sqlstore.Container, dataDir string, log waLog.Logger, sim bool) {
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	// First, before anything slow: the navigator gives a headless app 6 s.
-	// The launch itself is the start; a START or a boot timer's fire sent to a running engine needs nothing. The
-	// Hub's actions wait in invokes for hubActions; the callback runs on the BPS thread, so it
-	// drops what doesn't fit.
+	// First, before anything slow: the navigator gives a headless app 6 s. The callbacks run on
+	// the BPS thread, so they drop what doesn't fit; nw is only touched there.
 	invokes := make(chan invocation, 16)
-	// The same way for the network: a change wakes one call to NetworkChanged; nw is only touched
-	// on the BPS thread.
 	netEvents := make(chan struct{}, 1)
 	var nw netWatch
 	connectNavigator(stop, func(inv invocation) {

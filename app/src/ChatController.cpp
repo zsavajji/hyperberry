@@ -18,8 +18,8 @@
 
 using namespace bb::utility::i18n;
 
-// On while recording: the idle lock minimises the app, which drops the recording (Q10,
-// 2026-11-01: a note was lost 34 s in). Checked, since the page may outlive the window at exit.
+// On while recording: the idle lock minimises the app, which drops the recording. Checked, since the page may outlive
+// the window at exit.
 static void keepAwake(bool on)
 {
     bb::cascades::Application *app = bb::cascades::Application::instance();
@@ -41,11 +41,9 @@ ChatController::ChatController(QObject *parent)
     m_idle.setSingleShot(true);
     m_idle.setInterval(25000);
     connect(&m_idle, SIGNAL(timeout()), this, SLOT(typingIdle()));
-    // WhatsApp's typing state times out on the other side: re-send "on" at most every 5 s while
-    // typing continues (step 3.2).
+    // WhatsApp's typing state times out on the other side: re-send "on" at most every 5 s while typing continues.
     m_composeRepeat.setSingleShot(true);
     m_composeRepeat.setInterval(5000);
-    // After 5 s without a key, send "off" so the other side never shows a stale "typing…".
     m_composePause.setSingleShot(true);
     m_composePause.setInterval(5000);
     connect(&m_composePause, SIGNAL(timeout()), this, SLOT(composePaused()));
@@ -54,7 +52,7 @@ ChatController::ChatController(QObject *parent)
 ChatController::~ChatController()
 {
     commitDelete(); // popping the page while the Undo toast shows still deletes
-    cancelVoice(); // a recording the page never ended: the engine drops it and the WAV
+    cancelVoice();
     if (m_engine && m_engine->connected() && !m_jid.isEmpty()) {
         QVariantMap args;
         args["chat"] = m_jid;
@@ -169,8 +167,8 @@ void ChatController::open(const QVariantMap &chat)
     connect(m_engine, SIGNAL(replied(QString, QString, QVariant)), this,
             SLOT(onReplied(QString, QString, QVariant)));
     connect(m_messages, SIGNAL(incoming()), this, SLOT(onIncoming()));
-    // From chats.db, not the row we were given: a contact from the picker has no unread, and
-    // a notification tap (step 5.1) won't either. Marked unread is -1 (step 5.3).
+    // From chats.db, not the row we were given: a contact from the picker or a notification tap has no unread. Marked
+    // unread is -1.
     m_unseen = m_messages->unread() != 0;
     m_engine->setOpenChat(m_jid);
     sendOpen();
@@ -191,8 +189,6 @@ void ChatController::onIncoming()
     markRead();
 }
 
-// A message is read only when its card can be seen: at the bottom of a chat that is on screen.
-// This is what keeps a badge from showing for a chat that's open.
 void ChatController::markRead()
 {
     if (!m_unseen || !m_atBottom || !m_engine || !m_engine->connected() || !m_engine->fullscreen())
@@ -203,10 +199,9 @@ void ChatController::markRead()
     m_engine->request("chat.read", args);
 }
 
-// Minimised: stop our typing and unsubscribe; back: subscribe again, and read what came meanwhile.
 void ChatController::onFullscreenChanged()
 {
-    // A recording doesn't survive minimising (step 4.4b); the page resets its recorder.
+    // A recording doesn't survive minimising; the page resets its recorder.
     if (m_engine && !m_engine->fullscreen() && !m_voicePath.isEmpty()) {
         cancelVoice();
         emit voiceCancelled();
@@ -232,8 +227,6 @@ void ChatController::nearTop(const QVariantList &firstVisible)
 
 bool ChatController::send(const QString &text, const QVariantList &mentions)
 {
-    // A plain text goes through the outbox, engine up or down, as WhatsApp keeps a message until it can send it; an edit
-    // needs the engine now.
     if (!m_engine || !m_outbox || (!m_engine->connected() && !m_editId.isEmpty()))
         return false;
     setComposing(false);
@@ -254,8 +247,8 @@ bool ChatController::send(const QString &text, const QVariantList &mentions)
     return true;
 }
 
-// The UI's recorder writes the WAV; the engine's voice.start only has it follow the file as it grows. So a note recorded
-// while the engine is down is recorded all the same, and voice.send, which takes a complete WAV, goes through the outbox.
+// The UI's recorder writes the WAV; the engine's voice.start only has it follow the file as it grows. voice.send takes a
+// complete WAV.
 QString ChatController::startVoice()
 {
     if (!m_engine)
@@ -324,7 +317,7 @@ void ChatController::reply(const QVariantMap &msg)
     else
         m_replyName = m_name;
     m_replyText = msg["text"].toString();
-    if (m_replyText.isEmpty()) // a photo or file with no caption has its summary (MediaData)
+    if (m_replyText.isEmpty())
         m_replyText = msg.value("summary", msg["label"]).toString();
     emit replyChanged();
 }
@@ -374,10 +367,8 @@ void ChatController::undoDelete()
     m_pending.clear();
 }
 
-// A committed id stays hidden for the page's life, so the card doesn't flash back before the
-// engine's msgs event removes it.
-// ponytail: with the engine down the request fails and the card stays hidden until the page is
-// reopened; the failure shows in engine.failure.
+// A committed id stays hidden for the page's life, so the card doesn't flash back before the engine's msgs event removes it.
+// ponytail: with the engine down the request fails and the card stays hidden until the page is reopened.
 void ChatController::commitDelete()
 {
     if (m_pending.isEmpty())
@@ -386,7 +377,7 @@ void ChatController::commitDelete()
         QVariantList ids;
         foreach (const QString &id, m_pending) {
             if (m_outbox->has(id))
-                m_outbox->remove(id, true); // never sent, and not to be: nothing to delete
+                m_outbox->remove(id, true);
             else
                 ids << id;
         }
@@ -436,41 +427,9 @@ void ChatController::retrySending(const QString &id)
     m_engine->request("msg.retry", args);
 }
 
-void ChatController::composing(const QString &text)
-{
-    if (text.isEmpty()) {
-        setComposing(false);
-        return;
-    }
-    if (!m_composing || !m_composeRepeat.isActive())
-        setComposing(true);
-    m_composePause.start();
-}
-
 void ChatController::composePaused()
 {
     setComposing(false);
-}
-
-void ChatController::setComposing(bool on)
-{
-    QVariantMap args;
-    args["chat"] = m_jid;
-    args["on"] = on;
-    if (on) {
-        if (m_engine && m_engine->connected())
-            m_engine->request("chat.typing", args);
-        m_composing = true;
-        m_composeRepeat.start();
-        return;
-    }
-    if (!m_composing)
-        return;
-    m_composing = false;
-    m_composeRepeat.stop();
-    m_composePause.stop();
-    if (m_engine && m_engine->connected())
-        m_engine->request("chat.typing", args);
 }
 
 void ChatController::sendOpen()
@@ -480,8 +439,7 @@ void ChatController::sendOpen()
     m_engine->request("chat.open", args);
 }
 
-// An engine restart loses the presence subscription, and at a cold start the first chat.open
-// failed with no_engine.
+// An engine restart loses the presence subscription, and at a cold start the first chat.open fails with no_engine.
 void ChatController::onConnected()
 {
     if (m_engine && m_engine->connected()) {
@@ -491,58 +449,7 @@ void ChatController::onConnected()
     }
 }
 
-void ChatController::setTyping(const QString &text)
-{
-    if (text == m_typing)
-        return;
-    m_typing = text;
-    emit statusChanged();
-}
-
-// ponytail: in a group only the last one typing shows; keep a set of names if it matters.
-void ChatController::onTyping(const QString &chat, const QString &who, bool on, bool voice)
-{
-    if (chat != m_jid)
-        return;
-    if (!on) {
-        m_idle.stop();
-        setTyping(QString());
-        return;
-    }
-    m_idle.start();
-    if (m_group)
-        setTyping(voice ? tr("%1 is recording audio…").arg(who) : tr("%1 is typing…").arg(who));
-    else
-        setTyping(voice ? tr("recording audio…") : tr("typing…"));
-}
-
 void ChatController::typingIdle()
 {
     setTyping(QString());
-}
-
-// A group's status line is "N participants", set when group.info arrives.
-void ChatController::onPresence(const QString &chat, bool online, qint64 lastSeen)
-{
-    if (chat != m_jid || m_group)
-        return;
-    QString text;
-    if (online) {
-        text = tr("online");
-    } else if (lastSeen > 0) {
-        const QLocale locale = m_region.locale();
-        const QDateTime when = QDateTime::fromTime_t(lastSeen);
-        const QString time = locale.toString(when.time(), timeFormat(locale, DateFormat::Short));
-        const int age = when.date().daysTo(QDate::currentDate());
-        if (age == 0)
-            text = tr("last seen today at %1").arg(time);
-        else if (age == 1)
-            text = tr("last seen yesterday at %1").arg(time);
-        else
-            text = tr("last seen %1 at %2").arg(locale.toString(when.date(), QLocale::ShortFormat), time);
-    }
-    if (text != m_presence) {
-        m_presence = text;
-        emit statusChanged();
-    }
 }

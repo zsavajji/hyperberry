@@ -41,7 +41,6 @@ func (f *photoFake) got() []string {
 	return append([]string(nil), f.calls...)
 }
 
-// newPic is what a download does: the file of picture id at dst(id).
 func newPic(dst func(string) string, id string) string {
 	p := dst(id)
 	os.MkdirAll(filepath.Dir(p), 0o755)
@@ -65,7 +64,6 @@ func newPhotoTest(t *testing.T) (*photoQueue, *Store, *photoFake, *conn) {
 	return newPhotoQueue(st, func() photoFetch { return f.fetch }), st, f, ts.login(t)
 }
 
-// addChat writes a chat, with last_ts ts, and returns when the op has run.
 func addChat(st *Store, key string, kind int, ts int64) {
 	done := make(chan struct{})
 	st.ops <- func(t *storeTx) {
@@ -134,9 +132,8 @@ func TestPhotoPreview(t *testing.T) {
 	q, st, f, c := newPhotoTest(t)
 	key := "111@lid"
 	addChat(st, key, chatUser, 1)
-	next(t, c, "chats") // the chat's own
+	next(t, c, "chats")
 
-	// A new picture: its file, the column, and a chats event.
 	f.reply = func(_ int, _ types.JID, _ string, dst func(string) string) (string, error) {
 		return newPic(dst, "7"), nil
 	}
@@ -150,7 +147,6 @@ func TestPhotoPreview(t *testing.T) {
 		t.Errorf("chats event: %v", m)
 	}
 
-	// Unchanged: it is asked with the stored ID, and nothing moves.
 	f.reply = func(int, types.JID, string, func(string) string) (string, error) { return "", nil }
 	q.add(key)
 	waitIdle(t, q)
@@ -159,7 +155,6 @@ func TestPhotoPreview(t *testing.T) {
 		t.Error("an unchanged picture moved")
 	}
 
-	// A new one replaces the file and the old one goes.
 	f.reply = func(_ int, _ types.JID, _ string, dst func(string) string) (string, error) {
 		return newPic(dst, "8"), nil
 	}
@@ -171,7 +166,6 @@ func TestPhotoPreview(t *testing.T) {
 	}
 	waitGone(t, p7)
 
-	// A file that went missing is asked for from scratch.
 	os.Remove(p8)
 	q.add(key)
 	waitIdle(t, q)
@@ -179,7 +173,6 @@ func TestPhotoPreview(t *testing.T) {
 		t.Errorf("after the file went: %q, file %v", got, exists(p8))
 	}
 
-	// Hidden: the column clears and the file goes. So does not set, even wrapped.
 	f.reply = func(int, types.JID, string, func(string) string) (string, error) {
 		return "", fmt.Errorf("query: %w", whatsmeow.ErrProfilePictureUnauthorized)
 	}
@@ -217,8 +210,6 @@ func TestPhotoMembers(t *testing.T) {
 		return []participant{{JID: "1@lid"}, {JID: "2@lid"}, {JID: "3@lid"}, {JID: "4@lid", Me: true}}
 	}
 
-	// A member with a chat has the chat's picture and is not asked; ours is the profile's. The
-	// others are asked once each, in order, and a picture is announced, a lack of one is not.
 	me := newPic(func(string) string { return profilePath(st.srv.dir) }, "")
 	ps := group()
 	q.members(ps)
@@ -235,7 +226,6 @@ func TestPhotoMembers(t *testing.T) {
 		t.Error("the none mark: for the member with no picture only")
 	}
 
-	// Again right away: the files answer, nobody is asked.
 	ps = group()
 	q.members(ps)
 	waitIdle(t, q)
@@ -244,7 +234,6 @@ func TestPhotoMembers(t *testing.T) {
 		t.Errorf("cached: %q, %q", ps[1].Photo, ps[2].Photo)
 	}
 
-	// A week on they are asked again, with the stored ID; an unchanged picture is renewed, not announced.
 	old := time.Now().Add(-memberPhotoAge - time.Hour)
 	os.Chtimes(p9, old, old)
 	os.Chtimes(q.memberNone("3@lid"), old, old)
@@ -263,7 +252,7 @@ func TestPhotoMembers(t *testing.T) {
 	if _, seen := q.memberCache("3@lid"); time.Since(seen) > time.Minute {
 		t.Error("the none mark wasn't renewed")
 	}
-	(*photoQueue)(nil).members(group()) // a Session built bare has none
+	(*photoQueue)(nil).members(group())
 }
 
 func TestPhotoQueue(t *testing.T) {
@@ -278,8 +267,6 @@ func TestPhotoQueue(t *testing.T) {
 		addChat(st, k, c.kind, c.ts)
 	}
 
-	// Queued jids are asked once, one request at a time; chats that don't exist, or that
-	// aren't a person, a group or a channel, are never asked.
 	gate := make(chan struct{})
 	f.reply = func(n int, _ types.JID, _ string, _ func(string) string) (string, error) {
 		if n == 1 {
@@ -303,7 +290,6 @@ func TestPhotoQueue(t *testing.T) {
 		t.Errorf("%d requests ran at once", f.max)
 	}
 
-	// A round asks the people, groups and channels, the newest chat first.
 	f.mu.Lock()
 	f.calls = nil
 	f.mu.Unlock()
@@ -341,7 +327,7 @@ func TestPhotoConnectedGap(t *testing.T) {
 	q.connected()
 	waitCalls(t, f, 1)
 	waitIdle(t, q)
-	q.connected() // too soon after the last
+	q.connected()
 	time.Sleep(100 * time.Millisecond)
 	waitIdle(t, q)
 	wantCalls(t, f, "a@lid[]")
@@ -351,7 +337,7 @@ func TestPhotoConnectedGap(t *testing.T) {
 	q.connected()
 	waitCalls(t, f, 2)
 	waitIdle(t, q)
-	(*photoQueue)(nil).connected() // a Session built bare has none
+	(*photoQueue)(nil).connected()
 	(*photoQueue)(nil).add("x")
 }
 
@@ -414,8 +400,6 @@ func TestUnlinkWipesPhotos(t *testing.T) {
 	waitGone(t, q.dir)
 }
 
-// The address book's rows carry the picture a member would have: the chat's, else the fetched one, and a missing one is
-// fetched and announced.
 func TestContactPhotos(t *testing.T) {
 	q, st, f, c := newPhotoTest(t)
 	addChat(st, "1@lid", chatUser, 1)
@@ -433,5 +417,5 @@ func TestContactPhotos(t *testing.T) {
 	if m := next(t, c, "photo"); m["jid"] != "2@lid" {
 		t.Errorf("photo event %v, want one for the contact with no chat", m)
 	}
-	withPhotos(nil, out) // a bare Session has no queue
+	withPhotos(nil, out)
 }

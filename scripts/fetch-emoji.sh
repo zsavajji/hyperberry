@@ -1,12 +1,11 @@
 #!/bin/sh
-# Fetches Google's Noto Color Emoji (PLAN.md §7) into build/emoji/, pinned to a release commit
-# and checked by sha256, then derives HyperBerry's font from it (scripts/build-emoji-font.py)
-# into app/assets/fonts/, beside the font's OFL license, and one PNG per emoji into
-# app/assets/emoji/ for the picker. Nothing here is committed. Does no work when the derived
-# font is newer than its inputs and the PNGs exist.
+# Fetches Google's Noto Color Emoji into build/emoji/, pinned to a release commit and checked by sha256,
+# then derives HyperBerry's font from it (scripts/build-emoji-font.py) into app/assets/fonts/ and one PNG
+# per emoji into app/assets/emoji/. Does no work when the derived font is newer than its inputs and the
+# PNGs exist.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-# googlefonts/noto-emoji v2026-09-24-unicode18_0: font revision 2.057, Unicode 18.0.
+# googlefonts/noto-emoji release unicode18_0: font revision 2.057, Unicode 18.0.
 URL=https://raw.githubusercontent.com/googlefonts/noto-emoji/e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e/2D/fonts
 SRC=$ROOT/build/emoji
 DIR=$ROOT/app/assets/fonts
@@ -20,7 +19,7 @@ fetch() { # <name> <sha256> [base URL, default the noto-emoji one]
 }
 fetch NotoColorEmoji.ttf 15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d8fdd6cc44
 fetch LICENSE 6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2
-# The picker's table (scripts/gen-emoji.py) comes from Unicode's list of the same version.
+# The picker's table comes from Unicode's list of the same version.
 fetch emoji-test.txt 8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a https://www.unicode.org/Public/18.0.0/emoji
 cp "$SRC/LICENSE" "$DIR/NotoColorEmoji-LICENSE.txt"
 

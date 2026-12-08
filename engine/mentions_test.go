@@ -31,9 +31,9 @@ func TestMentionWire(t *testing.T) {
 	ms := []mention{
 		{"55@lid", "Anna"}, {"99887766@lid", "Anna Lee"}, // the longer name must win at "@Anna Lee"
 		{"4915700000002@s.whatsapp.net", "Bob"},
-		{"", "Me"},              // ours has no jid: stays text
-		{"not a jid@@@", "Zed"}, // a bad one is skipped
-		{"77@lid", "Gone"},      // no longer in the text
+		{"", "Me"},
+		{"not a jid@@@", "Zed"},
+		{"77@lid", "Gone"},
 	}
 	wire, jids := mentionWire("hi @Anna Lee, @Anna and @Bob @Me @Zed", ms)
 	if want := "hi @99887766, @55 and @4915700000002 @Me @Zed"; wire != want {
@@ -66,12 +66,10 @@ func TestWithMentions(t *testing.T) {
 	}
 }
 
-// A received mention shows the person's name, in the row, the chat preview and an edit; the row's
-// extra lists who, with the key their page opens by ("" for us).
 func TestLiveMention(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)
-	tx.st, st.backlog = st, map[string]bool{} // a backlog only notes the chat, which is all a test needs
+	tx.st, st.backlog = st, map[string]bool{}
 	ctx := context.Background()
 	group := types.NewJID("120363000000000001", types.GroupServer)
 	bob := types.NewJID("4915700000002", types.DefaultUserServer)
@@ -89,7 +87,6 @@ func TestLiveMention(t *testing.T) {
 			ContextInfo: &waE2E.ContextInfo{MentionedJID: jids}}}
 	}
 
-	// anna by LID, us by phone number, a stranger by LID, and one whose "@" isn't in the text.
 	st.message(ctx, tx, cli, msg("M1", text("hi @99887766 @4915700000009 @555 bye",
 		"99887766@lid", "4915700000009@s.whatsapp.net", "555@lid", "777@lid")))
 	var got, extra string
@@ -105,7 +102,6 @@ func TestLiveMention(t *testing.T) {
 		t.Errorf("preview %q", p)
 	}
 
-	// No mentions: nothing changes, and a text that merely looks like one is left alone.
 	st.message(ctx, tx, cli, msg("M2", &waE2E.Message{Conversation: proto.String("mail me @99887766")}))
 	tx.tx.QueryRow("SELECT text FROM messages WHERE id = 'M2'").Scan(&got)
 	if got != "mail me @99887766" {

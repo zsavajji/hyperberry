@@ -27,9 +27,8 @@
 using namespace bb::cascades;
 
 namespace {
-// The QML file's name: the translations of ChatRow.qml's strings (hyperberry_it.ts) apply.
+// The QML files' names (ChatRow, and CallRow for the Calls tab): the translations of their strings apply.
 const char *const kContext = "ChatRow";
-// The same for CallRow.qml's, the Calls tab's row.
 const char *const kCallContext = "CallRow";
 
 void setItem(ActionItem *item, const char *title, const char *icon, const char *context = kContext)
@@ -53,7 +52,7 @@ VisualNode *ChatRows::createItem(ListView *list, const QString &type)
             qWarning("chat rows: the list has no textScaleChanged");
         if (!connect(list, SIGNAL(compactChanged()), this, SIGNAL(itemUpdatesNeeded())))
             qWarning("chat rows: the list has no compactChanged");
-        // A theme switch too: the colours are set, not bound (Bright's stayed on Dark, the user, 2026-11-17).
+        // A theme switch too: the colours are set, not bound.
         if (!connect(list, SIGNAL(brightChanged()), this, SIGNAL(itemUpdatesNeeded())))
             qWarning("chat rows: the list has no brightChanged");
     }
@@ -88,20 +87,16 @@ ChatRow::ChatRow(ListView *list)
     , m_openItem(0)
     , m_deleteItem(0)
 {
-    // The row's own node and its root: a list item is as wide as its content unless it fills.
+    // A list item is as wide as its content unless it fills.
     setHorizontalAlignment(HorizontalAlignment::Fill);
     m_root = new Container();
     m_root->setHorizontalAlignment(HorizontalAlignment::Fill);
 
-    // The row, its tile and the initials grow with the text size, so a row keeps Normal's
-    // proportions: at 140 % the two lines filled the 9.4 du row edge to edge (Q10, 2026-11-01). Their
-    // sizes are set by show().
     m_row = new Container();
     m_row->setHorizontalAlignment(HorizontalAlignment::Fill);
     m_row->setLayout(Card::across());
 
-    // The chat's picture (the engine's preview file, chat.photo) over the initials tile. The file's
-    // name has the picture's id, so a new picture is a new path and reloads.
+    // The picture over the initials tile. The file's name has the picture's id, so a new picture is a new path and reloads.
     m_tile = new Container();
     m_tile->setVerticalAlignment(VerticalAlignment::Center);
     m_tile->setLayout(new DockLayout());
@@ -131,14 +126,11 @@ ChatRow::ChatRow(ListView *list)
     m_mute = new ImageView();
     m_mute->setVerticalAlignment(VerticalAlignment::Center);
     m_mute->setImageSource(Card::url("asset:///images/mute.png"));
-    // 27 px images, the Q20's size; on the Passport pxZoom times that, as its du are (the user, 2026-11-25: the pin, the mute
-    // and the ticks were small there).
+    // 27 px images, the Q20's size; on the Passport pxZoom times that, as its du are.
     if (Card::pxZoom() != 1) {
         m_pin->setPreferredSize(27 * Card::pxZoom(), 27 * Card::pxZoom());
         m_mute->setPreferredSize(27 * Card::pxZoom(), 27 * Card::pxZoom());
     }
-    // Grows with the text size, as the name and preview do (MessageCard.cpp's time); its size is
-    // set by show().
     m_time = new Label();
     m_time->setVerticalAlignment(VerticalAlignment::Center);
     m_time->textStyle()->setBase(SystemDefaults::TextStyles::smallText());
@@ -150,7 +142,6 @@ ChatRow::ChatRow(ListView *list)
 
     Container *bottom = new Container();
     bottom->setLayout(Card::across());
-    // Our last message's state (docs/protocol.md): sending, sent, delivered, read.
     m_ticks = new ImageView();
     m_ticks->setVerticalAlignment(VerticalAlignment::Center);
     m_ticks->setRightMargin(0);
@@ -162,11 +153,8 @@ ChatRow::ChatRow(ListView *list)
     m_bang->textStyle()->setColor(Card::color("#FF3333"));
     m_preview = new Label();
     m_preview->setVerticalAlignment(VerticalAlignment::Center);
-    // Closer to the ticks than Cascades' default gap (about 20 px between labels): the user's, Q10,
-    // 2026-11-02.
     m_preview->setLeftMargin(Card::du(m_ui, 1));
     Card::quota(m_preview, 1);
-    // The unread count, grey while muted, as WhatsApp does.
     m_badge = new Container();
     m_badge->setVerticalAlignment(VerticalAlignment::Center);
     m_badge->setLeftPadding(Card::du(m_ui, 0.8));
@@ -175,7 +163,7 @@ ChatRow::ChatRow(ListView *list)
     m_count->textStyle()->setBase(SystemDefaults::TextStyles::smallText());
     m_count->textStyle()->setFontWeight(FontWeight::Bold);
     m_badge->add(m_count);
-    // Marked unread (-1): a dot in the badge's place, no number.
+    // Marked unread (-1): a dot in the badge's place.
     m_dot = new Container();
     m_dot->setVerticalAlignment(VerticalAlignment::Center);
     m_dot->setLeftMargin(Card::du(m_ui, 0.8));
@@ -199,9 +187,8 @@ ChatRow::ChatRow(ListView *list)
     m_root->add(m_sep);
     setRoot(m_root);
 
-    // The long-press menu (step 5.3): the work is the list's. The actions are made at the first
-    // populating, which comes just before it opens, and their titles set at each: ActionItem has no
-    // visible, so each follows the row's state.
+    // The actions are made at the first populating, which comes just before the menu opens, and their titles set at each:
+    // ActionItem has no visible, so each follows the row's state.
     m_menu = new ActionSet();
     addActionSet(m_menu);
     ContextMenuHandler *handler = new ContextMenuHandler(this);
@@ -210,7 +197,6 @@ ChatRow::ChatRow(ListView *list)
             SLOT(onPopulating()));
 }
 
-// Everything the chat, the text size and the theme's colours decide, set again on each recycle.
 void ChatRow::show(const QVariantMap &chat)
 {
     m_chat = chat;
@@ -224,9 +210,8 @@ void ChatRow::show(const QVariantMap &chat)
     const bool out = flag("out");
     const int state = m_chat.value("state").toInt();
 
-    // What only the text size and the interface decide, set again when they change (a recycle
-    // keeps it), as MessageCard::restyle does. Normal (the user's ask, 2026-11-17): a bigger picture and more room around it, the text as
-    // Compact's, which is the 9.4 du row from before.
+    // What only the text size and the interface decide, set again when they change (a recycle keeps it). Normal: a bigger
+    // picture and more room around it, the text as Compact's.
     if (!m_styled || scale != m_scale || compact != m_compact) {
         m_styled = true;
         m_scale = scale;
@@ -238,10 +223,9 @@ void ChatRow::show(const QVariantMap &chat)
         m_col->setLeftMargin(Card::du(m_ui, side));
         m_row->setMinHeight(Card::du(m_ui, (compact ? 9.4 : 11.4) * scale));
         m_tile->setPreferredSize(Card::du(m_ui, tile * scale), Card::du(m_ui, tile * scale));
-        Card::style(m_initials, m_list, qRound(118 * scale)); // no zoom either, as Tengram's
+        Card::style(m_initials, m_list, qRound(118 * scale));
         m_initials->textStyle()->setColor(Color::White);
-        // The text takes no Passport zoom, as Tengram's: with it, it was bigger than Tengram's there (the user,
-        // 2026-11-25). The row and the tile keep it, which makes them Tengram's sizes.
+        // The text takes no Passport zoom; the row and the tile keep it.
         Card::style(m_name, m_list, qRound(115 * scale));
         m_time->textStyle()->setFontSizeValue(qRound(100 * scale));
         Card::style(m_preview, m_list, qRound(90 * scale));
@@ -249,8 +233,6 @@ void ChatRow::show(const QVariantMap &chat)
 
     paintBackground();
 
-    // The tile: the picture, or the initials on the chat's colour. Given the picture again only
-    // when it changed, as a binding would.
     m_tile->setBackground(Card::color(str("color")));
     const QString photo = str("photo");
     if (photo != m_photoPath) {
@@ -262,7 +244,7 @@ void ChatRow::show(const QVariantMap &chat)
     m_initials->setText(str("initials"));
 
     m_name->setText(str("name"));
-    // Bright's darker text; Dark's the system's own, as before (textOnPlain is dark there: the rows sit on the page).
+    // Bright's darker text; Dark's the system's own (textOnPlain is dark there: the rows sit on the page).
     if (Card::bright(m_list))
         m_name->textStyle()->setColor(Card::text(m_list, m_ui));
     else
@@ -286,10 +268,8 @@ void ChatRow::show(const QVariantMap &chat)
     }
     m_bang->setVisible(out && state == 4);
 
-    // Without U+20E3, a keycap's frame, as the message card's body (MessageCard.cpp). A call's row
-    // has what the call was there, red when missed.
+    // Without U+20E3, a keycap's frame, as the message card's body.
     m_preview->textStyle()->setColor(m_calls && flag("missed") ? Card::color("#FF3333") : quiet);
-    // WhatsApp's styles show in the preview as in the message (Markup.h); a line without any stays plain.
     const QString line = m_calls ? str("detail") : Card::noKeycaps(str("preview"));
     const QString html = m_calls ? QString() : Markup::html(line);
     m_preview->setTextFormat(html.isEmpty() ? TextFormat::Plain : TextFormat::Html);
@@ -305,11 +285,10 @@ void ChatRow::show(const QVariantMap &chat)
     m_dot->setVisible(unread < 0);
     m_dot->setBackground(badge);
 
-    // Bright's #F0F0F0 vanished on the white page (the user, Q20, 2026-11-17): a step darker there, as main.qml's lineColor.
+    // Bright's #F0F0F0 vanished on the white page: a step darker there.
     m_sep->setBackground(Card::bright(m_list) ? Card::color("#D0D0D0") : palette->plain());
 }
 
-// Pressed: the page's pressColor, else none (QML had Color.Transparent).
 void ChatRow::paintBackground()
 {
     if (m_pressed)
@@ -351,8 +330,7 @@ void ChatRow::makeActions()
         setItem(m_openItem, "Open chat", "file:///usr/share/icons/bb_action_sendtextmessage.png", kCallContext);
         return;
     }
-    // Call (the user's ask, 2026-11-07): a person's chat only; greyed for the others, since an
-    // ActionItem can't hide.
+    // Call: a person's chat only; greyed for the others, since an ActionItem can't hide.
     m_callItem = action(SLOT(onCall()));
     setItem(m_callItem, "Call", "file:///usr/share/icons/ic_phone.png");
     m_readItem = action(SLOT(onRead()));
@@ -360,7 +338,7 @@ void ChatRow::makeActions()
     m_muteItem = action(SLOT(onMute()));
     m_translateItem = action(SLOT(onTranslate()));
     m_archiveItem = action(SLOT(onArchive()));
-    // Delete chat, asked first by the list (the user, 2026-11-26): the system puts it last.
+    // The system puts a DeleteActionItem last.
     m_deleteItem = new DeleteActionItem();
     m_deleteItem->setTitle(Card::tr(kContext, "Delete chat"));
     connect(m_deleteItem, SIGNAL(triggered()), this, SLOT(onDelete()));

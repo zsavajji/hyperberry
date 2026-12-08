@@ -11,9 +11,8 @@ import (
 	"github.com/purpshell/meowcaller"
 )
 
-// Video in calls (step 7c.2, docs/protocol2.md "Video in calls"): meowcaller carries H.264 access
-// units; the camera, the encoder, the decoder and the screen are the UI's. The video link is the
-// audio link's twin: a loopback connection with its own hello, here carrying 16-byte-headed records.
+// meowcaller carries H.264 access units; camera, codec and screen are the UI's. The video link is a
+// loopback connection like the audio link, with its own hello, carrying 16-byte-headed records.
 
 const (
 	vHeader = 16
@@ -66,7 +65,6 @@ func (cs *callState) videoBody(m map[string]any) {
 	m["video"], m["videoOurs"], m["videoTheirs"], m["videoAsked"], m["orientation"] = f.video, f.ours, f.theirs, f.asked, f.orient
 }
 
-// kind is the row's text for a call that had video: call -> video_call, missed_call -> missed_video_call.
 func (cs *callState) kind(base string) string {
 	if cs.vid.f.video {
 		if base == "call" {
@@ -77,7 +75,6 @@ func (cs *callState) kind(base string) string {
 	return base
 }
 
-// videoChanged sends the `call` event again if its video fields changed.
 func (c *Calls) videoChanged(cs *callState) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -92,8 +89,8 @@ func (c *Calls) hookVideo(cs *callState) {
 	cs.vid.t0 = time.Now()
 	cs.vid.read(cs)
 	if cs.group {
-		// A group's frames come by sender (calls_tiles.go). On a goroutine of its own, as OnGroupState
-		// in hook: meowcaller may call back inline, and groupFrame takes c.mu, which our caller holds.
+		// On its own goroutine: meowcaller may call back inline, and groupFrame takes c.mu, which our
+		// caller holds.
 		go cs.call.OnParticipantVideoFrame(func(f meowcaller.ParticipantVideoFrame) { c.groupFrame(cs, f) })
 		go c.sweepTiles(cs, tileSweep)
 	} else {
@@ -107,10 +104,9 @@ func (c *Calls) hookVideo(cs *callState) {
 	})
 }
 
-// peerVideo follows the peer's <video> stanzas. The peer turning its video on is accepted at once,
-// ours staying off (the user's call, 2026-11-08: see theirs, start ours by hand); WhatsApp also
-// withdraws a request nobody answers within ~5 s (state 0, on the Q10). Only when that accept
-// fails does the UI ask ("asked"); any other state clears it (cancelled, rejected, or on already).
+// peerVideo: the peer's video is accepted at once with ours off, as WhatsApp withdraws a request
+// unanswered within ~5 s (state 0). Only a failed accept makes the UI ask ("asked"); any other
+// state clears it.
 func (c *Calls) peerVideo(cs *callState, v meowcaller.VideoState) {
 	c.log.Infof("call %s: peer video state %d (active %v, upgrade %v, orientation %d)", cs.id, v.Raw, v.Active, v.Upgrade, v.Orientation)
 	if v.Upgrade {
@@ -170,9 +166,8 @@ func (s videoSink) SetOrientation(o int) {
 	}
 }
 
-// SetAllowance is meowcaller reading the peer's PRST, about every 5 s: the UI's camera steps its size
-// and bit rate by it. Every one goes on, so a link that opens later has one within seconds. The log
-// has the first of the call and each that moved by a quarter or more from the one logged.
+// SetAllowance gets the peer's PRST about every 5 s; the UI's camera steps size and bit rate by it.
+// Each one is forwarded, so a link opened later has one within seconds.
 func (s videoSink) SetAllowance(bps uint32) {
 	if l := s.cs.vid.link.Load(); l != nil {
 		l.sendNewest(vRecord(vTarget, 0, 0, 0, binary.LittleEndian.AppendUint32(nil, bps)))
@@ -183,7 +178,6 @@ func (s videoSink) SetAllowance(bps uint32) {
 	}
 }
 
-// allowanceMoved is whether bps is the first allowance (last is 0) or 25 % or more from last.
 func allowanceMoved(last, bps uint32) bool {
 	d := int64(bps) - int64(last)
 	if d < 0 {
@@ -234,8 +228,8 @@ func (l *audioLink) sendNewest(b []byte) {
 	}
 }
 
-// frameDuration is the time a frame lasts, from the timestamps (µs) of it and the one before.
-// ponytail: a gap over 1 s (the camera paused) or a step back counts as one frame step.
+// frameDuration is a frame's length from its µs timestamp and the previous one.
+// ponytail: a gap over 1 s or a step back counts as one 15 fps step; use the camera's rate if that shows.
 func frameDuration(prev, ts int64, have bool) time.Duration {
 	if !have || ts <= prev || ts-prev > 1e6 {
 		return frameStep
@@ -269,8 +263,8 @@ func (c *Calls) readVideo(cs *callState, l *audioLink) {
 		}
 		switch hdr[4] {
 		case vKeyReq:
-			// In a group call the tile is in the flags' high byte, and its sender is asked (7e V1). A
-			// 1:1 call's peer SSRC isn't known here: meowcaller asks by itself when packets go missing.
+			// In a group call the tile is in the flags' high byte. A 1:1 call's peer SSRC isn't known
+			// here: meowcaller asks by itself when packets go missing.
 			if cs.group {
 				c.tileKeyframe(cs, int(binary.LittleEndian.Uint16(hdr[6:])>>8))
 			} else {

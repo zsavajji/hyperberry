@@ -6,8 +6,7 @@ import (
 	"fmt"
 )
 
-// wavInfo describes a WAV as found, for the log: what the phone's recorder writes is
-// measured, not assumed (PLAN.md §7).
+// wavInfo describes a WAV as found, for the log.
 type wavInfo struct {
 	format, channels, rate, bits int
 }
@@ -16,9 +15,8 @@ func (w wavInfo) String() string {
 	return fmt.Sprintf("format %#x, %d Hz, %d ch, %d bit", w.format, w.rate, w.channels, w.bits)
 }
 
-// readWAV returns a WAV's 16-bit PCM mixed down to mono. A data chunk whose size is missing
-// or too big (a recording that wasn't finalised) runs to the end of the file, and an odd
-// trailing byte is dropped.
+// readWAV returns a WAV's 16-bit PCM mixed down to mono. A data chunk whose size is missing or too big
+// (a recording that wasn't finalised) runs to the end of the file, and an odd trailing byte is dropped.
 func readWAV(b []byte) ([]int16, wavInfo, error) {
 	var info wavInfo
 	if len(b) < 12 || string(b[:4]) != "RIFF" || string(b[8:12]) != "WAVE" {
@@ -48,7 +46,6 @@ func readWAV(b []byte) ([]int16, wavInfo, error) {
 	return nil, info, errors.New("wav: no data chunk")
 }
 
-// parseFmt reads a fmt chunk's body of 16 bytes or more.
 func parseFmt(b []byte) (info wavInfo) {
 	info.format = int(binary.LittleEndian.Uint16(b))
 	info.channels = int(binary.LittleEndian.Uint16(b[2:]))
@@ -60,7 +57,6 @@ func parseFmt(b []byte) (info wavInfo) {
 	return
 }
 
-// mixMono mixes whole 16-bit frames of PCM down to mono; a partial frame at the end is ignored.
 func mixMono(b []byte, channels int) []int16 {
 	pcm := make([]int16, len(b)/(2*channels))
 	for i := range pcm {
@@ -73,7 +69,6 @@ func mixMono(b []byte, channels int) []int16 {
 	return pcm
 }
 
-// writeWAV makes a mono 16-bit PCM WAV.
 func writeWAV(pcm []int16, rate int) []byte {
 	b := append(make([]byte, 0, 44+2*len(pcm)), wavHeader(len(pcm), rate)...)
 	for _, s := range pcm {
@@ -82,7 +77,6 @@ func writeWAV(pcm []int16, rate int) []byte {
 	return b
 }
 
-// wavHeader is the 44 bytes before a mono 16-bit WAV's samples.
 func wavHeader(samples, rate int) []byte {
 	b := make([]byte, 44)
 	copy(b, "RIFF")
@@ -100,9 +94,7 @@ func wavHeader(samples, rate int) []byte {
 	return b
 }
 
-// opusRate returns PCM at a rate libopus takes: as it is, or resampled to 48 kHz.
-// ponytail: linear interpolation, fine for speech going up to 48 kHz; a windowed-sinc
-// resampler if a recorder ever hands over a rate above 48 kHz.
+// ponytail: linear interpolation, fine for speech going up to 48 kHz; a windowed-sinc resampler for a rate above 48 kHz.
 func opusRate(pcm []int16, rate int) ([]int16, int) {
 	switch rate {
 	case 8000, 12000, 16000, 24000, 48000:
@@ -128,12 +120,10 @@ func opusRate(pcm []int16, rate int) ([]int16, int) {
 // waveFrame is the peak window: 10 ms at 48 kHz.
 const waveFrame = 480
 
-// waveTracker keeps the peak of each frame as PCM goes by, so a long note isn't held as PCM.
-// ponytail: 6,000 ints a minute at 48 kHz (an hour is 3 MB); fold the frames into fewer
-// buckets as they come if notes ever run that long.
+// ponytail: 6,000 ints a minute at 48 kHz (an hour is 3 MB); fold the frames into fewer buckets if notes run that long.
 type waveTracker struct {
 	peaks []int
-	n     int // samples in the last frame
+	n     int
 }
 
 func (w *waveTracker) Add(pcm []int16) {
@@ -154,8 +144,7 @@ func abs(v int) int {
 	return v
 }
 
-// Result is the 64 values of a voice note, 0 to 100 against the loudest (to verify against the
-// main phone's bubble in step 4.3). Fewer than 64 frames are stretched over them.
+// Result is the 64 values of a voice note, 0 to 100 against the loudest. Fewer than 64 frames are stretched over them.
 func (w *waveTracker) Result() []byte {
 	most, n := 1, len(w.peaks)
 	for _, p := range w.peaks {

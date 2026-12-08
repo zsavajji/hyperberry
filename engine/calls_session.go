@@ -15,14 +15,11 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// The calls' ties to the session (step 7.2): meowcaller on each client, and the seams of Calls
-// filled from the live client.
-
-// callDropGrace is how long the connection to WhatsApp may be down before the live call ends
-// (offline). ponytail: 15 s is a guess; hypermeow's first reconnects come within seconds.
+// callDropGrace is how long the WhatsApp connection may be down before the live call ends (offline).
+// ponytail: 15 s is a guess (hypermeow reconnects within seconds); tune it from real drops.
 var callDropGrace = 15 * time.Second
 
-// logWriter lets meowcaller's zerolog write into the engine's log, at the level it was given.
+// logWriter feeds meowcaller's zerolog output into the engine's log.
 type logWriter struct{ log waLog.Logger }
 
 func (w logWriter) Write(p []byte) (int, error) {
@@ -36,7 +33,7 @@ func meowcallerLog(log waLog.Logger) zerolog.Logger {
 	return zerolog.New(cw).Level(zerolog.InfoLevel)
 }
 
-// networkChanged moves live calls' media to the new network at once (phase7b.md 7b.5).
+// networkChanged moves live calls' media to the new network at once.
 func (s *Session) networkChanged() {
 	if mc := s.mc.Load(); mc != nil {
 		s.log.Infof("network changed")
@@ -44,7 +41,6 @@ func (s *Session) networkChanged() {
 	}
 }
 
-// initCalls makes the Calls of this session.
 func (s *Session) initCalls() {
 	c := newCalls(s.store, s.srv, s.log.Sub("calls"))
 	c.ready = s.callReady
@@ -85,8 +81,7 @@ func (s *Session) initCalls() {
 
 // callsOn puts meowcaller on a new client. It must come before the client connects.
 func (s *Session) callsOn(cli *whatsmeow.Client) {
-	// 248-254 recorded meowcaller's diagnostics, key material included, for the group calls'
-	// audio (7d); what they left goes.
+	// Leftover meowcaller diagnostics hold key material.
 	os.RemoveAll(filepath.Join(s.srv.dir, "logs", "calldiag"))
 	mc := meowcaller.NewClient(cli, meowcaller.WithLogger(meowcallerLog(s.log.Sub("meowcaller"))))
 	mc.OnIncomingCall(func(call *meowcaller.Call) {
@@ -103,8 +98,7 @@ func (s *Session) callsOn(cli *whatsmeow.Client) {
 	s.mc.Store(mc)
 }
 
-// callReady checks that chat can be called, and gives the name: the person's, or the group's
-// stored one.
+// callReady checks that chat can be called and gives its name: the person's, or the group's stored one.
 func (s *Session) callReady(chat string) (string, error) {
 	cli, jid, err := s.linked(chat)
 	if err != nil {
@@ -130,9 +124,8 @@ func (s *Session) callReady(chat string) (string, error) {
 	return displayName(ctx, cli, jid, types.EmptyJID), nil
 }
 
-// storedChatName is the name chats.db holds for chat. A group with no chat (since 238 a joined
-// group gets one only with a message) is asked of WhatsApp, so a call's Hub item and new chat
-// have its subject; "" if neither knows.
+// storedChatName is the name chats.db holds for chat. A group with no chat row (a joined group gets
+// one only with a message) is asked of WhatsApp; "" if neither knows.
 func (s *Session) storedChatName(chat string) (name string) {
 	s.store.runOp(func(t *storeTx) { t.tx.QueryRow("SELECT name FROM chats WHERE jid = ?", chat).Scan(&name) })
 	if jid, err := types.ParseJID(chat); name == "" && err == nil && jid.Server == types.GroupServer {

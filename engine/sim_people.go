@@ -9,7 +9,6 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// handleGroupInfo answers group.info with made-up members, after a round trip.
 func (s *Sim) handleGroupInfo(req json.RawMessage) (any, error) {
 	var r struct{ Chat string }
 	json.Unmarshal(req, &r)
@@ -52,7 +51,6 @@ func (s *Sim) handleGroupInfo(req json.RawMessage) (any, error) {
 	return out, nil
 }
 
-// handleGroupParticipants accepts any change after a round trip.
 // ponytail: the sim's members are made up per group.info, so the list doesn't change; keep
 // per-group members if the sim must show adds and removes.
 func (s *Sim) handleGroupParticipants(req json.RawMessage) (any, error) {
@@ -63,8 +61,7 @@ func (s *Sim) handleGroupParticipants(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// handleContactInfo answers contact.info after a round trip: Anna is in every group, Marco in
-// the band's, the rest in none.
+// Anna is in every group, Marco in the band's, the rest in none.
 func (s *Sim) handleContactInfo(req json.RawMessage) (any, error) {
 	var r struct{ Chat string }
 	json.Unmarshal(req, &r)
@@ -89,7 +86,7 @@ func (s *Sim) handleContactInfo(req json.RawMessage) (any, error) {
 	if i == 0 {
 		out.About = "Out for pizza 🍕"
 	}
-	if i == 8 { // the plumber is a business: hours Monday to Friday, a split Saturday, open all Sunday
+	if i == 8 {
 		out.Business = &businessInfo{Name: "Idraulica Ferri", Category: "Home Improvement",
 			Description: "Pipes, boilers, emergencies.", Address: "Via Roma 12, Vicenza",
 			Email: "info@example.com", Websites: []string{"https://example.com"}}
@@ -107,11 +104,9 @@ func (s *Sim) handleContactInfo(req json.RawMessage) (any, error) {
 	return out, nil
 }
 
-// simStrangers are in the address book but have no chat yet.
 var simStrangers = []string{"Alessandro Romano", "Beatrice Conti", "Federico Marino", "Ilaria Costa",
 	"Matteo Ricci", "Noemi Bruno", "Valentina Moretti", "Zia Rosa 🌹"}
 
-// simBook is the made-up address book: every named 1:1 chat, and the strangers.
 func simBook() []contact {
 	book := []contact{}
 	for _, c := range simChats {
@@ -125,7 +120,6 @@ func simBook() []contact {
 	return book
 }
 
-// simBookName is a contact's name, "" when the book doesn't have the key.
 func simBookName(jid string) string {
 	for _, c := range simBook() {
 		if c.JID == jid {
@@ -135,7 +129,6 @@ func simBookName(jid string) string {
 	return ""
 }
 
-// handleContacts answers contacts.list. No delay: the real one reads a local store.
 func (s *Sim) handleContacts(json.RawMessage) (any, error) {
 	if err := s.ready(); err != nil {
 		return nil, err
@@ -145,6 +138,6 @@ func (s *Sim) handleContacts(json.RawMessage) (any, error) {
 	return book, nil
 }
 
-// handleBook answers contacts.book with ok and keeps nothing: the sim's people have made-up
-// numbers. Not handleLogged, which would put the whole address book in the log.
+// Keeps nothing: the sim's people have made-up numbers. Not handleLogged, which would put the
+// whole address book in the log.
 func (s *Sim) handleBook(json.RawMessage) (any, error) { return nil, nil }

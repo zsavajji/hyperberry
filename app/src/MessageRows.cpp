@@ -27,16 +27,11 @@
 
 using namespace bb::utility::i18n;
 
-// The chats.db side of MessageModel, out of MessageModel.cpp to keep that file short: the
-// connection, the query and the reading of one row into a Msg.
-
-// The connection ChatListModel opens, read-only: only the engine writes chats.db.
 static const char *const kDb = "chats";
 
-// The three QUOTED are the quoted message's out, sender and sender_name, by its primary key. The
-// reactions columns are the message's reactions, all and ours (sender '' is us); the engine makes
-// that table when it migrates chats.db, before the UI reads it. The last two are a sticker's name and
-// whether it is one of the favourites (sticker_faves, also the engine's).
+// The three QUOTED are the quoted message's out, sender and sender_name, by its primary key. The reactions
+// columns are the message's reactions, all and ours (sender '' is us); the engine makes that table when it
+// migrates chats.db, before the UI reads it. The last two are a sticker's name and whether it is a favourite.
 #define QUOTED(col) "(SELECT " col " FROM messages q WHERE q.chat = messages.chat AND q.id = messages.quote_id)"
 static const char *const kColumns = "rowid, id, ts, out, state, sender, sender_name, kind, "
                                     "text, quote_preview, edited, deleted, "
@@ -47,8 +42,6 @@ static const char *const kColumns = "rowid, id, ts, out, state, sender, sender_n
                                     "tr, tr_lang, tr_from, sticker, "
                                     "EXISTS(SELECT 1 FROM sticker_faves f WHERE f.hash = messages.sticker)";
 #undef QUOTED
-// How many columns that is: read() takes them as a list, so a row that isn't in chats.db (an outbox entry's) is read the
-// same way.
 static const int kColumnCount = 34;
 
 static QVariantList columns(QSqlQuery &q)
@@ -72,14 +65,13 @@ MessageModel::Msg MessageModel::read(const QVariantList &q)
     const int kind = q.value(7).toInt();
     m.kind = kind;
     m.who = q.value(5).isNull() ? q.value(6).toString() : q.value(5).toString();
-    m.data["readOnly"] = m_chat.endsWith("@newsletter"); // a channel: no reply, reaction, delete or vote (step 6.6g)
-    m.data["album"] = QVariantList(); // MessageModel::albumData fills it for an album; never undefined in QML
-    m.data["outbox"] = false; // pending() says true: the engine has no such row yet, so its menu offers what needs none
+    m.data["readOnly"] = m_chat.endsWith("@newsletter");  // a channel: no reply, reaction, delete or vote
+    m.data["album"] = QVariantList();  // MessageModel::albumData fills it for an album
+    m.data["outbox"] = false;  // pending() says true: the engine has no such row yet, so its menu offers what needs none
     const QString text = q.value(8).toString();
     const bool deleted = q.value(11).toInt() != 0;
     const QLocale &locale = m_locale;
     const QString time = locale.toString(when.time(), m_clock);
-    // The wording of kinds 6, 7 and 9 to 14 (kind 6 and 13 are service lines).
     QString label, shown = text;
     const QVariantMap extra = MessageKinds::parse(q.value(26).toString());
     m.service = MessageKinds::fill(kind, m_chat, m.id, text, extra, out,
@@ -87,14 +79,11 @@ MessageModel::Msg MessageModel::read(const QVariantList &q)
     if (m.service) {
         m.data["text"] = shown;
         m.data["bigEmoji"] = 0;
-        m.data["html"] = QString(); // set on every row (below too), so QML never reads undefined
+        m.data["html"] = QString();
         return m;
     }
-    // Photos, videos, stickers, audio files and documents are drawn by MediaBubble: no label, and a
-    // document's text (its name) is the bubble's. A caption stays in the text.
     if (kind == 5 && !deleted && q.value(17).toInt() == 1)
-        Sticker::fetch(m_engine, m_chat, m.id, m_asked); // a history sticker, asked once per page
-    // Covered until a tap takes the cover off (unspoil), for as long as this chat stays open.
+        Sticker::fetch(m_engine, m_chat, m.id, m_asked);
     const bool covered = m.data["spoiler"].toBool() && !deleted && !m_revealed.contains(m.id);
     m.data["spoiler"] = covered;
     if (MediaData::fill(m.data, m.id, deleted ? 0 : kind, text, q.value(19).toByteArray(),
@@ -116,13 +105,10 @@ MessageModel::Msg MessageModel::read(const QVariantList &q)
     m.data["state"] = q.value(4).toInt();
     m.data["edited"] = q.value(10).toInt() != 0;
     m.data["starred"] = q.value(27).toInt() != 0;
-    // A sticker's name, which the menu's favourite action needs, and whether it is a favourite (the card's menu says which).
     m.data["sticker"] = q.value(32).toString();
     m.data["fave"] = q.value(33).toInt() != 0;
     m.data["deleted"] = deleted;
-    // Translate (docs/plan/translate.md): texts and captions. An incoming one in a chat with a language shows its
-    // translation once the engine has written it for that language; until then it wants one (wantTr), which is asked for
-    // when the list draws the row (data()).
+    // An incoming text in a chat with a language shows its translation once the engine has written it; until then it wants one (wantTr).
     const QString trLang = q.value(30).toString();
     const bool canTranslate = !deleted && (kind == 0 || kind == 1 || kind == 2) && !text.isEmpty();
     const bool translated = canTranslate && !out && !m_translate.isEmpty() && trLang == m_translate
@@ -133,7 +119,6 @@ MessageModel::Msg MessageModel::read(const QVariantList &q)
     m.data["original"] = translated ? text : QString();
     if (translated)
         shown = q.value(29).toString();
-    // The chip under the card: up to three different emoji, and how many reactions there are.
     const QStringList all = deleted ? QStringList() : q.value(24).toString().split(' ', QString::SkipEmptyParts);
     QStringList kinds;
     foreach (const QString &e, all) {
@@ -148,15 +133,12 @@ MessageModel::Msg MessageModel::read(const QVariantList &q)
     const int state = q.value(4).toInt();
     m.data["revocable"] = out && !deleted && state >= 1 && state <= 3
                           && m_now - m.ts < 60 * 3600;
-    // Edit: our own sent text or caption (a photo's or video's), inside WhatsApp's 15 minutes (the server allows 20).
+    // Edit: our own sent text or caption, inside WhatsApp's 15 minutes (the server allows 20).
     m.data["editable"] = out && !deleted && (kind == 0 || ((kind == 1 || kind == 2) && !text.isEmpty())) && state >= 1 && state <= 3
                          && m_now - m.ts < 15 * 60;
-    // Forward: what the engine sends again (text, photo, video, voice, document, sticker, audio file); a
-    // media row of ours waits for its upload (sending) and isn't one that failed.
     const bool media = kind == 1 || kind == 2 || kind == 3 || kind == 4 || kind == 5 || kind == 8;
     m.data["forwardable"] = !deleted && (kind == 0 || media) && !(out && media && (state == 0 || state == 4));
     m.data["time"] = time;
-    // The long-press menu's title: the day in full and the time.
     m.data["stamp"] = longDay(when.date(), locale) + ", " + time;
     m.data["label"] = label;
     const bool voice = kind == 3 && !deleted;
@@ -174,10 +156,9 @@ MessageModel::Msg MessageModel::read(const QVariantList &q)
     }
     m.data["text"] = shown;
     m.data["bigEmoji"] = kind == 0 && !deleted ? bigEmoji(shown) : 0; // 1 to 3 emoji alone: MessageCard draws them big
-    // The same text with its mentions linked, "" for none (MessageKinds::html).
     m.data["html"] = MessageKinds::html(shown, extra, out);
     m.data["quote"] = q.value(9).toString();
-    m.data["quoteId"] = q.value(28).toString(); // a tap on the quote jumps to it
+    m.data["quoteId"] = q.value(28).toString();
     m.data["sender"] = sender;
     QString color;
     if (!sender.isEmpty()) {
@@ -185,9 +166,9 @@ MessageModel::Msg MessageModel::read(const QVariantList &q)
         color = pickColor(key, kSenders, kSenderCount);
     }
     m.data["senderColor"] = color;
-    // In groups a quote says whose message it was, in that person's colour; ours is "You", in
-    // the primary colour (quoteColor ""). ponytail: only when the quoted message is in
-    // chats.db; store ContextInfo's participant (a quote_sender column) if older quotes need it.
+    // In groups a quote says whose message it was, in that person's colour; ours is "You", in the primary
+    // colour (quoteColor ""). ponytail: only when the quoted message is in chats.db; store ContextInfo's
+    // participant (a quote_sender column) if older quotes need it.
     QString quoteName, quoteColor;
     if (m_group && !q.value(9).toString().isEmpty() && !q.value(12).isNull()) {
         if (q.value(12).toInt() != 0) {
@@ -200,8 +181,7 @@ MessageModel::Msg MessageModel::read(const QVariantList &q)
     }
     m.data["quoteName"] = quoteName;
     m.data["quoteColor"] = quoteColor;
-    // A reply to a story, or a like on one of ours (docs/protocol.md, Story quotes): the quote shows the story's picture
-    // and a tap on it plays the story. An Image even when empty, so a recycled card never keeps another row's.
+    // An Image even when empty, so a recycled card never keeps another row's.
     bool storyQuote = false;
     QString storyPoster;
     QByteArray storyThumb;
@@ -219,7 +199,6 @@ MessageModel::Msg MessageModel::read(const QVariantList &q)
 
 static QSqlDatabase database();
 
-// The language incoming messages are shown in, "" for off (and when chats.db has no such row).
 QString MessageModel::readTranslate() const
 {
     QSqlDatabase db = database();
@@ -231,9 +210,7 @@ QString MessageModel::readTranslate() const
     return q.exec() && q.next() ? q.value(0).toString() : QString();
 }
 
-// A row the list draws that still wants its translation is queued, once, and the queue goes out 200 ms later, so a
-// screenful is one request. Only what is drawn is asked for: the list asks data() for the rows on screen and the few it
-// keeps ready around them, and a whole page at once kept the service busy.
+// Only what is drawn is asked for, and the queue goes out 200 ms later: a whole page at once kept the service busy.
 void MessageModel::wantTranslation(const Msg &m)
 {
     if (!m.data.value("wantTr").toBool() || m_askedTr.contains(m.id) || m_toTranslate.contains(m.id))
@@ -243,9 +220,8 @@ void MessageModel::wantTranslation(const Msg &m)
         m_trSoon.start(200);
 }
 
-// What wantTranslation queued goes to the engine in requests of at most 200 ids. The engine
-// writes each translation as it lands and says so with a msgs event, which reads the row again,
-// now with its tr_lang: nothing is queued twice. A failure forgets the ids (onFailed); one timer retries.
+// What wantTranslation queued goes to the engine in requests of at most 200 ids. The engine's msgs event for
+// each translation reads the row again, now with its tr_lang: nothing is queued twice.
 void MessageModel::askTranslate()
 {
     QStringList ids = m_toTranslate;
@@ -271,7 +247,6 @@ void MessageModel::askTranslate()
     }
 }
 
-// A day's long name is asked once, not once per message of that day.
 QString MessageModel::longDay(const QDate &date, const QLocale &locale)
 {
     const int day = date.toJulianDay();
@@ -283,8 +258,7 @@ QString MessageModel::longDay(const QDate &date, const QLocale &locale)
     return label;
 }
 
-// The read-only connection, opened on first use. Not open before the first link: the engine
-// hasn't made chats.db yet.
+// Opened on first use, not before the first link: the engine hasn't made chats.db yet.
 static QSqlDatabase database()
 {
     QSqlDatabase db = QSqlDatabase::database(kDb, false);
@@ -298,7 +272,6 @@ static QSqlDatabase database()
     return db;
 }
 
-// The chat's unread count in chats.db, 0 when it has no row (a contact with no chat yet).
 int MessageModel::unread() const
 {
     QSqlDatabase db = database();
@@ -310,7 +283,6 @@ int MessageModel::unread() const
     return q.exec() && q.next() ? q.value(0).toInt() : 0;
 }
 
-// The times select would read, with no row built: what deciding a page's size needs.
 QList<qint64> MessageModel::pageTimes(const QString &where, const QVariantList &args, int limit)
 {
     QList<qint64> times;
@@ -330,8 +302,6 @@ QList<qint64> MessageModel::pageTimes(const QString &where, const QVariantList &
     return times;
 }
 
-// Runs the messages query of this chat: "where" adds conditions on top of chat = ?, args are
-// bound after it. Newest first, then reversed to the order the list shows.
 QList<MessageModel::Msg> MessageModel::select(const QString &where, const QVariantList &args,
                                               int limit)
 {
@@ -355,7 +325,6 @@ QList<MessageModel::Msg> MessageModel::select(const QString &where, const QVaria
     return rows;
 }
 
-// The locale, the clock and the time that read() takes the rows' times and limits from, as of now.
 void MessageModel::tick()
 {
     m_locale = m_region.locale();
@@ -363,7 +332,6 @@ void MessageModel::tick()
     m_now = QDateTime::currentDateTime().toTime_t();
 }
 
-// One row of any chat, as read() takes it; empty when there is none.
 QVariantList MessageModel::rowValues(const QString &chat, const QString &id)
 {
     QSqlDatabase db = database();
@@ -388,8 +356,6 @@ static int wavSeconds(const QString &path)
     return rate ? int(file.size() / rate) : 0;
 }
 
-// Where a sticker's file is on the phone, "" when it isn't: a downloaded message's, else the copy stickers.file made, named
-// by the hash's hex (the engine's stickerFile).
 static QString stickerFile(const QString &hash)
 {
     QStringList paths;
@@ -412,14 +378,10 @@ static QString stickerFile(const QString &hash)
     return QString();
 }
 
-// The rows of this chat's outbox, as the engine will have them in chats.db once it takes the sends (docs/protocol.md): ours,
-// sending, state 0, made by read() from the columns of kColumns, so every key a card reads is set. db is the loaded rows of
-// chats.db: an entry whose id is among them is the engine's already, and its row shows instead. Of each kind:
-// msg.send and story.reply are a text (the story reply's quote of the story, and mentions' links, wait for the engine's
-// row); media.send is a photo (the thumbnail, size and caption it carries), a video, an audio file or a document by its
-// extension, with the file's size; voice.send is a voice row with the WAV and its length; sticker.send a sticker row with its
-// file, a text "Sticker" when the file isn't on the phone; poll.create a poll row with its question and options; msg.forward
-// the source's row with the new id.
+// The chat's outbox rows, as the engine will have them in chats.db: ours, sending, state 0, made by read(). db
+// is the loaded rows of chats.db: an entry whose id is among them is the engine's already, and shows instead.
+// A story reply's quote and mentions' links wait for the engine's row; a sticker whose file isn't here is a
+// text "Sticker".
 // ponytail: a voice row has a flat waveform, and plays only once the engine has it (voice.play wants its row).
 QList<MessageModel::Msg> MessageModel::pending(const QList<Msg> &db)
 {
@@ -489,7 +451,6 @@ QList<MessageModel::Msg> MessageModel::pending(const QList<Msg> &db)
                 bb::data::JsonDataAccess().saveToBuffer(extra, &json);
                 v[26] = QString::fromUtf8(json);
             }
-            // A quote of a loaded row: its preview, and whose it was for a group's quote name.
             const QString quote = a["quote"].toString();
             foreach (const Msg &m, db) {
                 if (m.id != quote)

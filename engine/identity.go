@@ -7,9 +7,8 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// chatKey returns the chats.db key for a chat: groups, broadcasts and newsletters as they are;
-// a person by their LID when hypermeow knows it (it learns mappings from history, messages and
-// groups by itself, and announces none), so phone-number and LID addressing share one row.
+// chatKey keys a person by LID when hypermeow knows it (it learns mappings by itself and announces
+// none), so phone-number and LID addressing share one row.
 func chatKey(ctx context.Context, tx *storeTx, lids store.LIDStore, chat, alt types.JID) string {
 	chat = chat.ToNonAD()
 	if chat.Server != types.DefaultUserServer {
@@ -26,8 +25,6 @@ func chatKey(ctx context.Context, tx *storeTx, lids store.LIDStore, chat, alt ty
 	return lid.String()
 }
 
-// mergeChat folds the phone-number row into the LID row: their messages, reactions and votes, unread
-// count, name, flags and last message. It does nothing when there is no phone-number row.
 func mergeChat(tx *storeTx, from, to string) {
 	if !tx.hasChat(from) {
 		return
@@ -53,7 +50,7 @@ FROM (SELECT * FROM chats WHERE jid = ?1) AS f WHERE chats.jid = ?2`, from, to)
 	tx.chats[from], tx.chats[to] = true, true
 }
 
-// sweep merges every phone-number chat whose LID has become known since it was written.
+// sweep merges the phone-number chats whose LID is now known.
 func sweep(ctx context.Context, tx *storeTx, lids store.LIDStore) {
 	rows, err := tx.tx.Query("SELECT jid FROM chats WHERE jid LIKE '%@' || ?", types.DefaultUserServer)
 	if err != nil {

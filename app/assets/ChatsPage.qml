@@ -1,16 +1,11 @@
 import bb.cascades 1.4
 import bb.system 1.2
 
-// The chat list (PLAN.md §7, step 2.4): chats.db's chats under date headers, drawn by
-// ChatListModel (the context property chats) before the engine answers.
 Page {
     id: page
-    // The new chat page while it's open, so picking can remove it from the stack.
     property variant picker
-    // The new group page while it's open, so creating can remove it from the stack.
     property variant groupPage
-    // The filter field is over the list. The letter shortcuts are off meanwhile, or they would
-    // eat the letters typed into it (bb10-pitfalls).
+    // The filter field is over the list: the letter shortcuts are off meanwhile, or they would eat the letters typed into it.
     property bool searching: false
     attachedObjects: [
         ComponentDefinition {
@@ -42,8 +37,7 @@ Page {
         }
     ]
     actions: [
-        // On the bar (the user's ask, 2026-11-17): Search left of New chat, New group right of it;
-        // the on-bar actions take the sides in the order they are declared.
+        // The on-bar actions take the sides in the order they are declared.
         ActionItem {
             title: qsTr("Search")
             imageSource: "asset:///images/search.png"
@@ -110,9 +104,8 @@ Page {
             onTriggered: nav.push(channelsDef.createObject())
         }
     ]
-    // The Passport's keyboard scrolls the list (ChatList.qml): it takes the focus when the page is the top one, and again
-    // when the page that was over it is gone (main.qml's onPopTransitionEnded), which may have kept it till then. Not
-    // while the filter field is open: Enter hands it the focus.
+    // The Passport's keyboard scrolls the list (ChatList.qml): it takes the focus when the page is the top one, and again when the page that was
+    // over it is gone (main.qml's onPopTransitionEnded), which may have kept it till then. Not while the filter field is open: Enter hands it the focus.
     function refocus() {
         if (screenWidth >= 1440 && !searching) list.requestFocus()
     }
@@ -126,7 +119,6 @@ Page {
         chatPage.focusComposer()
         return chatPage
     }
-    // Search again with text in the field goes back to typing; with none, it closes.
     function toggleSearch() {
         if (!searching) {
             searching = true
@@ -150,9 +142,7 @@ Page {
     }
     function chatPicked(chat) {
         openChat(chat)
-        // The picker goes out from under the chat, so Back returns to the list, as in WhatsApp.
-        // destroy() is deferred, so destroying the page whose signal is running is safe;
-        // main.qml's show() removes and destroys pages the same way.
+        // destroy() is deferred, so destroying the page whose signal is running is safe.
         var old = picker
         picker = null
         nav.remove(old)
@@ -165,8 +155,7 @@ Page {
         groupPage.focusName()
     }
     function groupCreated(jid, refused) {
-        // Out from under the chat, as chatPicked does the picker; the engine has the chat in
-        // chats.db before it replies, so main.qml opens it.
+        // The engine has the chat in chats.db before it replies, so main.qml opens it.
         var old = groupPage
         groupPage = null
         nav.remove(old)
@@ -179,18 +168,15 @@ Page {
     }
     titleBar: TitleBar {
         title: engine.connected && engine.conn == "ready" ? qsTr("Chats") : qsTr("Connecting…")
-        // Sticky: a bar that scrolls away resizes the list on every frame, and laying out rows
-        // that hold several of our font's emoji again each frame made scrolling lag (Q10,
-        // 2026-10-31).
+        // Sticky: a bar that scrolls away resizes the list on every frame, and laying out rows that hold several of our font's emoji again each
+        // frame made scrolling lag.
         scrollBehavior: TitleBarScrollBehavior.Sticky
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
-        // The field and a ✕ that closes it in one tap: the Q10 has no Escape, and the menu's
-        // Search was the only other way out (Q10, 2026-11-01).
+        // The Q10 has no Escape, and the menu's Search was the only other way out: hence the ✕.
         Container {
             visible: page.searching
             horizontalAlignment: HorizontalAlignment.Fill
@@ -211,8 +197,8 @@ Page {
                     backgroundVisible: settings.theme != 1
                     hintText: qsTr("Search chats")
                     input.submitKey: SubmitKey.Search
-                    // On the Passport Enter hands the focus to the list, so the keyboard's swipes scroll it (KeyboardScroll; the
-                    // field keeps its touches); a tap on the field takes it back (the user, 2026-11-25).
+                    // On the Passport Enter hands the focus to the list, so the keyboard's swipes scroll it (KeyboardScroll; the field keeps its touches); a tap
+                    // on the field takes it back.
                     input.onSubmitted: {
                         if (screenWidth >= 1440) list.requestFocus()
                     }
@@ -226,8 +212,8 @@ Page {
                     }
                 }
             }
-            // A touch target the size of an action column (9 du), the ✕ as the reply bar's. The Classic's trackpad reaches it:
-            // it takes the focus, lit as the pressed colour, and a click (Enter) closes the search (the user, 2026-11-20).
+            // A touch target the size of an action column (9 du). The Classic's trackpad reaches it: it takes the focus, lit as the pressed colour, and a
+            // click (Enter) closes the search.
             Container {
                 id: closeBtn
                 verticalAlignment: VerticalAlignment.Center
@@ -267,8 +253,8 @@ Page {
                 emojiStyle: nav.emojiStyle
                 bodySize: nav.bodySize
                 smallSize: nav.smallSize
-                // A search ends at its result (the user, 2026-11-28): the field closes and empties, so Back from the chat
-                // finds the whole list. Before the chat opens: the field going after it would take the composer's focus.
+                // A search ends at its result: the field closes and empties, so Back from the chat finds the whole list. Before the chat opens: the field
+                // going after it would take the composer's focus.
                 onChatTapped: {
                     if (page.searching) {
                         page.closeSearch()
@@ -276,8 +262,7 @@ Page {
                     page.openChat(chat)
                 }
             }
-            // The wait for a new link's chats is on the linking page (main.qml), so an empty list
-            // here is an account with no chats, and shows nothing (the user's, 2026-11-01).
+            // The wait for a new link's chats is on the linking page (main.qml), so an empty list here is an account with no chats.
             Label {
                 visible: chats.empty && page.searching
                 horizontalAlignment: HorizontalAlignment.Center

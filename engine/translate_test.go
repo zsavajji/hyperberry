@@ -15,14 +15,12 @@ import (
 	"testing"
 )
 
-// stub answers every request with status and body, and keeps the last request's shape.
 type stub struct {
 	*httptest.Server
 	method, path, query, ctype, auth, key, ua, body string
 	n                                               atomic.Int32
 }
 
-// resetCool forgets every service's pause: a test that provokes a 429 must not hold back the next one.
 func resetCool() {
 	coolMu.Lock()
 	cools = map[string]*cool{}
@@ -99,7 +97,6 @@ func TestChunkText(t *testing.T) {
 			t.Errorf("%q/%d: %q, want %q", c.in, c.max, got, c.want)
 		}
 	}
-	// Long text: several requests, in order, joined.
 	var n atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
@@ -130,7 +127,6 @@ func TestTranslateDeepL(t *testing.T) {
 		free.ctype != "application/json" || free.body != `{"target_lang":"IT","text":["Hello"]}` || pro.n.Load() != 0 {
 		t.Errorf("free request: %+v", free)
 	}
-	// The paid key goes to the paid host; en and pt get a variant.
 	if out, _, err = translateText(ctx, transSettings{provider: "deepl", deeplKey: "abc"}, "Hallo", "en"); err != nil || out != "Hello" {
 		t.Fatalf("pro: %q %v", out, err)
 	}
@@ -190,7 +186,6 @@ func TestTranslateLibre(t *testing.T) {
 	}
 }
 
-// No letter: nothing is sent. Already in the target: the translation is empty.
 func TestTranslateNoLetterAndSameLanguage(t *testing.T) {
 	s := newStub(t, 200, `[[["Hello"]],null,"EN-us"]`)
 	defer func(u string) { googleURL = u }(googleURL)
@@ -282,7 +277,6 @@ func TestMsgTranslate(t *testing.T) {
 		t.Error("a voice note was translated")
 	}
 
-	// A cache hit asks nobody; another language does.
 	seen = nil
 	if _, err := ask(`"1","2"`); err != nil || len(seen) != 0 {
 		t.Errorf("cache: %v, requests %v", err, seen)
@@ -291,7 +285,6 @@ func TestMsgTranslate(t *testing.T) {
 		t.Errorf("another language: %v, requests %v", err, seen)
 	}
 
-	// A chat with a language keeps its rows in it: the dialog's other language is answered, not written.
 	done0 := make(chan bool)
 	st.ops <- func(tx *storeTx) {
 		tx.exec("INSERT OR IGNORE INTO chats(jid, kind) VALUES(?, 0)", chat)
@@ -312,7 +305,6 @@ func TestMsgTranslate(t *testing.T) {
 	st.ops <- func(tx *storeTx) { tx.exec("UPDATE chats SET translate = '' WHERE jid = ?", chat); done0 <- true }
 	<-done0
 
-	// The first failure is the error; rows already written stay.
 	if _, err := ask(`"6","5"`); code(err) != "rate_limited" {
 		t.Errorf("failure: %v", err)
 	}
@@ -329,7 +321,6 @@ func TestMsgTranslate(t *testing.T) {
 		}
 	}
 
-	// An edit clears the three columns.
 	done := make(chan bool)
 	st.ops <- func(tx *storeTx) { tx.editMessage(chat, "1", "uno"); done <- true }
 	<-done
@@ -338,7 +329,6 @@ func TestMsgTranslate(t *testing.T) {
 	}
 }
 
-// No "to": the phone's language, else English.
 func TestTranslateDefaultTarget(t *testing.T) {
 	_, st, _ := newTestSim(t)
 	var tl atomic.Value
@@ -405,7 +395,7 @@ func TestPrefsTranslate(t *testing.T) {
 		t.Errorf("bad provider: %v", err)
 	}
 	n.close()
-	n = newNotifier(dir, waLog.Noop) // stored
+	n = newNotifier(dir, waLog.Noop)
 	defer n.close()
 	if ts, _ := n.translateSettings(); ts != (transSettings{provider: "deepl", deeplKey: "k:fx", libreURL: "http://l", libreKey: "lk", googleKey: "g"}) {
 		t.Errorf("reloaded %+v", ts)

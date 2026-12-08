@@ -1,9 +1,6 @@
 import bb.cascades 1.4
 
-// The slide-to-answer bar of the ringing call (step 7.4), as the stock Phone app's: the knob is
-// dragged to the green handset on the left to answer, to the red one on the right to decline, and
-// slides back to the middle if let go short of either. The track (arcs, handsets, chevrons) is one
-// image, since Cascades draws no arcs. Measured in the Q10's 720 px; px() scales them.
+// The track (arcs, handsets, chevrons) is one image, since Cascades draws no arcs. Measured in the Q10's 720 px; px() scales them.
 Container {
     id: slider
     signal answered
@@ -11,7 +8,6 @@ Container {
     // Where the finger went down, in window px: the knob follows its distance from here, not the
     // finger's place on the knob, so it doesn't jump.
     property real startX: 0
-    // The knob's offset while dragged, kept here rather than read back from translationX.
     property real at: 0
     property bool dragging: false
     // The knob's centre to an end's icon is 260 px; it counts within 40 px of it.
@@ -40,7 +36,7 @@ Container {
         preferredHeight: slider.px(66)
         scalingMethod: ScalingMethod.AspectFit
         imageSource: "file:///usr/share/icons/ic_phone.png"
-        filterColor: ui.palette.primary // the accent, the user's ask (2026-11-07)
+        filterColor: ui.palette.primary
     }
     ImageView {
         id: knob
@@ -52,8 +48,7 @@ Container {
         preferredHeight: slider.px(110)
         scalingMethod: ScalingMethod.AspectFit
         imageSource: "asset:///images/call_knob.png"
-        // No implicit animation of translationX, which would leave the knob trailing the finger;
-        // the slide back is the explicit one below.
+        // No implicit animation of translationX, which would leave the knob trailing the finger.
         attachedObjects: ImplicitAnimationController {
             propertyName: "translationX"
             enabled: false
@@ -64,10 +59,8 @@ Container {
             duration: 150
         }
     }
-    // The whole track takes the drag, not the knob: on the Q10 (0.0.1.184) the knob alone locked
-    // under the finger. Touches on the images bubble up to here, wherever on the track the finger
-    // goes. The knob follows the finger's distance from where it went down; the 220 px needed to
-    // reach an end are the guard against a brush in the pocket.
+    // The whole track takes the drag, not the knob: the knob alone locked under the finger. Touches on the images bubble up to here, wherever
+    // on the track the finger goes. The 220 px needed to reach an end are the guard against a brush in the pocket.
     onTouch: {
         if (event.isDown()) {
             dragging = true
@@ -76,8 +69,7 @@ Container {
         } else if (event.isMove() && dragging) {
             at = Math.max(-reach, Math.min(reach, event.windowX - startX))
             knob.translationX = at
-            // An end counts as soon as the knob reaches it, not on release: on the Q10 (0.0.1.185)
-            // every slide ended in a cancel, never a release, so nothing was ever answered.
+            // An end counts as soon as the knob reaches it, not on release: every slide ended in a cancel, never a release.
             if (at <= -(reach - grab)) {
                 letGo()
                 answered()
@@ -89,7 +81,6 @@ Container {
             letGo()
         }
     }
-    // The drag ends and the knob slides back to the middle.
     function letGo() {
         dragging = false
         at = 0

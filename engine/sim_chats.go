@@ -5,14 +5,13 @@ import (
 	"time"
 )
 
-// simChat is one chat of the simulated account, with its last message.
 type simChat struct {
 	jid, name string // name "" when unknown
 	sender    string // groups: who sent the last message
 	text      string // "" on a text message: deleted
-	kind      int    // the last message's
+	kind      int
 	out       bool
-	state     int // ours only
+	state     int
 	ago       time.Duration
 	unread    int
 	muted     int // hours from now; -1 for always
@@ -26,9 +25,7 @@ const (
 	day  = 24 * time.Hour
 )
 
-// simChats cover what the chat list draws: names long, short, with emoji and unknown; groups;
-// every tick state and a failed send; media previews; pinned, muted and archived chats; unread
-// counts; and days from today back to last year. Every person, group and number is made up.
+// Every person, group and number is made up.
 var simChats = append([]simChat{
 	{jid: "393330000001@s.whatsapp.net", name: "Anna Rossi", text: "See you at 8 then! 🍕", out: true, state: stateRead, ago: 3 * time.Minute},
 	{jid: "120363000000000001@g.us", name: "Family 🏠", sender: "Mum", text: "Who's bringing dessert on Sunday?", ago: 9 * time.Minute, unread: 12, pinned: true},
@@ -53,7 +50,6 @@ var simChats = append([]simChat{
 	{jid: "393330000015@s.whatsapp.net", name: "Last year", text: "Happy new year!", out: true, state: stateRead, ago: 300 * day},
 }, simFiller()...)
 
-// simFiller adds plain chats spread over the last months, so the list scrolls.
 func simFiller() []simChat {
 	var c []simChat
 	for i := 0; i < 20; i++ {

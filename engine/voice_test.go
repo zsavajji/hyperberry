@@ -17,10 +17,8 @@ func tone(hz float64, rate, n int) []int16 {
 	return pcm
 }
 
-// A known tone through the encoder and back out of the decoder (PLAN.md §7): the muxing is the
-// part most likely to be wrong.
 func TestOpusRoundTrip(t *testing.T) {
-	in := tone(440, 16000, 16000) // 1 s
+	in := tone(440, 16000, 16000)
 	ogg, err := encodeOpus(in, 16000)
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +57,6 @@ func TestOpusRoundTrip(t *testing.T) {
 	if len(out) != 48000 {
 		t.Fatalf("decoded %d samples, want 48000", len(out))
 	}
-	// The middle half: its pitch by zero crossings, and its level against the input's.
 	mid := out[12000:36000]
 	crossings, sum := 0, 0.0
 	for i := 1; i < len(mid); i++ {
@@ -89,7 +86,6 @@ func lastPageSize(b []byte) int {
 	return size
 }
 
-// A packet continued across pages, as other encoders write them, is joined back.
 func TestOggContinuedPacket(t *testing.T) {
 	packet := bytes.Repeat([]byte{7}, 300)
 	raw := func(lacing, body []byte, flags byte, seq uint32) []byte {
@@ -120,7 +116,6 @@ func TestWAV(t *testing.T) {
 		t.Fatalf("round trip: %v, %v", info, err)
 	}
 
-	// Stereo, an extra chunk before the data, and a data size left at 0xffffffff.
 	b := writeWAV([]int16{100, 300, -100, -300}, 8000)
 	binary.LittleEndian.PutUint16(b[22:], 2)
 	b = append(b[:36], append([]byte("LIST\x03\x00\x00\x00abc\x00"), b[36:]...)...)
@@ -146,7 +141,6 @@ func TestOpusRateAndWaveform(t *testing.T) {
 	}
 }
 
-// The WAV opusToWAV streams to disk is the one the whole PCM would make, trimmed the same.
 func TestOpusToWAV(t *testing.T) {
 	ogg, err := encodeOpus(tone(440, 16000, 3*16000), 16000)
 	if err != nil {

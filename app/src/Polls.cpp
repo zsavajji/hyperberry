@@ -33,7 +33,7 @@ void Polls::fill(const QString &chat, const QString &id, const QVariantList &nam
         q.addBindValue(id);
         if (!q.exec())
             qWarning() << "poll_votes:" << q.lastError().text();
-        while (q.next()) { // a failed exec has none
+        while (q.next()) {
             const QString sender = q.value(0).toString();
             QString who = q.value(1).toString();
             if (sender.isEmpty())
@@ -57,7 +57,7 @@ void Polls::fill(const QString &chat, const QString &id, const QVariantList &nam
     }
 
     QVariantList options;
-    QStringList all; // the long-press menu's View votes: "Si (2): You, Andrea", one option a line
+    QStringList all;  // the View votes menu's text, one option a line
     for (int i = 0; i < n; ++i) {
         QVariantMap o;
         o["name"] = names[i].toString();

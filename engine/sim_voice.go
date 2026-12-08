@@ -9,14 +9,10 @@ import (
 	"time"
 )
 
-// simDownload stands for the download of a live voice note. Tests may shorten it.
 var simDownload = 500 * time.Millisecond
 
 const simRate = 16000
 
-// simSpeech is seconds of made-up speech, the same every run: tone bursts of 150 to 400 ms with
-// a quick attack and a decay, each with its own pitch and loudness, and short gaps, so the
-// waveform varies.
 func simSpeech(seconds int) []int16 {
 	pcm := make([]int16, seconds*simRate)
 	rng := rand.New(rand.NewPCG(uint64(seconds), 7))
@@ -31,22 +27,19 @@ func simSpeech(seconds int) []int16 {
 		}
 		gap := 20 + rng.IntN(100)
 		if rng.IntN(6) == 0 {
-			gap = 300 // a breath between phrases
+			gap = 300
 		}
 		at += n + gap*simRate/1000
 	}
 	return pcm
 }
 
-// simNote is a made-up voice note: its OGG and waveform.
 func simNote(seconds int) (ogg, wf []byte, err error) {
 	pcm := simSpeech(seconds)
 	ogg, err = encodeOpus(pcm, simRate)
 	return ogg, waveform(pcm), err
 }
 
-// voiceAudio gives a seeded voice note its audio, as if downloaded: the OGG on disk, the
-// waveform, media_state 2.
 func (s *Sim) voiceAudio(r *msgRow) {
 	if r.Kind != msgVoice || r.Duration == 0 {
 		return
@@ -62,8 +55,7 @@ func (s *Sim) voiceAudio(r *msgRow) {
 	r.Waveform, r.MediaState = wf, 2
 }
 
-// handleVoice is sim.voice: an incoming voice note in chat n, now. The row comes first, on the
-// server; its OGG arrives after simDownload, as a live note's does.
+// The row comes first, on the server; its OGG arrives after simDownload, as a live note's does.
 func (s *Sim) handleVoice(req json.RawMessage) (any, error) {
 	var r struct{ N, Seconds int }
 	json.Unmarshal(req, &r)
@@ -93,8 +85,7 @@ func (s *Sim) handleVoice(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// handleVoicePlay is voice.play: the OGG is always here, so nothing is fetched, and the played
-// receipt is a log line.
+// The OGG is always here, so nothing is fetched; the played receipt is a log line.
 func (s *Sim) handleVoicePlay(req json.RawMessage) (any, error) {
 	r, err := parseVoice(req)
 	if err != nil {

@@ -1,10 +1,8 @@
 import bb.cascades 1.4
 import bb.multimedia 1.4
 
-// The chat page's one voice-note player (step 4.3b). Starting a note stops the one playing; the
-// page's destruction ends it. The bubbles read playingId, loadingId, paused, posMs and durMs
-// through the page's list. While a note plays
-// the proximity sensor is held, and at the ear the note moves to the handset (step 7.5).
+// The chat page's one voice-note player: starting a note stops the one playing, and the page's destruction ends it. While a note plays the
+// proximity sensor is held, and at the ear the note moves to the handset.
 MediaPlayer {
     id: player
     property string jid
@@ -26,7 +24,6 @@ MediaPlayer {
     onAtEarChanged: audioManagerHandle = atEar ? proximity.earHandle() : 0
     // Anything but a failed download, which the bubble shows as retry.
     signal failed
-    // No engine: the request never went.
     signal offline
     statusInterval: 100
     onPlaybackCompleted: {
@@ -53,8 +50,8 @@ MediaPlayer {
         }
         loadingId = id
     }
-    // A touch on a bubble's waveform: the note playing or paused moves there; another starts there, as a tap
-    // starts it (toggle), and pendingMs holds the point only while that request is in flight.
+    // A touch on a bubble's waveform: the note playing or paused moves there; another starts there, as a tap starts it (toggle), and pendingMs
+    // holds the point only while that request is in flight.
     function seek(id, ms) {
         if (playingId == id) {
             seekTime(ms)
@@ -63,7 +60,6 @@ MediaPlayer {
         toggle(id)
         pendingMs = loadingId == id ? ms : 0
     }
-    // ChatController's voiceReady: the WAV of the request in flight.
     function ready(id, path) {
         if (id != req || loadingId == "") {
             return

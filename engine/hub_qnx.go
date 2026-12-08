@@ -76,7 +76,7 @@ static int hb_uds_account(long long id, int add, const char *markRead, const cha
 	uds_account_data_set_description(a, "WhatsApp");
 	uds_account_data_set_icon(a, "hub_account.png"); // white: the lock screen and the instant preview draw it
 	// The service, not the UI: the Hub sends the account's target its date divider's Mark Prior
-	// Read, and an application target opened the app (Q10/Q20 report, 2026-12-01). Item taps
+	// Read, and an application target opens the app. Item taps
 	// find the UI by action and MIME type, not by this name.
 	uds_account_data_set_target_name(a, "com.zsavajji.hyperberry.service");
 	uds_account_data_set_supports_compose(a, false);
@@ -104,7 +104,7 @@ static int hb_uds_item(long long account, int add, const char *source, const cha
 	uds_inbox_item_data_set_user_data(i, source);
 	uds_inbox_item_data_set_name(i, name);
 	uds_inbox_item_data_set_description(i, desc);
-	// The Hub is light (a white glyph vanished, Q10, 0.0.1.100) and tints nothing: yellow unread, grey read.
+	// The Hub is light, so a white glyph vanishes, and it tints nothing: yellow unread, grey read.
 	uds_inbox_item_data_set_icon(i, unread > 0 ? "hub_unread.png" : "hub_read.png");
 	uds_inbox_item_data_set_mime_type(i, HB_MIME);
 	uds_inbox_item_data_set_unread_count(i, unread);
@@ -156,8 +156,7 @@ func cbool(b bool) C.int {
 	return 0
 }
 
-// udsOpen registers the app with the Hub, whose view of our public assets (assets) it needs.
-// fresh is true when the Hub had never seen the app, so nothing of ours is in it.
+// udsOpen: fresh means the Hub had never seen the app, so it holds nothing of ours.
 func udsOpen(assets string) (fresh bool, err error) {
 	a := C.CString(assets)
 	defer C.free(unsafe.Pointer(a))
@@ -168,12 +167,9 @@ func udsOpen(assets string) (fresh bool, err error) {
 	return f != 0, nil
 }
 
-// udsClose drops the connection to the Hub; the next udsOpen registers again.
 func udsClose() { C.hb_uds_close() }
 
-// udsAccount adds the Hub account, with the item menu's actions, or removes it with its items.
-// ponytail: the action titles follow the phone's language when the account is added; a later
-// change shows the old ones until a re-link.
+// ponytail: action titles follow the phone's language when the account is added; re-add it on a locale change if needed.
 func udsAccount(add bool) error {
 	read, unread := "Mark as read", "Mark as unread"
 	if add && C.hb_italian() != 0 {
@@ -185,7 +181,6 @@ func udsAccount(add bool) error {
 	return udsErr(C.hb_uds_account(C.longlong(hubAccount), cbool(add), r, u))
 }
 
-// udsItem adds or, with add false, updates one chat's item.
 func udsItem(it hubItem, add bool) error {
 	id, title, body := C.CString(it.id), C.CString(it.title), C.CString(it.body)
 	defer C.free(unsafe.Pointer(id))
@@ -195,7 +190,6 @@ func udsItem(it hubItem, add bool) error {
 		C.int(it.unread), C.longlong(it.ts), cbool(it.alert)))
 }
 
-// udsRemove takes one chat's item out of the Hub.
 func udsRemove(id string) error {
 	s := C.CString(id)
 	defer C.free(unsafe.Pointer(s))

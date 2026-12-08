@@ -5,7 +5,7 @@
  * Run:   h264gate [-w W -h H -f FPS] [-a asfast] [-c cfg|inband|both] [-l q|a] [-s bq|nd] file.264
  * Probe flags: -q list video decoders | -t input is MPEG-TS | -F <mime>|null source format | -E enqueue before Realize,
  *   Realize in a thread, keep feeding | -e EOS before Realize returns | -R/-A other Realize orders | -D/-C/-x format tweaks
- * Result on the Q10 (10.3.3): see the report; every Realize with the QNX encoded format returns CONTENT_UNSUPPORTED.
+ * Every Realize with the QNX encoded format returns CONTENT_UNSUPPORTED.
  */
 #include <stdio.h>
 #include <stdlib.h>

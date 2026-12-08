@@ -24,7 +24,7 @@ func (f *fakeCall) pvf(who string, ssrc uint32, orient int, au []byte) {
 	fn(meowcaller.ParticipantVideoFrame{Sender: lidJID(who), SSRC: ssrc, Orientation: orient, AccessUnit: au})
 }
 
-// keyframes waits for n keyframe requests (they go out on a goroutine) and gives them all.
+// waitKeyframes waits for n keyframe requests (they go out on a goroutine) and gives them all.
 func (f *fakeCall) waitKeyframes(t *testing.T, n int) []uint32 {
 	t.Helper()
 	for i := 0; ; i++ {

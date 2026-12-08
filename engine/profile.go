@@ -15,14 +15,13 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// My profile (step 5.9): profile.get and profile.set, for the real and the simulated account.
-// The picture is a JPEG file, data/profile/me.jpg; the engine never decodes it (phase6.md 6.3),
-// the UI makes the 640x640 JPEG it sends.
+// The picture is the JPEG file data/profile/me.jpg; the engine never decodes it, the UI makes the
+// 640x640 JPEG it sends.
 
 const (
-	maxProfileName  = 25      // WhatsApp's own limit, in characters
-	maxProfileAbout = 139     // likewise
-	maxProfilePhoto = 1 << 20 // the UI's 640x640 JPEG is far under it
+	maxProfileName  = 25 // WhatsApp's own limit, in characters
+	maxProfileAbout = 139
+	maxProfilePhoto = 1 << 20
 )
 
 // profileMu guards me.jpg: a fetch and a change of the picture don't interleave.
@@ -31,7 +30,6 @@ var profileMu sync.Mutex
 
 func profilePath(dir string) string { return filepath.Join(dir, "profile", "me.jpg") }
 
-// profilePicture is me.jpg's path when it exists, else "".
 func profilePicture(dir string) string {
 	if p, err := filepath.Abs(profilePath(dir)); err == nil {
 		if _, err := os.Stat(p); err == nil {
@@ -48,14 +46,12 @@ type profileInfo struct {
 	Picture string `json:"picture"`
 }
 
-// profileSet is a checked profile.set: the pointers are the fields that came.
 type profileSet struct {
 	name, about *string
-	photo       bool   // a picture came: jpeg is it, nil for "remove"
-	jpeg        []byte // at most 1 MB: small, so read whole
+	photo       bool // a picture came: jpeg is it, nil for "remove"
+	jpeg        []byte
 }
 
-// parseProfileSet checks profile.set's fields, as the real and the simulated account do.
 func parseProfileSet(req json.RawMessage) (profileSet, error) {
 	var r struct{ Name, About, Picture *string }
 	var out profileSet
@@ -88,7 +84,6 @@ func parseProfileSet(req json.RawMessage) (profileSet, error) {
 	return out, nil
 }
 
-// readProfileJPEG reads the picture at path: absolute, a JPEG, at most 1 MB.
 func readProfileJPEG(path string) ([]byte, error) {
 	bad := func(why string) error { return &Error{"bad_request", "profile.set: picture " + why + ": " + path} }
 	if !filepath.IsAbs(path) {
@@ -111,7 +106,7 @@ func readProfileJPEG(path string) ([]byte, error) {
 	return data, nil
 }
 
-// setProfilePhoto makes me.jpg the picture, or removes it for nil. Call it with profileMu held.
+// Call it with profileMu held.
 func setProfilePhoto(dir string, jpeg []byte) error {
 	if jpeg == nil {
 		if err := os.Remove(profilePath(dir)); err != nil && !os.IsNotExist(err) {
@@ -127,7 +122,6 @@ func registerProfile(srv *Server, s *Session) {
 	srv.Handle("profile.set", s.handleProfileSet)
 }
 
-// me returns the client of a linked device and our phone-number JID.
 func (s *Session) me() (*whatsmeow.Client, types.JID, error) {
 	cli := s.client()
 	if cli.Store.ID == nil {
@@ -162,8 +156,7 @@ func (s *Session) handleProfileGet(json.RawMessage) (any, error) {
 	return out, nil
 }
 
-// fetchProfilePicture streams our picture from its URL into me.jpg and returns its path, or ""
-// when none is set.
+// Returns "" when none is set.
 func (s *Session) fetchProfilePicture(cli *whatsmeow.Client, me types.JID) (string, error) {
 	profileMu.Lock()
 	defer profileMu.Unlock()
@@ -215,7 +208,8 @@ func (s *Session) handleProfileSet(req json.RawMessage) (any, error) {
 		profileMu.Lock()
 		defer profileMu.Unlock()
 		// Our own photo goes through the group-photo IQ with no target, which WhatsApp reads as
-		// us. ponytail: unverified until the real link.
+		// us.
+		// ponytail: unverified until the real link.
 		if _, err := cli.SetGroupPhoto(ctx, types.EmptyJID, r.jpeg); err != nil {
 			return nil, err
 		}

@@ -1,13 +1,11 @@
 import bb.cascades 1.4
 
-// Who viewed one of our stories (docs/plan/stories.md), pushed over the story viewer by its eye, so it slides in
-// as Group info does and Back goes back to the story. The rows are storyList.viewersOf, newest first, filled
-// again whenever a view arrives.
+// Who viewed one of our stories, pushed over the story viewer by its eye, so Back goes back to the story. The rows are storyList.viewersOf,
+// newest first, filled again whenever a view arrives.
 Page {
     id: page
     property string storyId: ""
     property int count: 0
-    // The pusher calls this before the push.
     function load(id) {
         page.storyId = id
         page.fill()
@@ -23,7 +21,7 @@ Page {
         page.count = list.length
     }
     onCreationCompleted: {
-        // Not a Connections: Cascades' QML has none. It lives and dies with the page.
+        // Not a Connections: Cascades' QML has none.
         storyList.viewsChanged.connect(page.fill)
     }
     titleBar: TitleBar {
@@ -35,13 +33,11 @@ Page {
         }
     ]
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         layout: DockLayout {}
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
         ListView {
-            // The rows reach the shared emoji style and sizes through the view, as the chat list's do.
             property variant emojiStyle: nav.emojiStyle
             property int bodySize: nav.bodySize
             property int smallSize: nav.smallSize

@@ -1,7 +1,6 @@
 #!/bin/sh
 # Fetches Nayuki's QR Code generator, C version (MIT), into lib/qrcodegen/, pinned to the commit
-# of release v1.8.0 and checked by sha256. Not committed: qrcodegen.c is over the repo's
-# 500-line file rule. Does no work when both files are already there and match.
+# of release v1.8.0 and checked by sha256. Does no work when both files are there and match.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 URL=https://raw.githubusercontent.com/nayuki/QR-Code-generator/720f62bddb7226106071d4728c292cb1df519ceb/c

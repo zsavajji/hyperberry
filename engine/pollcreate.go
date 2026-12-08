@@ -1,4 +1,5 @@
-// Creating polls (step 6.6e): poll.create sends one and writes its row, an ordinary poll row, so its votes and our own vote go as a received poll's do.
+// poll.create writes an ordinary poll row, so its votes and our own vote go as a received poll's
+// do.
 package main
 
 import (
@@ -9,7 +10,6 @@ import (
 	"unicode/utf8"
 )
 
-// WhatsApp's limits on a poll.
 const (
 	maxPollQuestion = 255
 	maxPollOption   = 100
@@ -19,7 +19,7 @@ const (
 
 type pollReq struct {
 	Chat, Question string
-	ID             string // the id the caller chose for the message, if it did (beginSend)
+	ID             string
 	Options        []string
 	Multiple       bool
 }
@@ -55,7 +55,6 @@ func parsePollCreate(req json.RawMessage) (pollReq, error) {
 	return r, nil
 }
 
-// pollExtra is the row's extra, with the keys fillExtra writes for a poll.
 func pollExtra(options []string, max int) string {
 	b, _ := json.Marshal(map[string]any{"options": options, "max": max})
 	return string(b)
@@ -82,6 +81,6 @@ func (s *Session) handlePollCreate(req json.RawMessage) (any, error) {
 	}
 	_, created := s.store.queueRow(jid, r.Chat, "", msgRow{Chat: r.Chat, ID: id, TS: time.Now().Unix(), Out: true, State: stateSending, Kind: msgPoll, Text: r.Question, Extra: pollExtra(r.Options, max)})
 	s.nameNew(cli, jid, r.Chat, created)
-	s.kick(r.Chat) // its worker builds the poll (resendMessage); hypermeow stores the secret as it sends, which is what lets us vote on it
+	s.kick(r.Chat) // its worker builds the poll; hypermeow stores the secret as it sends, which is what lets us vote on it
 	return sendReply(cli, id), nil
 }

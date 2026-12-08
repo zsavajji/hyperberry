@@ -42,7 +42,7 @@ void MemoryPatch::install()
     if (m_busy)
         return;
     if (m_helper.isEmpty()) {
-        fail(m_headline); // the constructor's no-root text, still there: nothing clears it before a run
+        fail(m_headline); // the constructor's no-root text
         return;
     }
     // The bar's app/native/ is the folder the app runs from.
@@ -51,11 +51,9 @@ void MemoryPatch::install()
         fail(tr("The memory addon (headless-mem.zip) is missing from this app."));
         return;
     }
-    /* The installer launches the addon's start.sh in the background and returns before it has patched
-     * authman (its own log says so): the run ends once a new [HMEM] line is in installer.log, or after 20 s.
-     * The engine is not ended here: the navigator keeps the app's capabilities, the 30 MB limit with them,
-     * from the app's first launch until every process of the app has ended (seen on the phone, 2026-11-17),
-     * and this UI is one of them. closeAll() ends both. */
+    /* The installer returns before start.sh has patched authman: wait for a new [HMEM] line, at most 20 s.
+     * The navigator keeps the 30 MB limit until every process of the app has ended, this UI included,
+     * so the engine is not ended here; closeAll() ends both. */
     runRoot("L=/var/log/installer.log; n0=$(grep -c HMEM $L 2>/dev/null); "
             "/var/rootdata/installer \"$HB_ZIP\" </dev/null; "
             "i=0; while [ $i -lt 20 ] && [ \"$(grep -c HMEM $L 2>/dev/null)\" = \"${n0:-0}\" ]; do sleep 1; i=$((i+1)); done; "
@@ -63,9 +61,8 @@ void MemoryPatch::install()
             zip);
 }
 
-/* Ends the engine, then this UI, from commands with their own app id: once no process of the app is left,
- * the navigator forgets the capabilities it read at the first launch, and the next launch reads the
- * patched limit. The 1 s lets this call return before the UI goes. */
+/* Once no process of the app is left, the next launch reads the patched limit. The 1 s lets this call
+ * return before the UI goes. */
 void MemoryPatch::closeAll()
 {
     if (m_busy || m_helper.isEmpty())
@@ -81,40 +78,32 @@ void MemoryPatch::runRoot(const QString &commands, const QString &zip)
         return;
     }
 
-    /* Only what the commands need. The app's own environment (a relative LD_LIBRARY_PATH, the
-     * sandbox HOME and TMPDIR) must not leak into a root shell, nor into the processes the
-     * installer starts from it. The zip path and the commands reach the root shell only in
-     * environment variables, never inside its command text, so no quoting is needed. */
+    /* The app's environment (relative LD_LIBRARY_PATH, sandbox HOME and TMPDIR) must not leak into the
+     * root shell. The zip path and the commands travel only in variables, so no quoting is needed. */
     QProcessEnvironment env;
     env.insert("PATH", "/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin");
     env.insert("HOME", "/root");
     env.insert("HB_ZIP", zip);
     env.insert("HB_CMD", commands);
-    /* On BB10 the system ends every process carrying an app's id when the app exits, and children
-     * inherit it, so the commands are started through hb-install-patcher, which gives them a new id
-     * and session. Their output goes to a file, not the pipe to this app. The root shell only waits
-     * for the .done file and prints it; if the app closes midway, the commands still finish. */
+    /* The system ends every process carrying the app's id when it exits, and children inherit it, so
+     * hb-install-patcher gives the commands a new id and session; their output goes to a file. */
     env.insert("HB_PATCHER", patcher);
     m_process.setProcessEnvironment(env);
 
     m_headline.clear();
-    /* Busy before start(): a start that fails at once reports through processError() inside
-     * start() itself, which must find the run in progress to end it. */
+    /* Busy before start(): a start that fails at once calls processError() inside start(). */
     m_busy = true;
     emit changed();
 
-    /* Cascades leaves the app's navigator, GPU, screen, input and PPS connections open across
-     * exec. Without this the root shell inherits them, and through the installer so do the
-     * processes it starts; when the app exits, the system ends every process holding them.
-     * QProcess makes its own pipes after this, so they are not affected. */
+    /* Cascades leaves its navigator, GPU, screen, input and PPS descriptors open across exec, and the
+     * system ends every process holding them when the app exits. QProcess's pipes come after this. */
     for (long fd = 3, max = sysconf(_SC_OPEN_MAX); fd < max; ++fd)
         fcntl((int)fd, F_SETFD, FD_CLOEXEC);
 
     m_process.start(m_helper, QStringList());
     if (!m_busy)
         return;
-    /* QProcess keeps what is written until the helper is running; closing the channel gives the
-     * root shell its EOF once the commands are through, so it exits after them. */
+    /* Closing the channel gives the root shell its EOF, so it exits after the commands. */
     m_process.write(
         "cd /\n"
         "export HB_OUT=/var/tmp/hb-patch.$$\n"
@@ -145,7 +134,7 @@ void MemoryPatch::processFinished(int exitCode, QProcess::ExitStatus status)
     const QString text = QString::fromUtf8(data);
     const bool ok = text.contains(kMarker);
 
-    // The whole output, for the user to read in Documents (the app has access_shared).
+    // Readable in Documents (needs access_shared).
     QFile file(kResultFile);
     if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
         file.write(data);

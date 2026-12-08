@@ -1,7 +1,6 @@
 import bb.cascades 1.4
 
-// Settings (step 5.4), now a list of groups, each its own page: saved as they change, so there's no Save
-// button. Each setting lives in `settings`.
+// Settings: a list of groups, each its own page, saved as they change.
 Page {
     id: page
     titleBar: TitleBar {
@@ -35,7 +34,6 @@ Page {
     ]
     onCreationCompleted: {
         var items = []
-        // Off while unlinked, as the menu's Profile entry is: there is no account to show.
         if (engine.linked) {
             items.push({ title: qsTr("Account"), description: qsTr("Name, about, picture, unlink"), target: "account" })
         }
@@ -62,7 +60,6 @@ Page {
         }
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill

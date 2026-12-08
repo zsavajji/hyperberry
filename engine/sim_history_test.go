@@ -9,17 +9,16 @@ import (
 	"time"
 )
 
-// linkedSim links a test sim and waits for the seed, including chat 0's 600 rows.
 func linkedSim(t *testing.T) (*Sim, *Store, *conn) {
 	t.Helper()
 	s, st, c := newTestSim(t)
 	s.handleQR(nil)
 	next(t, c, "link")
 	s.handleLink(nil)
-	next(t, c, "link") // linking
-	next(t, c, "link") // ready, syncing
+	next(t, c, "link")
+	next(t, c, "link")
 	next(t, c, "chats")
-	next(t, c, "link") // the seed is in: syncing ends
+	next(t, c, "link")
 	eventually(t, st, 600, "SELECT count(*) FROM messages WHERE chat = ?", simChats[0].jid)
 	return s, st, c
 }
@@ -47,7 +46,6 @@ func TestSimHistory(t *testing.T) {
 	if n := rows(st, "SELECT count(DISTINCT sender) FROM messages WHERE chat = ?", g); n != 5 {
 		t.Errorf("%d senders, want 5", n)
 	}
-	// The emoji chat (4.1): its script and the seeded last message, a 1:1 chat with no senders.
 	e := "393330000014@s.whatsapp.net"
 	if n := rows(st, "SELECT count(*) FROM messages WHERE chat = ?", e); n != len(simEmoji)+1 {
 		t.Errorf("emoji chat: %d rows, want %d", n, len(simEmoji)+1)
@@ -122,7 +120,6 @@ func TestSimSend(t *testing.T) {
 	}
 	eventually(t, st, 1, "SELECT count(*) FROM messages WHERE chat = ? AND text = 'yes' AND quote_id = 'SIMH1.0' AND quote_preview != ''", g)
 
-	// A mention keeps the text as typed and lists who, for the bubble's links.
 	if _, err := s.handleSend([]byte(`{"chat":"` + g + `","text":"hey @Anna Lee","mentions":[{"jid":"99@lid","name":"Anna Lee"}]}`)); err != nil {
 		t.Fatal(err)
 	}

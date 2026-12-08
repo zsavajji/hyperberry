@@ -1,7 +1,7 @@
-"""Writes app/src/emojiTable.h for the emoji picker (step 4.2): the single emoji of Unicode's
+"""Writes app/src/emojiTable.h for the emoji picker: the single emoji of Unicode's
 emoji-test.txt that HyperBerry's font has, in the file's groups. A single emoji is one code point,
-with or without U+FE0F; sequences (skin tones, ZWJ, keycaps, flag pairs) are left out (user,
-2026-10-29). Written fully qualified, so with the FE0F the line has.
+with or without U+FE0F; sequences (skin tones, ZWJ, keycaps, flag pairs) are left out.
+Written fully qualified, so with the FE0F the line has.
 
 Run by hand to refresh the table, after fetch-emoji.sh, in the image it builds:
     docker run --rm -v "$PWD:/src" hyperberry-font python -I /src/scripts/gen-emoji.py \\

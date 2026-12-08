@@ -7,10 +7,7 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// tidy fixes what earlier builds left, at every connect: the empty chats with ourselves that our
-// own phone's protocol messages made (a chat with ourselves that holds messages stays: it is
-// "message yourself"), the empty groups syncGroups used to add, the "+0" that named WhatsApp's
-// account, and archived chats' Hub items.
+// tidy runs at every connect. A chat with ourselves that holds messages stays: it is "message yourself".
 func (t *storeTx) tidy(cli *whatsmeow.Client) {
 	for _, me := range []types.JID{cli.Store.GetJID(), cli.Store.GetLID()} {
 		if !me.IsEmpty() {
@@ -23,8 +20,7 @@ func (t *storeTx) tidy(cli *whatsmeow.Client) {
 	t.expireStories(time.Now().Unix())
 }
 
-// dropEmptyGroups deletes the groups with no message and no time: the ones syncGroups added before
-// 0.0.1.237. A cleared group, one we just joined, or one the history sync listed has a time.
+// A cleared group, one we just joined, or one the history sync listed has a time.
 func (t *storeTx) dropEmptyGroups() {
 	rows, err := t.tx.Query("SELECT jid FROM chats WHERE kind = ? AND last_ts IS NULL", chatGroup)
 	if err != nil {
@@ -44,7 +40,6 @@ func (t *storeTx) dropEmptyGroups() {
 	}
 }
 
-// dropArchivedItems takes away the Hub items of archived chats. The notifier ignores a chat with none.
 func (t *storeTx) dropArchivedItems() {
 	rows, err := t.tx.Query("SELECT jid FROM chats WHERE archived = 1")
 	if err != nil {
@@ -60,8 +55,6 @@ func (t *storeTx) dropArchivedItems() {
 	}
 }
 
-// dropEmptyChat deletes the chat if it holds no message, and its Hub item with it, as
-// clearChat's drop does.
 func (t *storeTx) dropEmptyChat(jid string) {
 	if t.exec("DELETE FROM chats WHERE jid = ? AND NOT EXISTS (SELECT 1 FROM messages WHERE chat = chats.jid)", jid) > 0 {
 		t.chats[jid] = true

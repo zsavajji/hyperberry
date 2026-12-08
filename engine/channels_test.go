@@ -56,7 +56,7 @@ func TestWritePosts(t *testing.T) {
 		t.Errorf("first fetch: unread %d", u)
 	}
 
-	st.writePosts(ctx, tx, cli, ch, first) // the same posts again
+	st.writePosts(ctx, tx, cli, ch, first)
 	if u := unreadOf(tx, key); u != 0 {
 		t.Errorf("refetch: unread %d", u)
 	}
@@ -80,7 +80,7 @@ func TestChannelKeys(t *testing.T) {
 func TestLivePostIsSilent(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)
-	tx.st, st.backlog = st, map[string]bool{} // a note shows as a backlog entry
+	tx.st, st.backlog = st, map[string]bool{}
 	ch := types.NewJID("120363000000000009", types.NewsletterServer)
 	st.message(context.Background(), tx, cli, &events.Message{Message: &waE2E.Message{Conversation: proto.String("hi")},
 		Info: types.MessageInfo{ID: "L1", Timestamp: time.Unix(1700000500, 0), MessageSource: types.MessageSource{Chat: ch, Sender: ch}}})

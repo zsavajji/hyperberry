@@ -1,8 +1,6 @@
 import bb.cascades 1.4
 import "errors.js" as Errors
 
-// The linking page, the root while not linked (PLAN.md §7): a QR code to scan, or a pairing code
-// to type, by what the engine's link state says.
 Page {
     id: page
     property bool up: engine.connected
@@ -16,8 +14,7 @@ Page {
         title: qsTr("Link to WhatsApp")
     }
     actions: [
-        // Off once the phone accepted the link, through "Getting your chats…", so no stray press
-        // starts a second link (the user's, 2026-11-01). ActionItem has no visible.
+        // Off once the phone accepted the link, through "Getting your chats…", so no stray press starts a second link. ActionItem has no visible.
         ActionItem {
             title: qsTr("Link with phone number")
             ActionBar.placement: ActionBarPlacement.OnBar
@@ -54,7 +51,6 @@ Page {
     }
 
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
@@ -78,8 +74,7 @@ Page {
                     }
                     ImageView {
                         horizontalAlignment: HorizontalAlignment.Center
-                        // Half the screen's width: 360 px on the 720 px phones, 720 on the Passport, where 360 was small (the
-                        // user, 2026-11-25, screenshot).
+                        // Half the screen's width: 360 px on the 720 px phones, 720 on the Passport.
                         image: qr.image(engine.link.qr || "", screenWidth >= 1440 ? 720 : 360)
                         scalingMethod: ScalingMethod.None
                         loadEffect: ImageViewLoadEffect.None

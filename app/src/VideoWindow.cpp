@@ -63,10 +63,8 @@ bool VideoWindow::build(int format, const QString &windowId, const QByteArray &g
         m_win = 0;
         return false;
     }
-    // The three things the control needs to adopt the window (a child window, in the app's group,
-    // carrying the control's id), the group joined only now that the control exists. The id goes
-    // first: Cascades looks for it as the window joins, and an id set after never got the window
-    // adopted (0.0.1.191: unsized, full screen, nothing in the control).
+    // The id goes before the group join: Cascades looks for it as the window joins, and a window whose
+    // id is set after is never adopted.
     if (screen_set_window_property_cv(m_win, SCREEN_PROPERTY_ID_STRING, id.size() + 1, id.constData())
         || screen_join_window_group(m_win, group.constData())) {
         qWarning("video window: joining the group or setting the id failed: %s", strerror(errno));
@@ -74,9 +72,8 @@ bool VideoWindow::build(int format, const QString &windowId, const QByteArray &g
         m_win = 0;
         return false;
     }
-    // Under Cascades' hole (z -1, the SDK's way; touches don't reach it, none are wanted) or in
-    // front of Cascades (z 1), and never the keyboard's owner; the pitfall is a tap in the child
-    // taking keys from Cascades.
+    // z -1 is under Cascades' hole (touches don't reach it), z 1 in front. No focus: a tap in the child
+    // would take keys from Cascades.
     screen_set_window_property_iv(m_win, SCREEN_PROPERTY_ZORDER, &z);
     screen_set_window_property_iv(m_win, SCREEN_PROPERTY_SENSITIVITY, &noFocus);
     screen_set_window_property_iv(m_win, SCREEN_PROPERTY_VISIBLE, &one);
@@ -150,9 +147,7 @@ void VideoWindow::pictureSize(int *w, int *h) const
     *h = m_picH;
 }
 
-// Makes the window's buffers again at a new size. On the decoder's thread, the only one that draws,
-// so no frame is being written to them; Screen is told the picture's size too, which the control
-// takes its aspect from.
+// On the decoder's thread, the only one that draws. The control takes its aspect from SOURCE_SIZE.
 bool VideoWindow::resize(int w, int h)
 {
     const int size[2] = { w, h };
@@ -235,7 +230,7 @@ void VideoWindow::frame(const VideoDecoder::Frame &f)
         m_warned = true;
         return;
     }
-    // ponytail: the RGB fallback (only if Screen refuses NV12 windows) draws the picture unturned.
+    // ponytail: the RGB fallback (only if Screen refuses NV12) draws unturned; add the turn if it ever runs.
     const int turns = m_format == SCREEN_FORMAT_NV12 ? int(m_turns) & 3 : 0;
     const int wantW = turns & 1 ? f.height : f.width, wantH = turns & 1 ? f.width : f.height;
     if (wantW != m_w || wantH != m_h) {
@@ -249,7 +244,7 @@ void VideoWindow::frame(const VideoDecoder::Frame &f)
     const int need = f.width * f.height * 3 / 2;
     if (m_scratch.size() < need)
         m_scratch.resize(need);
-    // Room for both of the window's buffers: Screen writes them all (one variable took two before).
+    // Room for both of the window's buffers: Screen writes them all.
     screen_buffer_t bufs[2] = { 0, 0 };
     if (screen_get_window_property_pv(m_win, SCREEN_PROPERTY_RENDER_BUFFERS, (void **)bufs) || !bufs[0])
         return;
@@ -278,7 +273,7 @@ void VideoWindow::frame(const VideoDecoder::Frame &f)
         }
         ms = nowMs() - t0;
     } else {
-        // ponytail: plain C, BT.601, no NEON; the fallback only if Screen refuses NV12 windows.
+        // ponytail: plain C BT.601, no NEON; port to NEON if this fallback ever runs.
         unsigned char *y = (unsigned char *)m_scratch.data(), *uv = y + m_w * m_h;
         t0 = nowMs();
         toLinear(f, y, m_w, uv, m_w);
@@ -296,9 +291,7 @@ void VideoWindow::frame(const VideoDecoder::Frame &f)
         }
         ms = nowMs() - t0;
     }
-    // The whole frame is dirty: with no rectangle Screen may take it as nothing changed (the
-    // window in front showed one frozen picture, 0.0.1.191). The first failure and the first
-    // success are logged.
+    // With no dirty rectangle Screen may take it as nothing changed.
     const int dirty[4] = { 0, 0, m_w, m_h };
     if (screen_post_window(m_win, buf, 1, dirty, 0)) {
         if (!m_postLogged)

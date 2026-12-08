@@ -1,14 +1,12 @@
 import bb.cascades 1.4
 import bb.system 1.2
 
-// Settings > Data and storage: saved as they change. Each lives in `settings`.
 Page {
     id: page
     property string cacheText: ""
     titleBar: TitleBar {
         title: qsTr("Data and storage")
     }
-    // Read when the page opens and after a clear; the walk of data/cache/ is a few files.
     onCreationCompleted: cacheText = settings.cacheSize()
     attachedObjects: [
         SystemToast {
@@ -16,7 +14,6 @@ Page {
         }
     ]
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
@@ -191,7 +188,7 @@ Page {
                     leftPadding: zoom * ui.du(2)
                     rightPadding: zoom * ui.du(2)
                     bottomPadding: zoom * ui.du(2)
-                    // What data/cache/ may hold. The engine prunes it, the oldest first (step 8.3).
+                    // The engine prunes it, the oldest first.
                     DropDown {
                         title: qsTr("Cache limit")
                         options: [
@@ -238,7 +235,7 @@ Page {
                         textStyle.color: ui.palette.secondaryTextOnPlain
                     }
                 }
-                // The engine's memory cap (memMB in the link body; MemoryPatch.cpp). Hidden when unknown.
+                // The engine's memory cap (memMB in the link body). Hidden when unknown.
                 Header {
                     visible: engine.link.memMB > 0
                     title: qsTr("Background memory")

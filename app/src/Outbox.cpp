@@ -37,9 +37,7 @@ Outbox::Outbox(EngineLink *engine, QObject *parent)
         if (!json.hasError() && doc.type() == QVariant::List)
             m_entries = doc.toList();
     }
-    // An entry made while the engine was down has args.original, the user's file, and its path is the copy in outbox/<id>/
-    // once the copy is done. An app closed while it copied left a partial file there and the entry with the original's
-    // path: copy it again, from a clean directory (copyMedia).
+    // An app closed mid-copy left an entry with args.original and the original's path: copy it again.
     QStringList ids;
     foreach (const QVariant &v, m_entries) {
         const QVariantMap entry = v.toMap();
@@ -53,8 +51,7 @@ Outbox::Outbox(EngineLink *engine, QObject *parent)
     QtConcurrent::run(sweepOrphans, ids, started);
 }
 
-// By the extension, as the engine's sendKind says (engine/media_send.go): photo 1, video 2, audio file 8, document 4;
-// `file` (As file) makes a document of any.
+// Must match the engine's sendKind: photo 1, video 2, audio file 8, document 4; `file` makes a document of any.
 static int mediaKind(const QVariantMap &args)
 {
     const QString ext = QFileInfo(args["path"].toString()).suffix().toLower();
@@ -113,9 +110,7 @@ static void emptyDir(const QString &path)
         dir.remove(name);
 }
 
-// Run on a worker thread: the file goes to its new name whole or not at all, so a partial copy never looks done. What the
-// copy's directory holds goes first: the partial file of an app that was closed in the middle of the copy (a new send's
-// directory is empty or not there).
+// Worker thread. Renamed into place so a partial copy never looks done; a closed app's partial file is cleared first.
 static bool copyMedia(const QString &from, const QString &to)
 {
     emptyDir(QFileInfo(to).path());
@@ -126,10 +121,8 @@ static bool copyMedia(const QString &from, const QString &to)
     return false;
 }
 
-// Run on a worker thread: the outbox/<id>/ directories that no entry owns (the ids) are leftovers, of a send taken back while it
-// copied or of an app closed after the engine's answer and before the copy was deleted: the engine keeps its own file from
-// its answer on, so no row of chats.db points into outbox/ and nothing else is checked. A directory touched since the app
-// started (started) is one being made now, and stays.
+// Worker thread. No row of chats.db points into outbox/ (the engine keeps its own file once it answers), so a directory no
+// entry owns is a leftover, unless touched since `started`: then it is being made now.
 static void sweepOrphans(QStringList entries, QDateTime started)
 {
     const QString root = QDir::homePath() + "/outbox/";
@@ -164,11 +157,7 @@ QString Outbox::send(const QString &cmd, const QVariantMap &args)
     entry["cmd"] = cmd;
     entry["chat"] = chatOf(cmd, a);
     entry["ts"] = qlonglong(QDateTime::currentDateTime().toTime_t());
-    // A media.send made with the engine up goes with the user's own path: the engine keeps its own link or copy of the file
-    // when it takes the send. Made while it is down, the file is copied here, as the picked file may go and the cache's
-    // PNG-as-JPEG be overwritten while the message waits. The copy is made on a worker (a big video would freeze the UI):
-    // the entry is here at once, with the original's path and args.original, and onCopied switches it to the copy and lets it
-    // go to the engine, or keeps the original's path if the copy failed.
+    // With the engine up it takes its own copy of the file. The copy here runs on a worker: a big video would freeze the UI.
     const bool copy = cmd == "media.send" && !m_engine->connected();
     if (copy)
         a["original"] = a["path"];
@@ -188,20 +177,18 @@ void Outbox::post(const QVariantMap &entry)
     const QString id = entry["id"].toString();
     if (!m_engine->connected() || m_copying.contains(id))
         return;
-    // Quiet: a link that drops under it is no failure of the send (it goes at the next hello); onFailed shows the real ones.
+    // Quiet: a dropped link is no failure of the send (it goes at the next hello); onFailed shows the real ones.
     m_sent.insert(m_engine->requestQuiet(entry["cmd"].toString(), entry["args"].toMap()), id);
 }
 
-// The engine is up: what waited goes now, oldest first, after the hello. An entry stays until the engine answers: the app
-// can be closed before, and the message's id makes the send again harmless.
+// An entry stays until the engine answers; the message's id makes a repeated send harmless.
 void Outbox::flush()
 {
     foreach (const QVariant &entry, m_entries)
         post(entry.toMap());
 }
 
-// An answer takes the entry off: the engine has the message, or has refused it for a reason that won't change, and its row
-// or failure shows as for any send. "no_engine" is the link dropping under the request: the entry stays for the next hello.
+// Any answer takes the entry off except no_engine, the link dropping under it: then it waits for the next hello.
 void Outbox::onReplied(const QString &req, const QString &cmd, const QVariant &result)
 {
     const QString id = m_sent.take(req);
@@ -220,7 +207,7 @@ void Outbox::onFailed(const QString &req, const QString &cmd, const QString &cod
     m_engine->fail(cmd, code, code); // the engine's refusal: the page's toast for cmd shows it, as for a request
 }
 
-// The link ended (a logout, the device removed): what waits belonged to that account (the user, 2026-11-26).
+// A logout or a removed device: what waits belonged to that account.
 void Outbox::onLinked()
 {
     while (!m_engine->linked() && !m_entries.isEmpty())
@@ -254,7 +241,7 @@ void Outbox::onCopied()
         } else {
             qWarning() << "outbox: could not copy" << a["path"].toString();
             QDir().rmdir(QFileInfo(to).path());
-            a.remove("original"); // sent with the user's file, as one made with the engine up
+            a.remove("original"); // sent with the picked file, as one made with the engine up
         }
         entry["args"] = a;
         m_entries[i] = entry;
@@ -269,7 +256,6 @@ void Outbox::onCopied()
     }
 }
 
-// The UI's copy of the file goes with the entry: when the engine has answered it keeps its own, and a send taken back has none.
 // A voice note's WAV goes only when taken back; once the engine has the note it deletes the WAV itself.
 void Outbox::remove(const QString &id, bool takenBack)
 {

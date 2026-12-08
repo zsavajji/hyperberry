@@ -1,5 +1,4 @@
-// Command mlowbench times meowcaller's MLOW codec on one goroutine and reports its memory, to
-// see whether a Q10's cores keep up with a call (gate 0.6). It is a measuring tool, not shipped.
+// Command mlowbench times meowcaller's MLOW codec on one goroutine and reports its memory. It is not shipped.
 package main
 
 import (
@@ -22,8 +21,7 @@ const (
 	seconds = 60
 )
 
-// voice makes a pitch gliding 100-250 Hz with a few harmonics, switched on and off in 200-400 ms
-// syllables: close enough to speech that the codec spends its bits as it would on a call.
+// voice makes speech-like test audio, so the codec spends its bits as it would on a call.
 func voice(n int) []float32 {
 	rng := rand.New(rand.NewSource(1))
 	out := make([]float32, n)
@@ -78,10 +76,9 @@ func main() {
 	enc, dec := mlow.NewMlowEncoder(), mlow.NewMlowDecoder()
 	mem("after codec")
 
-	// Encoding first, then decoding, so each is timed alone and nothing else competes for the cache.
 	var frames [][]byte
 	var bytes int
-	sum := sha256.New() // the same hash before and after a speed patch: the stream is unchanged
+	sum := sha256.New()
 	if *prof != "" {
 		f, err := os.Create(*prof)
 		if err != nil {
@@ -106,7 +103,6 @@ func main() {
 	if *prof != "" {
 		pprof.StopCPUProfile()
 	}
-	// The garbage per frame is what a call's engine would churn through 16 times a second.
 	fmt.Printf("encode allocated %.1f MB (%.0f KB a frame), %d GCs, %v paused\n",
 		float64(m1.TotalAlloc-m0.TotalAlloc)/1e6, float64(m1.TotalAlloc-m0.TotalAlloc)/1e3/float64(len(frames)),
 		m1.NumGC-m0.NumGC, time.Duration(m1.PauseTotalNs-m0.PauseTotalNs))

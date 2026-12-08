@@ -7,21 +7,21 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// businessInfo is contact.info's business block: what the phone's contact page shows for a
-// WhatsApp Business account. Hours as the business set them; the UI works out "open now".
+// businessInfo is contact.info's business block. Hours are as the business set them; the UI works
+// out "open now".
 type businessInfo struct {
-	Name        string    `json:"name"`     // the verified name, "" when the certificate has none
-	Category    string    `json:"category"` // the categories, joined
+	Name        string    `json:"name"`
+	Category    string    `json:"category"`
 	Description string    `json:"description"`
 	Address     string    `json:"address"`
 	Email       string    `json:"email"`
 	Websites    []string  `json:"websites"`
-	Hours       []bizHour `json:"hours"` // none when the business set no hours
+	Hours       []bizHour `json:"hours"`
 }
 
-// bizHour is one business_hours_config: a day (0 Sunday … 6 Saturday), its mode (open_24h,
-// specific_hours, appointment_only) and, for specific_hours, minutes from midnight. A day may
-// have several; a day with none is closed.
+// bizHour is one business_hours_config: day 0 Sunday … 6 Saturday, mode open_24h, specific_hours or
+// appointment_only, and for specific_hours open/close in minutes from midnight. A day may have
+// several; a day with none is closed.
 type bizHour struct {
 	Day   int    `json:"day"`
 	Mode  string `json:"mode"`
@@ -31,7 +31,6 @@ type bizHour struct {
 
 var bizDays = map[string]int{"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
 
-// businessFrom builds the block from the verified name and the profile, either of which may be nil.
 func businessFrom(vn *types.VerifiedName, p *types.BusinessProfile) *businessInfo {
 	b := &businessInfo{Websites: []string{}, Hours: []bizHour{}}
 	if vn != nil {

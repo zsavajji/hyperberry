@@ -26,7 +26,7 @@ EmojiModel::EmojiModel(QObject *parent)
     : DataModel(parent)
 {
     m_titles << tr("Recent");
-    m_icons << QString::fromUtf8("\xF0\x9F\x95\x98"); // U+1F558
+    m_icons << QString::fromUtf8("\xF0\x9F\x95\x98");
     m_emoji << QStringList();
     for (unsigned i = 0; i < sizeof(kEmojiTable) / sizeof(kEmojiTable[0]); ++i) {
         m_titles << QString::fromUtf8(kEmojiTable[i].title);

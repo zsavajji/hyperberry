@@ -5,7 +5,6 @@
 #include <stdio.h>
 
 // A 4x2 frame, rows padded to 6 bytes with 0xEE (which must never be copied), turned 0..3 times.
-// The expected pictures are written out by hand, row by row.
 int main()
 {
     const unsigned char y[2 * 6] = { 0, 1, 2, 3, 0xEE, 0xEE,

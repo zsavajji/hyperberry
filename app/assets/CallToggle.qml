@@ -1,11 +1,8 @@
 import bb.cascades 1.4
 
-// A toggle of the in-call grid (step 7.4), a cell as the stock Phone app's (Q10 screenshot,
-// 2026-11-07): 222 x 90 px, a white icon and its label, on the grey #565656 while pressed or on.
-// iconOn and textOn, when given, replace them while on (Mute shows the mic and "Unmute").
-// Stacked, it is the stock Z10's cell (240 x 140 px): the icon over its label, both centred.
-// Sizes in the Q10's px, scaled by px(). The Classic's trackpad reaches it: it takes the focus, lit as while pressed, and a
-// click (Enter) taps it (the user, 2026-11-20).
+// A cell of the in-call grid, as the stock Phone app's: 222 x 90 px, a white icon and its label, on the grey #565656 while pressed or on.
+// iconOn and textOn, when given, replace them while on. Stacked, it is the stock Z10's cell (240 x 140 px). Sizes in the Q10's px, scaled by px().
+// The Classic's trackpad reaches it: it takes the focus, lit as while pressed, and a click (Enter) taps it.
 Container {
     id: toggle
     property string icon
@@ -14,7 +11,6 @@ Container {
     property string textOn: text
     property bool on: false
     property bool pressed: false
-    // The stock Z10's cell: icon over its label, centred.
     property bool stacked: false
     signal tapped
     preferredWidth: stacked ? px(240) : px(222)

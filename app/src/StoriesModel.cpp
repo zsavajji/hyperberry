@@ -26,10 +26,9 @@
 using namespace bb::cascades;
 using namespace bb::utility::i18n;
 
-// Its own read-only connection to chats.db: only the engine writes it (PLAN.md §12).
 static const char *const kDb = "stories";
 
-// A story lives 24 h (docs/protocol.md): rows older than that are hidden even if the engine hasn't swept.
+// A story lives 24 h: rows older than that are hidden even if the engine hasn't swept.
 static const uint kLife = 24 * 60 * 60;
 
 // Where a story's picture is kept: data/cache/previews/<id>-<what>.jpg, which the engine wipes on unlink.
@@ -38,10 +37,8 @@ static QString previewFile(const QString &id, const QString &what)
     return QDir::homePath() + "/cache/previews/" + id + "-" + what + ".jpg";
 }
 
-// A story's picture as a file: the downloaded photo scaled (made once by make(), on a worker thread), else the
-// story's inline thumbnail written out as it is. A photo that is here but not scaled yet gives its thumbnail and
-// sets *pending, for the caller to have the scaled one made. "" when the story has neither (a text story, a
-// video whose thumbnail didn't come).
+// A photo that is here but not scaled yet gives its thumbnail and sets *pending, for the caller to have the
+// scaled one made. "" when the story has neither (a text story, a video whose thumbnail didn't come).
 static QString pictureFile(const QString &id, int kind, const QString &path, QSqlDatabase &db, const QString &poster,
                            const char *what, bool *pending)
 {
@@ -76,7 +73,7 @@ static QString pictureFile(const QString &id, int kind, const QString &path, QSq
 static bool scalePicture(const QString &src, const QString &file, int w, int h, Qt::AspectRatioMode mode, int quality)
 {
     QImageReader reader(src);
-    QSize to = reader.size(); // from the header
+    QSize to = reader.size();
     if (!to.isValid() || !QDir().mkpath(QFileInfo(file).path()))
         return false;
     to.scale(w, h, mode);
@@ -92,7 +89,6 @@ static bool scalePicture(const QString &src, const QString &file, int w, int h, 
     return false;
 }
 
-// One preview to scale, run on the model's pool; the model hears of it on the UI thread (pictureMade).
 class PictureJob : public QRunnable
 {
 public:
@@ -117,14 +113,12 @@ private:
     int m_quality;
 };
 
-// A text story's colour: WhatsApp's ARGB number as "#RRGGBB", "" when it has none.
 static QString argb(const QVariantMap &extra, const char *key)
 {
     const uint v = extra.value(key).toUInt();
     return v ? QString("#%1").arg(v & 0xFFFFFF, 6, 16, QChar('0')) : QString();
 }
 
-// The poster of our own stories (docs/protocol.md).
 static const char *const kOwn = "me";
 
 static bool before(const QVariantMap &a, const QVariantMap &b)
@@ -132,7 +126,7 @@ static bool before(const QVariantMap &a, const QVariantMap &b)
     if (a["own"].toBool() != b["own"].toBool())
         return a["own"].toBool();
     if (a["muted"].toBool() != b["muted"].toBool())
-        return b["muted"].toBool(); // the ones the phone muted go below
+        return b["muted"].toBool();
     const bool au = a["unseen"].toInt() > 0, bu = b["unseen"].toInt() > 0;
     if (au != bu)
         return au;
@@ -185,8 +179,7 @@ bool StoriesModel::hasChildren(const QVariantList &indexPath)
 
 QString StoriesModel::itemType(const QVariantList &) { return "item"; }
 
-// A row Cascades asks for whose tile is still the thumbnail has its sharp one made now, so only the tiles on
-// screen are made. ponytail: a photo that won't decode is tried again each time its tile is asked for.
+// ponytail: a photo that won't decode is tried again each time its tile is asked for.
 QVariant StoriesModel::data(const QVariantList &indexPath)
 {
     if (indexPath.size() != 1)
@@ -210,7 +203,6 @@ void StoriesModel::make(const QString &poster, const QString &id, const char *wh
                                 tile ? Qt::KeepAspectRatioByExpanding : Qt::KeepAspectRatio, tile ? 80 : 85));
 }
 
-// A preview is made (or not): a tile's row takes it, the viewer is told to read the story again.
 void StoriesModel::pictureMade(const QString &poster, const QString &id, const QString &what, bool ok)
 {
     m_making.remove(previewFile(id, what));
@@ -231,7 +223,6 @@ void StoriesModel::pictureMade(const QString &poster, const QString &id, const Q
     }
 }
 
-// The viewer is about to show the story, or the one after: a photo that is here gets its sharp picture made.
 void StoriesModel::prepare(const QString &poster, const QString &id)
 {
     QSqlDatabase db = QSqlDatabase::database(kDb, false);
@@ -264,9 +255,9 @@ void StoriesModel::reloadSoon()
         m_soon.start();
 }
 
-// ponytail: every change starts the list over (Init), which scrolls it to the top; a story arrives
-// now and then and the tab is shown for a moment, so no diff for the index mapper. The 24 h cutoff is
-// taken at each reload: a story that expires while nothing changes stays until the next event.
+// ponytail: every change starts the list over (Init), which scrolls it to the top: no diff for the index
+// mapper. The 24 h cutoff is taken at each reload: a story that expires while nothing changes stays until the
+// next event.
 void StoriesModel::reload()
 {
     QSqlDatabase db = QSqlDatabase::database(kDb, false);
@@ -283,7 +274,6 @@ void StoriesModel::reload()
         return;
     }
     int unseenAll = 0;
-    // Each poster's newest unseen story's time and the poster's name (the query runs by poster, then time).
     QMap<QString, QPair<uint, QString> > unseenBy;
     QList<QVariantMap> rows;
     if (m_active) {
@@ -293,7 +283,7 @@ void StoriesModel::reload()
         const QDate today = QDate::currentDate();
         QString poster;
         QVariantMap row;
-        bool looking = true; // for the tile: the first story not seen, else the newest, so on while the stories are seen
+        bool looking = true;  // for the tile: the first story not seen, else the newest
         while (q.next()) {
             const QString p = q.value(0).toString();
             const bool seen = q.value(7).toInt() != 0;
@@ -313,12 +303,11 @@ void StoriesModel::reload()
                 row["poster"] = p;
                 row["own"] = own;
                 row["muted"] = muted;
-                // Ours: "My story", on a tile with our own name's initials ("#" until the link says one).
                 row["name"] = own ? tr("My story") : name;
                 row["initials"] = initials(own ? m_engine->link().value("name").toString() : name);
                 row["color"] = pickColor(p, kColors, kColorCount);
                 row["photo"] = q.value(10).toString();
-                if (own) { // our own picture, as the profile page shows it
+                if (own) {
                     const QString me = QDir::homePath() + "/profile/me.jpg";
                     row["photo"] = QFile::exists(me) ? me : QString();
                 }
@@ -332,7 +321,7 @@ void StoriesModel::reload()
             const QDateTime when = QDateTime::fromTime_t(q.value(2).toUInt());
             row["time"] = when.date() == today ? locale.toString(when.time(), clock)
                                                : dayLabel(when, today, locale, dayFormatter());
-            if (looking) { // this story is the tile unless an unseen one came before it
+            if (looking) {
                 looking = seen;
                 const int kind = q.value(3).toInt();
                 QVariantMap extra;
@@ -345,7 +334,6 @@ void StoriesModel::reload()
                 row["text"] = q.value(4).toString().left(90);
                 row["bg"] = bg.isEmpty() ? QString(pickColor(p, kColors, kColorCount)) : bg;
                 row["fg"] = argb(extra, "fg").isEmpty() ? QString("#FFFFFF") : argb(extra, "fg");
-                // A photo here without its scaled tile shows the thumbnail; data() has the tile made when it is asked for.
                 const QString id = q.value(1).toString();
                 bool pending = false;
                 row["tile"] = kind == 0 ? QString() : pictureFile(id, kind, q.value(5).toString(), db, p, "tile", &pending);
@@ -515,7 +503,6 @@ QVariantMap StoriesModel::storyOf(const QString &poster, const QString &id)
     return q.exec() && q.next() ? storyMap(q, db) : QVariantMap();
 }
 
-// Sends cmd with args plus the poster and the story, and remembers it until it is answered.
 void StoriesModel::ask(const QString &cmd, const QString &poster, const QString &id, QVariantMap args)
 {
     args["poster"] = poster;

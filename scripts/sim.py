@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Drives the simulated account of step 1.12 (engine/sim.go) on the Q10, over SSH.
+"""Drives the simulated account (engine/sim.go) on the Q10, over SSH.
 
     scripts/sim.py on            simulate (a file data/sim) and restart the engine
     scripts/sim.py link          the phone accepts the device the linking page shows

@@ -12,12 +12,13 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// "Keep chats archived" off on the phone (the UnarchiveChatsSetting event) brings an archived chat back
+// "Keep chats archived" off on the phone (UnarchiveChatsSetting) brings an archived chat back with its next
+// incoming message; our own messages never do.
 // with its next incoming message; on, or never set, it stays archived. Our own messages never do.
 func TestUnarchiveSetting(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)
-	tx.st, st.backlog = st, map[string]bool{} // a backlog only notes the chat, which is all a test needs
+	tx.st, st.backlog = st, map[string]bool{}
 	ctx := context.Background()
 	bob := types.NewJID("4915700000002", types.DefaultUserServer)
 	key := bob.String()

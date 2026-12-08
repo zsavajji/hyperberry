@@ -2,7 +2,6 @@ package main
 
 import "testing"
 
-// A sim story, its viewers once each and never a group, and both gone with story.delete.
 func TestSimStoryViews(t *testing.T) {
 	s, st, _ := linkedSim(t)
 	if _, err := s.handleSimStoryView([]byte(`{"n":0}`)); err == nil {

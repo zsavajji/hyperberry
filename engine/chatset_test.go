@@ -7,7 +7,7 @@ import (
 
 func TestSimChatSet(t *testing.T) {
 	s, st, c := linkedSim(t)
-	chat := simChats[2].jid // 3 unread, not pinned
+	chat := simChats[2].jid
 	set := func(body string) {
 		t.Helper()
 		if _, err := s.handleChatSet([]byte(`{"chat":"` + chat + `",` + body + `}`)); err != nil {
@@ -22,7 +22,7 @@ func TestSimChatSet(t *testing.T) {
 	eventually(t, st, 1, fmt.Sprintf(q, "pinned"), chat)
 	set(`"archive":true`)
 	eventually(t, st, 1, fmt.Sprintf(q, "archived"), chat)
-	eventually(t, st, 0, fmt.Sprintf(q, "pinned"), chat) // archiving unpins
+	eventually(t, st, 0, fmt.Sprintf(q, "pinned"), chat)
 	set(`"archive":false`)
 	eventually(t, st, 0, fmt.Sprintf(q, "archived"), chat)
 	set(`"mute":-1`)
@@ -58,7 +58,7 @@ func TestHubChatSet(t *testing.T) {
 		}
 		flush(t, st)
 	}
-	set(`"unread":true`) // 3 unread, no item: nothing to change in the Hub
+	set(`"unread":true`)
 	set(`"unread":false`)
 	if c := h.take(); len(c) != 0 {
 		t.Fatalf("a chat with no item: %v", c)
@@ -66,15 +66,15 @@ func TestHubChatSet(t *testing.T) {
 	set(`"mute":-1`)
 	msg(s, 2, "quiet")
 	flush(t, st)
-	item(t, only(t, h.take(), "add"), 2, "quiet", 0, false) // a muted chat's item is silent and read
+	item(t, only(t, h.take(), "add"), 2, "quiet", 0, false)
 	set(`"unread":true`)
-	item(t, only(t, h.take(), "update"), 2, "quiet", 1, false) // marked unread by hand shows as one
+	item(t, only(t, h.take(), "update"), 2, "quiet", 1, false)
 	set(`"unread":false`)
 	item(t, only(t, h.take(), "update"), 2, "quiet", 0, false)
 	msg(s, 2, "again")
 	flush(t, st)
 	item(t, only(t, h.take(), "update"), 2, "again", 0, false)
-	set(`"mute":0`) // unmuting shows the count again, silently
+	set(`"mute":0`)
 	item(t, only(t, h.take(), "update"), 2, "again", 1, false)
 	set(`"mute":-1`)
 	item(t, only(t, h.take(), "update"), 2, "again", 0, false)

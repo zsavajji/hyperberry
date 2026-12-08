@@ -1,4 +1,4 @@
-"""Writes app/assets/countries.js for the linking page's country picker (step 2.3): every region
+"""Writes app/assets/countries.js for the linking page's country picker: every region
 libphonenumber knows, with its calling code, its national prefix (the 0 of "07911…" that goes
 after +44; Italy keeps its 0, so it has none), its names in English and Italian, and whether
 it's the main region of its code (US for +1, RU for +7, GB for +44).

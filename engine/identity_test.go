@@ -11,7 +11,6 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// newTestTx opens a fresh chats.db and a transaction on it; the tx rolls back at cleanup.
 func newTestTx(t *testing.T) (*storeTx, *sql.DB) {
 	t.Helper()
 	db, err := openChats(filepath.Join(t.TempDir(), "c.db"))

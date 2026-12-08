@@ -21,7 +21,7 @@ func TestSimMsgStar(t *testing.T) {
 	if err := star(`"id":"SIMSEED0","star":true`); err != nil {
 		t.Fatal(err)
 	}
-	msgsNamed(t, c, anna, "SIMSEED0") // the open chat redraws the card
+	msgsNamed(t, c, anna, "SIMSEED0")
 	eventually(t, st, 1, "SELECT starred FROM messages WHERE chat = ? AND id = 'SIMSEED0'", anna)
 	if err := star(`"id":"SIMSEED0","star":false`); err != nil {
 		t.Fatal(err)
@@ -41,7 +41,6 @@ func TestSimMsgStar(t *testing.T) {
 	}
 }
 
-// A Star event from the phone sets or clears the flag, and tells the open chat only when it changed.
 func TestStarEvent(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)
@@ -68,7 +67,6 @@ func TestStarEvent(t *testing.T) {
 	}
 }
 
-// The patch names a group message's sender, and "0" where the sender is the chat itself or ours.
 func TestStarPatch(t *testing.T) {
 	group := types.NewJID("120363000000000001", types.GroupServer)
 	user := types.NewJID("4915700000002", types.DefaultUserServer)
@@ -95,7 +93,6 @@ func TestStarPatch(t *testing.T) {
 	}
 }
 
-// A history sync's message carries the star it has on the phone.
 func TestHistoryStarred(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)

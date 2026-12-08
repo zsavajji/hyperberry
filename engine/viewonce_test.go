@@ -16,8 +16,6 @@ func unavailable(chat, sender types.JID, id string, typ events.UnavailableType) 
 		MessageSource: types.MessageSource{Chat: chat, Sender: sender, IsGroup: chat.Server == types.GroupServer}}}
 }
 
-// WhatsApp's "unavailable" stanza for view-once media is a notice, unread and alerting like a
-// message, once per id; anything else undecryptable stays out of the chat.
 func TestViewOnceUnavailable(t *testing.T) {
 	st, cli := historyFixture(t)
 	lid := types.NewJID("266396202233898", types.HiddenUserServer)
@@ -31,8 +29,8 @@ func TestViewOnceUnavailable(t *testing.T) {
 	}
 
 	for _, e := range []*events.UndecryptableMessage{
-		unavailable(lid, lid, "X", events.UnavailableTypeUnknown),                                    // another unavailable type
-		{Info: unavailable(lid, lid, "Y", "").Info, UnavailableType: events.UnavailableTypeViewOnce}, // a failed decrypt
+		unavailable(lid, lid, "X", events.UnavailableTypeUnknown),
+		{Info: unavailable(lid, lid, "Y", "").Info, UnavailableType: events.UnavailableTypeViewOnce},
 	} {
 		feed(e)
 	}
@@ -52,7 +50,6 @@ func TestViewOnceUnavailable(t *testing.T) {
 		t.Errorf("the same id again: rows %d unread %d, want 1 and 1", n, unread)
 	}
 
-	// A real message under that id replaces the notice and is not news again.
 	feed(inbound(lid, "V1", &waE2E.Message{Conversation: proto.String("the real one")}, ""))
 	var text, preview string
 	st.db.QueryRow("SELECT text FROM messages WHERE chat = ? AND id = 'V1'", k).Scan(&text)
@@ -60,7 +57,6 @@ func TestViewOnceUnavailable(t *testing.T) {
 	if n, unread, _, _, _ := state(); n != 1 || unread != 1 || text != "the real one" || preview != "the real one" {
 		t.Errorf("after the real one: rows %d unread %d text %q preview %q", n, unread, text, preview)
 	}
-	// A view-once notice again (the phone's answer) leaves one row.
 	feed(unavailable(lid, lid, "V2", events.UnavailableTypeViewOnce))
 	feed(inbound(lid, "V2", &waE2E.Message{ImageMessage: &waE2E.ImageMessage{}}, "REQ"))
 	if n := rows(st, "SELECT count(*) FROM messages WHERE chat = ? AND id = 'V2' AND kind = ?", k, msgPhoto); n != 1 {
@@ -70,7 +66,6 @@ func TestViewOnceUnavailable(t *testing.T) {
 		t.Errorf("unread %d after V2 and its answer, want 2", n)
 	}
 
-	// Our own other device's: ours, nothing unread. In a group, with who sent it.
 	me := unavailable(lid, lid, "V3", events.UnavailableTypeViewOnce)
 	me.Info.IsFromMe = true
 	feed(me)

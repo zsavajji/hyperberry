@@ -9,7 +9,6 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// cacheFile makes a file of n bytes, age old.
 func cacheFile(t *testing.T, dir, name string, n int, now time.Time, age time.Duration) string {
 	t.Helper()
 	p := filepath.Join(dir, "cache", name)
@@ -56,7 +55,7 @@ func TestPruneCacheUnderLimit(t *testing.T) {
 }
 
 func TestPruneCacheMissing(t *testing.T) {
-	pruneCache(t.TempDir(), 1, "", time.Now(), waLog.Noop) // must not fail
+	pruneCache(t.TempDir(), 1, "", time.Now(), waLog.Noop)
 }
 
 func TestPruneCacheUploads(t *testing.T) {
@@ -64,12 +63,10 @@ func TestPruneCacheUploads(t *testing.T) {
 	stale := cacheFile(t, dir, "upload/up-1", 100, now, uploadMaxAge+time.Hour)
 	fresh := cacheFile(t, dir, "upload/up-2", 100, now, time.Hour)
 	voice := cacheFile(t, dir, "voice/a.wav", 10, now, time.Hour)
-	// Over the limit by the uploads alone: they don't count, so the voice note stays.
 	pruneCache(dir, 10, "", now, waLog.Noop)
 	if exists(stale) || !exists(fresh) || !exists(voice) {
 		t.Errorf("stale %v fresh %v voice %v", exists(stale), exists(fresh), exists(voice))
 	}
-	// Over it for real: the young upload is still left alone.
 	cacheFile(t, dir, "voice/b.wav", 10, now, 2*time.Hour)
 	pruneCache(dir, 10, "", now, waLog.Noop)
 	if !exists(fresh) {

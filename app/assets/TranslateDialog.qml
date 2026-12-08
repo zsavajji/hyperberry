@@ -1,23 +1,21 @@
 import bb.cascades 1.4
 import "languages.js" as Languages
 
-// A message's translation (long-press > Translate), or its original when the card shows the translation: a dimmed
-// page with a card that scrolls, over the chat. chatCtl is the page's ChatController and defaultLang the language
-// to translate into at first (the chat's, else the phone's); a select in the card picks another, per message, and lang
-// is the one now showing. The page connects the controller's translated and translateFailed to got and failed.
+// A message's translation (long-press > Translate), or its original when the card shows the translation. chatCtl is the page's ChatController
+// and defaultLang the language to translate into at first (the chat's, else the phone's); lang is the one now showing. The page connects the
+// controller's translated and translateFailed to got and failed.
 Dialog {
     id: dlg
     property variant chatCtl
     property string defaultLang
     property string lang
-    // True while the code sets the select, whose change is then not the user's pick.
+    // True while the code sets the select, whose change is then not a pick.
     property bool setting: false
     // wait: the spinner, text: the message, fail: a line
     property string mode: "wait"
     property string msgId: ""
     property string heading: ""
     property string body: ""
-    // The message as it was sent: what the select's first option, Original, shows.
     property string original: ""
     // The screen's height, from the dim layer that fills it: the card takes at most 80 % of it.
     property real screenH: 0
@@ -31,7 +29,6 @@ Dialog {
         mode = how
         open()
     }
-    // The card shows the translation already: the dialog tells what was sent, with no request.
     function showOriginal(msg) {
         msgId = msg.id
         original = msg.original
@@ -63,8 +60,7 @@ Dialog {
         }
         setting = false
     }
-    // The user picked a language: the same message again, in it. Original is the text as sent, with no request
-    // (lang "" also drops a reply still on its way).
+    // Original is the text as sent, with no request (lang "" also drops a reply still on its way).
     function pick(code) {
         lang = code
         if (code == "") {
@@ -144,8 +140,7 @@ Dialog {
                 textStyle.fontSizeValue: nav.bodySize * 1.1
                 textStyle.fontWeight: FontWeight.W500
             }
-            // The select is the scrolling content's first child: its open list (nearly fifty options, taller than the card on
-            // a Q10) scrolls with the text, and is never outside the ScrollView.
+            // The select is the scrolling content's first child: its open list (nearly fifty options, taller than the card on a Q10) scrolls with the text.
             ScrollView {
                 layoutProperties: StackLayoutProperties {
                     spaceQuota: 1
@@ -154,7 +149,6 @@ Dialog {
                     DropDown {
                         id: langs
                         title: qsTr("Translate to")
-                        // Made once. The phone's language comes first when the list has no such language.
                         onCreationCompleted: {
                             var all = Languages.list()
                             var found = false

@@ -38,12 +38,10 @@ func testConvID(i int) string { return fmt.Sprintf("39333%07d@s.whatsapp.net", i
 
 func testMsgID(i, j int) string { return fmt.Sprintf("3EB0%08X%08X%012X", i, j, i*testMsgs+j) }
 
-// testText is 120 bytes.
 func testText(i, j int) string {
 	return fmt.Sprintf("Message %d of chat %d: %s", j, i, strings.Repeat("lorem ipsum ", 12))[:120]
 }
 
-// testConv is a chat of testMsgs text messages.
 func testConv(i int) *waHistorySync.Conversation {
 	c := &waHistorySync.Conversation{ID: proto.String(testConvID(i)), UnreadCount: proto.Uint32(2)}
 	for j := 0; j < testMsgs; j++ {
@@ -58,9 +56,7 @@ func testConv(i int) *waHistorySync.Conversation {
 	return c
 }
 
-// testBlob writes a FULL history sync of testConvs chats and testPushname push names to a zlib
-// file, a chat at a time, so the test's own heap stays small. It returns the file and the size
-// of the blob inflated.
+// testBlob writes a chat at a time, so the test's own heap stays small. It returns the inflated size.
 func testBlob(t *testing.T) (string, int) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "h.z")
@@ -101,8 +97,6 @@ func heapInuse() uint64 {
 	return ms.HeapInuse
 }
 
-// decodeChat does what the engine does with one chat's raw bytes: compress them with the header
-// as a blob of their own and have them parsed, as hypermeow's DownloadHistorySync does.
 func decodeChat(header, raw []byte) (*waHistorySync.HistorySync, error) {
 	zr, err := zlib.NewReader(bytes.NewReader(zlibBytes(header, raw)))
 	if err != nil {
@@ -116,8 +110,6 @@ func decodeChat(header, raw []byte) (*waHistorySync.HistorySync, error) {
 	return hs, proto.Unmarshal(b, hs)
 }
 
-// A 15 MB history comes out chat by chat, each whole and in order, with the rest apart, and the
-// heap never holds more than a chat or two beyond what it did before.
 func TestHistoryStream(t *testing.T) {
 	path, inflated := testBlob(t)
 	if inflated < 15<<20 {
@@ -126,13 +118,11 @@ func TestHistoryStream(t *testing.T) {
 	fi, _ := os.Stat(path)
 	t.Logf("blob: %d bytes inflated, %d compressed", inflated, fi.Size())
 
-	// With the default pacing the heap may double before a collection, which the test would
-	// measure as the stream's: a low percentage shows what is held, as the engine's memory limit does.
+	// The default GC pacing lets the heap double before a collection, which would count as the stream's.
 	defer debug.SetGCPercent(debug.SetGCPercent(20))
 	runtime.GC()
 	base := heapInuse()
 
-	// Pass 1.
 	var rest, header []byte
 	err := scanHistory(path, func(n protowire.Number) bool { return n != hsConversations }, func(n protowire.Number, raw []byte) error {
 		rest = append(rest, raw...)
@@ -155,7 +145,6 @@ func TestHistoryStream(t *testing.T) {
 	}
 	hs0 = nil
 
-	// Pass 2.
 	peak, chats := uint64(0), 0
 	err = scanHistory(path, func(n protowire.Number) bool { return n == hsConversations }, func(_ protowire.Number, raw []byte) error {
 		hs, err := decodeChat(header, raw)
@@ -190,7 +179,6 @@ func TestHistoryStream(t *testing.T) {
 		t.Errorf("the heap peaked %d KB over the baseline, want under 6144", (peak-base)>>10)
 	}
 
-	// For comparison: the whole blob inflated and decoded at once, as hypermeow does.
 	runtime.GC()
 	base = heapInuse()
 	f, _ := os.Open(path)
@@ -211,7 +199,6 @@ func TestHistoryStream(t *testing.T) {
 	runtime.KeepAlive(whole)
 }
 
-// zfile writes b as a zlib file.
 func zfile(t *testing.T, b []byte) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "x.z")
@@ -230,7 +217,6 @@ func TestScanHistoryEdges(t *testing.T) {
 		})
 		return
 	}
-	// One of each wire type, read exactly as it is.
 	var b []byte
 	b = protowire.AppendTag(b, 1, protowire.VarintType)
 	b = protowire.AppendVarint(b, 300)
@@ -244,25 +230,21 @@ func TestScanHistoryEdges(t *testing.T) {
 	if fmt.Sprint(nums, sizes) != "[1 4 5 2] [3 5 9 5]" || err != nil {
 		t.Errorf("fields %v sizes %v: %v", nums, sizes, err)
 	}
-	// An empty blob has no fields.
 	if nums, _, err := scan(zfile(t, nil)); len(nums) != 0 || err != nil {
 		t.Errorf("empty: %v, %v", nums, err)
 	}
-	// A group, and a blob cut inside a field, are errors, not a half answer.
 	if _, _, err := scan(zfile(t, protowire.AppendTag(nil, 1, protowire.StartGroupType))); err == nil {
 		t.Error("a group was taken")
 	}
 	if _, _, err := scan(zfile(t, b[:len(b)-1])); err == nil {
 		t.Error("a field cut short was taken")
 	}
-	// The zlib stream cut short: the fields before it come, then the error.
 	z := zlibBytes(b)
 	cut := filepath.Join(t.TempDir(), "cut.z")
 	os.WriteFile(cut, z[:len(z)-6], 0o600)
 	if _, _, err := scan(cut); err == nil {
 		t.Error("a cut zlib stream was taken")
 	}
-	// A chat over the cap is skipped unread and reported as nil; the field after it comes.
 	defer func(m int) { histFieldMax = m }(histFieldMax)
 	histFieldMax = 4
 	big := protowire.AppendTag(nil, 2, protowire.BytesType)
@@ -278,8 +260,7 @@ func TestScanHistoryEdges(t *testing.T) {
 	}
 }
 
-// historyFixture is a Store with a linked-looking client, so a chunk can go through the queue.
-// Nothing connects: a receipt fails and is only logged.
+// historyFixture's client never connects: a receipt fails and is only logged.
 func historyFixture(t *testing.T) (*Store, *whatsmeow.Client) {
 	t.Helper()
 	ts := newTestServer(t)
@@ -295,7 +276,6 @@ func historyFixture(t *testing.T) (*Store, *whatsmeow.Client) {
 	}
 	dev := container.NewDevice()
 	me := types.NewJID("4915700000009", types.DefaultUserServer)
-	// The device table wants these columns filled, and of the right length.
 	dev.ID, dev.Account = &me, &waAdv.ADVSignedDeviceIdentity{Details: []byte{1}, AccountSignature: make([]byte, 64),
 		AccountSignatureKey: make([]byte, 32), DeviceSignature: make([]byte, 64)}
 	if err := dev.Save(context.Background()); err != nil {
@@ -304,7 +284,6 @@ func historyFixture(t *testing.T) (*Store, *whatsmeow.Client) {
 	return st, whatsmeow.NewClient(dev, waLog.Noop)
 }
 
-// quiet waits until the queue has nothing queued or being worked.
 func (q *historyQueue) quiet(t *testing.T) {
 	t.Helper()
 	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
@@ -328,7 +307,6 @@ func (q *historyQueue) files(t *testing.T) string {
 	return fmt.Sprint(names)
 }
 
-// A chunk goes in chat by chat, tells the session its recent chats are in, and leaves no file.
 func TestHistoryChunk(t *testing.T) {
 	st, cli := historyFixture(t)
 	in := make(chan struct{}, 4)
@@ -339,7 +317,7 @@ func TestHistoryChunk(t *testing.T) {
 		c.Messages = c.Messages[:5]
 		hs.Conversations = append(hs.Conversations, c)
 	}
-	// Ours (j % 3 == 0) carry the phone's ticks: read, delivered.
+	// Ours are j % 3 == 0.
 	hs.Conversations[0].Messages[0].Message.Status = waWeb.WebMessageInfo_READ.Enum()
 	hs.Conversations[0].Messages[3].Message.Status = waWeb.WebMessageInfo_DELIVERY_ACK.Enum()
 	b, err := proto.Marshal(hs)
@@ -347,7 +325,6 @@ func TestHistoryChunk(t *testing.T) {
 		t.Fatal(err)
 	}
 	notif := &waE2E.HistorySyncNotification{InitialHistBootstrapInlinePayload: zlibBytes(b)}
-	// As hypermeow dispatches it: a message from our own phone, in the chat with ourselves.
 	me := types.NewJID("4915700000009", types.DefaultUserServer)
 	st.handle(cli, &events.Message{
 		Info:    types.MessageInfo{ID: "CHUNK1", MessageSource: types.MessageSource{Chat: me, Sender: me, IsFromMe: true}},
@@ -370,18 +347,14 @@ func TestHistoryChunk(t *testing.T) {
 	if f := st.hist.files(t); f != "[]" {
 		t.Errorf("files left: %s", f)
 	}
-	// The notification wrote nothing itself: no chat with ourselves.
 	if n := rows(st, "SELECT count(*) FROM chats"); n != 3 {
 		t.Errorf("%d chats, want 3", n)
 	}
 }
 
-// A chunk that fails is tried again on the next Connected, once; and when it is queued already
-// a reconnect doesn't count as a try.
 func TestHistoryResume(t *testing.T) {
 	st, cli := historyFixture(t)
 	q := st.hist
-	// No inline payload and no path to download from: the chunk cannot succeed.
 	q.add(cli, "BAD", &waE2E.HistorySyncNotification{FileLength: proto.Uint64(9)}, false)
 	q.quiet(t)
 	if f := q.files(t); f != "[BAD.notif]" {
@@ -397,7 +370,6 @@ func TestHistoryResume(t *testing.T) {
 	if f := q.files(t); f != "[]" {
 		t.Fatalf("after the second retry: %s", f)
 	}
-	// A file that isn't a notification is dropped too.
 	os.MkdirAll(q.dir, 0o700)
 	os.WriteFile(q.path("JUNK", ".notif"), []byte{0xff, 0xff}, 0o600)
 	q.resume(cli)

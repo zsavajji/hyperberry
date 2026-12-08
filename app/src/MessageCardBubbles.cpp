@@ -12,8 +12,6 @@
 
 using namespace bb::cascades;
 
-// The rich card's bubbles: where each goes in the column, and when it shows.
-
 // Puts a part made late in its place in the column: before the first of the parts that follow it
 // there, or last.
 void MessageCard::place(Control *part, Control *a, Control *b, Control *c, Control *d)
@@ -28,10 +26,9 @@ void MessageCard::place(Control *part, Control *a, Control *b, Control *c, Contr
     m_col->add(part);
 }
 
-// The bubbles this message needs and the card hasn't made yet, each built only for the rows that
-// need it, as MessageItem.qml's ControlDelegates were (step 8.6 removed it): a bubble in every card would weigh down every
-// row (4.1). In the column: voice, media, album, link preview, [label, text], [invite], poll. An
-// album's media is "", so MediaBubble isn't made for it.
+// The bubbles this message needs and the card hasn't made yet, each built only for the rows that need it: a bubble in every
+// card would weigh down every row. In the column: voice, media, album, link preview, [label, text], [invite], poll. An album's
+// media is "", so MediaBubble isn't made for it.
 void MessageCard::makeBubbles()
 {
     const bool deleted = flag("deleted");
@@ -61,7 +58,6 @@ void MessageCard::makeBubbles()
     }
 }
 
-// Each bubble shows this message, or hides when it has none of its kind.
 void MessageCard::fillBubbles()
 {
     const bool deleted = flag("deleted");

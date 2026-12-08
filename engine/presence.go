@@ -70,7 +70,6 @@ func (s *Session) handleTyping(req json.RawMessage) (any, error) {
 	return nil, chatState(cli, jid, r.On, r.Voice)
 }
 
-// chatState sends our "typing" or "recording…" state to a chat; on false it is paused.
 func chatState(cli *whatsmeow.Client, jid types.JID, on, voice bool) error {
 	state, media := types.ChatPresencePaused, types.ChatPresenceMediaText
 	if on {
@@ -109,9 +108,9 @@ func (s *Session) handleOpen(req json.RawMessage) (any, error) {
 // handleClose has nothing to undo: the chat on screen comes from ui.state.
 func (s *Session) handleClose(json.RawMessage) (any, error) { return nil, nil }
 
-// handleUIState sets the account's presence from the app's focus. WhatsApp sends typing and
-// online status only to clients that are available, and an available client makes the main
-// phone stop showing notifications, which is what WhatsApp Web does when focused.
+// WhatsApp sends typing and online status only to clients that are available, and an available
+// client makes the main phone stop showing notifications, which is what WhatsApp Web does when
+// focused.
 func (s *Session) handleUIState(req json.RawMessage) (any, error) {
 	var r struct {
 		Fullscreen bool
@@ -126,9 +125,8 @@ func (s *Session) handleUIState(req json.RawMessage) (any, error) {
 	return nil, sendPresence(cli, r.Fullscreen)
 }
 
-// sendPresence tells WhatsApp the app's focus: available while it's on screen full size. A new
-// connection starts with none, so Connected sends it again (session.go): with no network the
-// UI's own ui.state fails, and nothing re-sent it after a reconnect (Q10, 0.0.1.172).
+// A new connection starts with none, so Connected sends it again: ui.state fails with no network,
+// and nothing else re-sent it after a reconnect.
 func sendPresence(cli *whatsmeow.Client, fullscreen bool) error {
 	state := types.PresenceUnavailable
 	if fullscreen {

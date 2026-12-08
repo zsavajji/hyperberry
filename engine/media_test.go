@@ -11,7 +11,6 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// decodedSecs is how long an OGG on disk plays, by decoding it.
 func decodedSecs(t *testing.T, path string) float64 {
 	t.Helper()
 	b, err := os.ReadFile(path)
@@ -62,7 +61,6 @@ func TestSimVoicePlay(t *testing.T) {
 	}
 	eventually(t, st, 1, "SELECT played FROM messages WHERE chat = ? AND id = 'SIMH1.11'", chat)
 
-	// A second play reuses the file.
 	old := time.Unix(1e9, 0)
 	os.Chtimes(path, old, old)
 	if _, err := s.handleVoicePlay([]byte(play)); err != nil {

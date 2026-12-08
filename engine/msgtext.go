@@ -15,7 +15,6 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
-// unknownText is the text of a message content() has no kind for.
 const unknownText = "Message"
 
 // msgRow is one row of messages; the empty string stands for NULL in the optional columns.
@@ -30,26 +29,23 @@ type msgRow struct {
 	QuoteID, QuotePreview string
 	Edited, Deleted       bool
 	// Voice notes: seconds, the waveform's 64 values (0-100), download details as JSON.
-	Duration   int
-	Waveform   []byte
-	Media      string
-	MediaState int
-	Played     bool
-	// Photos, videos, audio files and documents (step 6.1): a JPEG thumbnail, pixels, bytes, and
-	// the downloaded file once there is one.
+	Duration      int
+	Waveform      []byte
+	Media         string
+	MediaState    int
+	Played        bool
 	Thumb         []byte
 	Width, Height int
 	Size          int64
 	Path          string
-	// Step 6.5: each kind's own details as JSON (msgkinds.go), "" for none.
+	// Each kind's own details as JSON, "" for none.
 	Extra string
-	// A sticker's file by its plaintext SHA-256, base64 (stickers.go); "" for any other row.
+	// A sticker's file by its plaintext SHA-256, base64; "" for any other row.
 	Sticker string
 }
 
-// content says what a message shows: its kind and text. ok is false for messages with nothing
-// to show (protocol messages, reactions, key distribution and the like). A business message
-// shows as what it wraps (msgflat.go), so a quote of one previews right too.
+// content: ok is false for messages with nothing to show. A business message shows as what it
+// wraps, so a quote of one previews right too.
 func content(m *waE2E.Message) (kind int, text string, ok bool) {
 	m = flatten(m)
 	switch {
@@ -89,8 +85,6 @@ func content(m *waE2E.Message) (kind int, text string, ok bool) {
 	return msgOther, unknownText, true
 }
 
-// fieldNames lists the fields a message has set, by name: what the log says of a message
-// content() has no kind for, so the next format to handle can be told from the log.
 func fieldNames(m *waE2E.Message) string {
 	var names []string
 	m.ProtoReflect().Range(func(fd protoreflect.FieldDescriptor, _ protoreflect.Value) bool {
@@ -101,7 +95,6 @@ func fieldNames(m *waE2E.Message) string {
 	return strings.Join(names, ", ")
 }
 
-// contextInfo returns the ContextInfo of a message (its reply, its mentions), nil for none.
 func contextInfo(m *waE2E.Message) *waE2E.ContextInfo {
 	// Whichever field is set carries the ContextInfo: any kind can be a reply.
 	var ci *waE2E.ContextInfo
@@ -116,7 +109,6 @@ func contextInfo(m *waE2E.Message) *waE2E.ContextInfo {
 	return ci
 }
 
-// quoteOf returns the id and a one-line preview of the message a reply answers.
 func quoteOf(m *waE2E.Message) (id, prev string) {
 	ci := contextInfo(m)
 	if ci.GetStanzaID() == "" {
@@ -128,8 +120,7 @@ func quoteOf(m *waE2E.Message) (id, prev string) {
 	return ci.GetStanzaID(), prev
 }
 
-// rowFromMessage turns a message event into its row. It leaves Sender to the caller, which
-// has to ask identity.go for the key. senderName is used in groups only.
+// rowFromMessage leaves Sender to the caller. senderName is used in groups only.
 func rowFromMessage(key string, e *events.Message, senderName string) (msgRow, bool) {
 	kind, text, ok := content(e.Message)
 	if !ok {
@@ -175,9 +166,6 @@ func isVoice(a *waE2E.AudioMessage) bool {
 	return typ == "audio/opus" || typ == "audio/ogg" && params["codecs"] != "vorbis"
 }
 
-// fillMedia adds what a photo, video, sticker, document or audio file row carries (step 6.1),
-// as the voice note's code above does for its own. Anything else, voice notes included, is left
-// alone.
 func fillMedia(r *msgRow, m *waE2E.Message) {
 	var info mediaInfo
 	switch {
@@ -215,8 +203,7 @@ func fillMedia(r *msgRow, m *waE2E.Message) {
 	}
 }
 
-// preview is the one-line form of a message, for chat rows and quotes.
-// A voice note shows its length when known.
+// preview is the one-line form for chat rows and quotes; a voice note shows its length when known.
 func preview(kind int, text string, secs int) string {
 	line := clip(firstLine(text), 100)
 	label, sep := "", " "
@@ -262,7 +249,6 @@ func preview(kind int, text string, secs int) string {
 	return label + sep + line
 }
 
-// chatPreview is the chat list line: "You: hi", "Anna: Photo".
 func chatPreview(r msgRow) string {
 	p := preview(r.Kind, r.Text, r.Duration)
 	switch {

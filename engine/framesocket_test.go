@@ -14,9 +14,8 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// After a WhatsApp stream end, a 4-byte message starting 88 02 03 reads as an 8.9 MB frame, and
-// allocating that killed the engine (Q10, 2026-11-03). framesocket.patch grows a frame as its
-// bytes arrive. This also fails if a build path stops applying the patch.
+// After a stream end, a 4-byte message starting 88 02 03 reads as an 8.9 MB frame header;
+// framesocket.patch grows a frame as bytes arrive. This fails if a build stops applying the patch.
 func TestFrameSocketAllocatesWhatArrives(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
@@ -53,7 +52,6 @@ func TestFrameSocketAllocatesWhatArrives(t *testing.T) {
 			t.Fatalf("no frame %q", want)
 		}
 	}
-	// The socket closing is what starts hypermeow's reconnect.
 	select {
 	case <-closed:
 	case <-time.After(5 * time.Second):

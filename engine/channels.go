@@ -11,15 +11,11 @@ import (
 	"github.com/polymorfa/hypermeow/types/events"
 )
 
-// Channels (step 6.6g): the followed ones and their last posts, fetched on every connect and when the Channels page or a channel opens; the server's pushes go in through the usual message path, unread but silent. WhatsApp keeps channels apart under Updates, and so do we.
-
-// channelPage is how many posts a fetch asks for.
 const channelPage = 30
 
 func isChannel(key string) bool { return strings.HasSuffix(key, "@"+types.NewsletterServer) }
 
-// syncChannels lists the followed channels off the writer, since it is a network call, and fetches each one's last posts.
-// It returns their keys (nil on an error), for the pictures.
+// syncChannels runs off the writer (network calls) and returns the followed channels' keys, nil on an error.
 // ponytail: every channel on every connect; only on opening them if someone follows dozens.
 func (st *Store) syncChannels(cli *whatsmeow.Client) []string {
 	ctx, cancel := context.WithTimeout(context.Background(), netTimeout)
@@ -38,7 +34,7 @@ func (st *Store) syncChannels(cli *whatsmeow.Client) []string {
 			t.setName(key, c.ThreadMeta.Name.Text)
 		}
 		for _, key := range t.channelKeys() {
-			if !followed[key] { // unfollowed on another device
+			if !followed[key] {
 				t.clearChat(key, true)
 			}
 		}
@@ -51,9 +47,9 @@ func (st *Store) syncChannels(cli *whatsmeow.Client) []string {
 	return keys
 }
 
-// channelFetch is clientFetch for a channel: its picture comes with its details, not as a profile
-// picture, by URL or by direct path (unencrypted, as mautrix-whatsapp downloads it).
-// ponytail: which of the two WhatsApp fills is unverified until the Q10 shows a channel's picture.
+// channelFetch is clientFetch for a channel: its picture comes with its details, by URL or by
+// direct path (unencrypted).
+// ponytail: handles both, since which one WhatsApp fills is not known.
 func channelFetch(ctx context.Context, cli *whatsmeow.Client, jid types.JID, preview bool, existing string, dst func(string) string) (string, error) {
 	meta, err := cli.GetNewsletterInfo(ctx, jid)
 	if err != nil || meta == nil {
@@ -79,7 +75,6 @@ func channelFetch(ctx context.Context, cli *whatsmeow.Client, jid types.JID, pre
 	return downloadTo(strings.TrimSuffix(path, ".jpg")+".tmp", get, func(string) string { return path })
 }
 
-// channelPosts fetches a channel's last posts and queues them.
 func (st *Store) channelPosts(cli *whatsmeow.Client, jid types.JID) {
 	ctx, cancel := context.WithTimeout(context.Background(), netTimeout)
 	defer cancel()
@@ -91,7 +86,8 @@ func (st *Store) channelPosts(cli *whatsmeow.Client, jid types.JID) {
 	st.ops <- func(t *storeTx) { st.writePosts(context.Background(), t, cli, jid, posts) }
 }
 
-// writePosts stores the posts as messages. A fetch is history to apply (no alert, no download), but the posts new to a channel we already had are unread; a channel's first fetch isn't news.
+// writePosts applies a fetch as history (no alert, no download); posts new to a channel we already
+// had are unread, a channel's first fetch is not news.
 func (st *Store) writePosts(ctx context.Context, t *storeTx, cli *whatsmeow.Client, jid types.JID, posts []*types.NewsletterMessage) {
 	key := jid.String()
 	before := t.messageCount(key)
@@ -136,7 +132,6 @@ func (s *Session) handleChannelsSync(json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	// The Channels page is where a channel followed on another device first shows, so its picture is asked then.
 	go func() { s.photos.add(s.store.syncChannels(cli)...) }()
 	return nil, nil
 }
@@ -160,7 +155,6 @@ func (s *Session) handleChannelUnfollow(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// channelInfo is channel.info's answer: picture is the full size's path, "" when there is none, as contact.info's.
 type channelInfo struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`

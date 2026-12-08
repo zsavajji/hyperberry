@@ -25,12 +25,8 @@
 
 using namespace bb::cascades;
 
-// One square of an album (step 6.5g), mirroring AlbumTile.qml: the member's thumbnail, aspect fill,
-// and a play mark on a video as MediaBubble draws it. The size is not set here: the bubble sets it.
-// member is a message map; its thumb is always an Image, empty without a thumbnail, so a recycled
-// tile never shows the picture of the row it showed before. more, "+N", darkens the tile under that
-// text (the one that opens the page). The bubble owns it and takes its tap, by the tile's number.
-// No Q_OBJECT: it has no signals or slots.
+// One square of an album, mirroring AlbumTile.qml. member's thumb is always an Image, empty without a thumbnail, so a
+// recycled tile never shows the picture of the row it showed before. No Q_OBJECT: no signals or slots.
 class AlbumTile : public QObject
 {
 public:
@@ -39,7 +35,6 @@ public:
         , m_ui(ui)
         , m_list(list)
     {
-        // The page's colour behind a tile with no thumbnail is set by show().
         m_box = new Container();
         m_box->setLayout(new DockLayout());
         TapHandler *tap = new TapHandler(m_box);
@@ -60,7 +55,6 @@ public:
         m_play->setImageSource(Card::url("asset:///images/play.png"));
         m_play->setOpacity(0.85f);
 
-        // The member being fetched shows a spinner, as in MediaBubble.
         m_spin = new ActivityIndicator();
         m_spin->setHorizontalAlignment(HorizontalAlignment::Center);
         m_spin->setVerticalAlignment(VerticalAlignment::Center);
@@ -98,7 +92,6 @@ public:
             m_plus->setText(more);
     }
 
-    // loadingId is the chat list's mediaLoadingId.
     void load(const QString &loadingId)
     {
         m_spin->setRunning(loadingId == m_id);
@@ -121,13 +114,11 @@ AlbumBubble::AlbumBubble(ListView *list)
     , m_ui(list->ui())
     , m_size(0)
 {
-    // As MediaBubble's picture: no margin above, air above and below.
     setTopMargin(0);
     Container *root = new Container();
     root->setTopPadding(Card::du(m_ui, 1));
     root->setBottomPadding(Card::du(m_ui, 1));
 
-    // Two rows of two tiles, a gap apart; show() sizes them.
     const float gap = Card::du(m_ui, 0.5);
     for (int row = 0; row < 2; ++row) {
         Container *tiles = new Container();
@@ -145,12 +136,11 @@ AlbumBubble::AlbumBubble(ListView *list)
     }
     setRoot(root);
 
-    // The fetch, as the QML bound it.
     if (!connect(list, SIGNAL(mediaLoadingIdChanged()), this, SLOT(refresh())))
         qWarning("cards: the list has no mediaLoadingIdChanged");
 }
 
-// Never empty: a row that stops being an album meanwhile falls back on its own map.
+// A row that stops being an album meanwhile falls back on its own map.
 QVariantMap AlbumBubble::memberAt(int i) const
 {
     const QVariantList album = m_msg.value("album").toList();
@@ -160,7 +150,6 @@ QVariantMap AlbumBubble::memberAt(int i) const
 void AlbumBubble::show(const QVariantMap &msg)
 {
     m_msg = msg;
-    // Across the card inside its side padding (the user, 2026-11-08), which grows with the text size.
     const float size = (Card::width(m_ui) - 2 * Card::side(m_ui, Card::textScale(m_list)) - Card::du(m_ui, 0.5)) / 2;
     if (size != m_size) {
         m_size = size;
@@ -184,7 +173,6 @@ void AlbumBubble::refresh()
         m_tiles[i]->load(loading);
 }
 
-// A tile opens its member; the fourth, the page of all of them, or just its member when there are four.
 void AlbumBubble::onTap()
 {
     const int i = sender()->property("tile").toInt();

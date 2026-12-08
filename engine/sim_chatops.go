@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// handleContactBlock is contact.block: the flag contact.info reports, after a round trip.
 func (s *Sim) handleContactBlock(req json.RawMessage) (any, error) {
 	chat, block, err := parseBlock(req)
 	if err != nil {
@@ -28,7 +27,6 @@ func (s *Sim) handleContactBlock(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// handleStar is msg.star: the same row changes as with the real one, nothing is sent.
 func (s *Sim) handleStar(req json.RawMessage) (any, error) {
 	r, err := parseStar(req)
 	if err != nil {
@@ -50,7 +48,6 @@ func (s *Sim) handleChatDelete(req json.RawMessage) (any, error) {
 	return s.clearChat(req, "chat.delete", true)
 }
 
-// clearChat is chat.clear and chat.delete: the same rows change as with the real one, nothing is sent.
 func (s *Sim) clearChat(req json.RawMessage, cmd string, drop bool) (any, error) {
 	chat, err := parseChatReq(req, cmd)
 	if err != nil {

@@ -3,8 +3,7 @@ the action bar's record icon, the row menu's pin and mute, the voice bubble's pl
 retry discs, and the Hub's: the item menu's markread_action and markunread_action, and
 the items' hub_read.png and hub_unread.png (grey and yellow, hub.png the grey again for the items older
 builds wrote) and the account's white hub_account.png, and the Active Frame's cover_glyph.png.
-The phone has only the trash can among the info page's and chat menu's icons (user's choice,
-2026-11-01), so these are drawn as action icons too: contacts_action (two people), save_action
+The phone has only the trash can among the info page's and chat menu's icons so these are drawn as action icons too: contacts_action (two people), save_action
 (a floppy disk), block_action (the "forbidden" sign), attach_action (a paperclip), plus_action
 (a plus, which the phone has only beside a contact, a place or an event), megaphone_action and
 help_action (a question mark in a ring, for About), back_action (a thin "<" chevron, the chat
@@ -14,7 +13,7 @@ It also draws the app's icon, in every size, and the splash.
 
 They're white on transparent, so QML tints them with ImageView.filterColor (grey, or the
 primary colour for read). Each is drawn at 8x and scaled down to its size on the Q10: 3 du,
-27 px tall (PLAN.md §7). Run by hand when a mark changes, in the image fetch-emoji.sh builds:
+27 px tall. Run by hand when a mark changes, in the image fetch-emoji.sh builds:
     docker run --rm -v "$PWD:/src" hyperberry-font python -I /src/scripts/gen-icons.py /src/app/assets/images
 """
 import math
@@ -43,8 +42,7 @@ def save(img, out, name):
 
 
 def action(img, out, name):
-    """A mark as an action icon: 80% of an 81 px box, since the marks carry their own margin.
-    The row menu showed the 27 px marks small beside the system's icons (Q10, 2026-11-01)."""
+    """A mark as an action icon: 80% of an 81 px box, since the marks carry their own margin."""
     B = 81
     box = Image.new("RGBA", (B, B), (0, 0, 0, 0))
     m = img.resize((round(0.8 * B * img.width / img.height), round(0.8 * B)), Image.LANCZOS)
@@ -72,7 +70,7 @@ def main(out):
     save(img, out, "tick")
     action(img, out, "tick")
 
-    # A question mark in a ring: the swipe-down menu's About (the user's choice, 2026-11-07).
+    # A question mark in a ring: the swipe-down menu's About.
     img, d = canvas(H)
     d.ellipse(pts((0.06, 0.06), (0.94, 0.94)), None, white, w)
     d.arc(pts((0.35, 0.22), (0.65, 0.5)), 180, 70, white, w)
@@ -82,8 +80,7 @@ def main(out):
 
     translate_icon(out)
 
-    # The Stories tab's mark (2026-11-12): WhatsApp's status ring, three arcs with gaps round a dot. A tab icon,
-    # 80 px like message.png.
+    # The Stories tab's mark: WhatsApp's status ring, three arcs with gaps round a dot; 80 px like message.png.
     n = 80 * S
     img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -92,7 +89,7 @@ def main(out):
     d.ellipse((0.36 * n, 0.36 * n, 0.64 * n, 0.64 * n), white)
     img.resize((80, 80), Image.LANCZOS).save(f"{out}/stories.png")
 
-    # The story viewer's heart (a reaction to a story): the classic heart curve, filled, 72 px.
+    # The story viewer's heart: the classic heart curve, filled, 72 px.
     n = 72 * S
     img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
     heart = [(16 * math.sin(a) ** 3,
@@ -101,8 +98,8 @@ def main(out):
     ImageDraw.Draw(img).polygon([(n * (0.5 + x / 36), n * (0.47 + y / 36)) for x, y in heart], white)
     img.resize((72, 72), Image.LANCZOS).save(f"{out}/heart.png")
 
-    # The card menu's Star and Unstar (the user's, 2026-11-16): a five-pointed star, filled to star, an outline to
-    # take the star off; 81 px action icons, the star 80% of the box, nudged down a little as its weight sits low.
+    # The card menu's Star (filled) and Unstar (outline): 81 px action icons, the star 80% of the box, nudged
+    # down a little as its weight sits low.
     n = 81 * S
     R, cy = 0.42 * n, 0.53 * n
     star = [(n / 2 + (R if i % 2 == 0 else 0.382 * R) * math.sin(math.pi * i / 5),
@@ -114,7 +111,7 @@ def main(out):
     ImageDraw.Draw(img).line(star + star[:2], white, round(0.075 * n), joint="curve")
     img.resize((81, 81), Image.LANCZOS).save(f"{out}/unstar_action.png")
 
-    # The story viewer's eye (who viewed our story): an almond outline round a filled pupil, 72 px.
+    # The story viewer's eye: an almond outline round a filled pupil, 72 px.
     n = 72 * S
     img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -125,8 +122,7 @@ def main(out):
     d.ellipse((0.37 * n, 0.37 * n, 0.63 * n, 0.63 * n), white)
     img.resize((72, 72), Image.LANCZOS).save(f"{out}/eye.png")
 
-    # A forward's mark over its card (WhatsApp's "Forwarded"): a shaft curving up and right into a head,
-    # 72 px; two heads for "Forwarded many times".
+    # A forward's mark over its card: a shaft curving up and right into a head, 72 px; two heads for "many times".
     for name, heads in (("forward", 1), ("forward_many", 2)):
         n = 72 * S
         img = Image.new("RGBA", (n, n), (0, 0, 0, 0))
@@ -139,7 +135,7 @@ def main(out):
             d.line(((x - 0.22) * n, 0.2 * n, x * n, 0.445 * n, (x - 0.22) * n, 0.69 * n), white, lw, joint="curve")
         img.resize((72, 72), Image.LANCZOS).save(f"{out}/{name}.png")
 
-    # The second tick's short stroke starts past the first tick's long one, as WhatsApp draws it.
+    # The second tick's short stroke starts past the first tick's long one.
     img, d = canvas(round(H * 1.3))
     d.line(pts((0.10, 0.52), (0.34, 0.76), (0.82, 0.26)), white, w, joint="curve")
     d.line(pts((0.54, 0.66), (0.64, 0.76), (1.12, 0.26)), white, w, joint="curve")
@@ -150,7 +146,6 @@ def main(out):
     d.line(pts((0.5, 0.26), (0.5, 0.52), (0.68, 0.62)), white, round(0.08 * H * S), joint="curve")
     save(img, out, "clock")
 
-    # A speaker with a cross beside it.
     img, d = canvas(H)
     d.polygon(pts((0.06, 0.38), (0.22, 0.38), (0.46, 0.16), (0.46, 0.84), (0.22, 0.62), (0.06, 0.62)), white)
     x = round(0.08 * H * S)
@@ -160,9 +155,8 @@ def main(out):
     action(img, out, "mute")
 
     # Two envelopes, the Hub item menu's Mark as unread (closed: the flap is a V from the top corners down to about
-    # the middle) and Mark as read (open: the flap stands up over the body as an inverted V, a shallow V inside), as
-    # Tengram's (the user, 2026-12-01: the envelope, not the tick and the dot). New names, as the Hub caches pictures
-    # by file name.
+    # the middle) and Mark as read (open: the flap stands up over the body as an inverted V, a shallow V inside).
+    # Their names are new because the Hub caches pictures by file name.
     img, d = canvas(H)
     d.line(pts((0.10, 0.24), (0.90, 0.24), (0.90, 0.80), (0.10, 0.80), (0.10, 0.24)), white, w, joint="curve")
     d.line(pts((0.10, 0.24), (0.5, 0.54), (0.90, 0.24)), white, w, joint="curve")
@@ -173,8 +167,7 @@ def main(out):
     d.line(pts((0.10, 0.40), (0.5, 0.66), (0.90, 0.40)), white, w, joint="curve")
     action(img, out, "markread")
 
-    # A trash can: the story viewer's Delete. A lid line with a handle, a body that narrows
-    # toward the bottom, and three slits.
+    # A trash can: the story viewer's Delete.
     img, d = canvas(H)
     d.line(pts((0.14, 0.24), (0.86, 0.24)), white, round(0.08 * H * S))
     d.rectangle(pts((0.38, 0.12), (0.62, 0.20)), white)
@@ -226,7 +219,6 @@ def main(out):
     d.line(pts((0.12, 0.5), (0.88, 0.5)), white, o)
     action(img, out, "plus")
 
-    # A megaphone, for Channels (the user's, 2026-11-06): the horn, its grip and one sound wave.
     img, d = canvas(H)
     d.polygon(pts((0.08, 0.40), (0.26, 0.40), (0.70, 0.14), (0.70, 0.86), (0.26, 0.60), (0.08, 0.60)), fill=white)
     d.line(pts((0.22, 0.58), (0.31, 0.88)), white, o)
@@ -289,8 +281,7 @@ def main(out):
     d.line(m((0.34, 1.0), (0.66, 1.0)), white, round(0.07 * 0.6 * B * S))
     img.resize((B, B), Image.LANCZOS).save(f"{out}/record.png")
 
-    # The chat list's ⋮ Search, Top and Bottom, in the same box: /usr/share/icons has none of
-    # them, and an action with no icon shows a cog (Q10, 2026-10-31).
+    # The chat list's ⋮ Search, Top and Bottom, in the same box: an action with no icon shows a cog.
     w = round(0.09 * 0.6 * B * S)
     for name in ("search", "top", "bottom"):
         img = Image.new("RGBA", (B * S, B * S), (0, 0, 0, 0))
@@ -325,10 +316,8 @@ def main(out):
             d.polygon(p((0.70, 0.22), (0.76, 0.46), (0.52, 0.40)), dark)
         img.resize((D, D), Image.LANCZOS).save(f"{out}/{name}.png")
 
-    # The app's icon (the user's design, 2026-11-06): the green tile, the white bubble of the New chat icon
-    # (message.png's proportions: 55 by 38, its tail a fifth of the width from the left, and nearly square
-    # corners), and WhatsApp's handset in it. Every size BB10 picks from (bb10-devices), then the
-    # splash: the same tile on the dark theme's black, shown from the tap until the app's first frame.
+    # The app's icon: the green tile, the white bubble of the New chat icon (message.png's proportions: 55 by 38,
+    # its tail a fifth of the width from the left, and nearly square corners), and WhatsApp's handset in it.
     def app_icon(px, mono=None, fill=0.62, foot=None):
         """mono: a colour for the bubble alone, the handset cut out of it, filling the px box; with foot,
         mono is the top's colour and foot the bottom's, a straight fade between."""
@@ -340,9 +329,8 @@ def main(out):
             d.rounded_rectangle((0, 0, n - 1, n - 1), round(0.18 * n), green)
         d.rounded_rectangle((0.15 * n, 0.19 * n, 0.85 * n, 0.674 * n), round(0.02 * n), bubble)
         d.polygon([(0.276 * n, 0.66 * n), (0.276 * n, 0.83 * n), (0.42 * n, 0.66 * n)], bubble)
-        # WhatsApp's handset (the user's choice, 2026-11-06), a trace of WhatsApp in BlackBerry's bubble: the
-        # first subpath of its mark in simple-icons 9.0.0. Fine on the user's phone; a public release should
-        # draw another. Curves as points, as Pillow draws no paths.
+        # WhatsApp's handset: the first subpath of its mark in simple-icons 9.0.0; a public release should draw
+        # another. Curves as points, as Pillow draws no paths.
         points, x, y = [], 0.0, 0.0
         nums = [float(v) for v in re.findall(r"-?\d*\.?\d+", HANDSET)]
         x, y = nums[0], nums[1]
@@ -357,7 +345,6 @@ def main(out):
         phone = Image.new("RGBA", (n, n), (0, 0, 0, 0))
         ImageDraw.Draw(phone).polygon([(a * n / 24, b * n / 24) for a, b in points], green)
         phone = phone.crop(phone.getbbox())
-        # Fitted into the bubble, centred: it fills most of the bubble's height with air around it.
         side = round(0.37 * n)
         phone = phone.resize((side, round(side * phone.height / phone.width)), Image.LANCZOS)
         at = ((n - phone.width) // 2, round(0.432 * n) - phone.height // 2)
@@ -368,7 +355,7 @@ def main(out):
         hole.paste(phone.getchannel("A"), at)
         img.putalpha(ImageChops.subtract(img.getchannel("A"), hole))
         img = img.crop(img.getbbox())
-        k = fill * px / max(img.size)  # 0.62: 50 px of 81, as the Hub's own call glyph (Q10, 2026-11-11)
+        k = fill * px / max(img.size)  # 0.62: 50 px of 81
         img = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
         # Painted flat (or faded) over the resized shape, and pasted with no mask: a masked paste blends
         # the edges with the box's transparent black and darkens them.
@@ -382,25 +369,19 @@ def main(out):
 
     for px in (86, 90, 96, 110, 144):
         app_icon(px).save(f"{out}/icon-{px}.png")
-    # The Hub's account and items, and so its alerts: the icon's bubble alone, monochrome (the user's
-    # choice, 2026-11-11). As the system's items: grey when read, yellow when unread, sampled from a
-    # notification's bell on the Q10 (2026-11-11). The Hub tints nothing: the app swaps the file.
-    # 81 px, as the Hub draws it.
-    # Faded top to bottom as the system's: the read root v4 bell runs #9E9E9E to #818181 (Q10, 2026-11-11);
-    # the yellow by the same ratios (158 and 129 to the 136 it was sampled at), red capped.
+    # The Hub's account and items: the icon's bubble alone, monochrome, 81 px as the Hub draws it. Grey when
+    # read, yellow when unread, faded top to bottom as the system's items; the Hub tints nothing, the app swaps
+    # the file.
     grey = app_icon(81, (0x9E, 0x9E, 0x9E, 255), foot=(0x81, 0x81, 0x81, 255))
     grey.save(f"{out}/hub_read.png")
-    grey.save(f"{out}/hub.png")  # items written up to 0.0.1.241 name it, and the Hub keeps the name
+    grey.save(f"{out}/hub.png")  # the Hub keeps this name for older items
     app_icon(81, (255, 0xD9, 0x1C, 255), foot=(0xE0, 0xB2, 0x17, 255)).save(f"{out}/hub_unread.png")
-    # The account's own, which the lock screen and the instant preview draw (both showed hub.png's grey,
-    # Q10 2026-11-11): white as the lock screen's system glyphs, larger for the banner (the user's ask), no rim
-    # A new name: 242 drew it into hub.png, which the read items of older builds name (Q10, 2026-11-11).
+    # The account's own, which the lock screen and the instant preview draw: white, larger for the banner.
     app_icon(81, (255, 255, 255, 255), fill=0.84).save(f"{out}/hub_account.png")
-    # The Active Frame's idle glyph (the user's design, 2026-11-17): the same bubble with the handset cut
-    # out, white, 64 px wide; Cover.qml tints it with filterColor, as it does the bar's marks.
+    # The Active Frame's idle glyph: the same bubble with the handset cut out, white, 64 px wide.
     app_icon(64, (255, 255, 255, 255), fill=1.0).save(f"{out}/cover_glyph.png")
-    # One per screen an app that stays in portrait can meet (bb10-devices): the Q10 and Classic, the Z30, the
-    # Z10, the Passport. The tile is 30 % of the width, in the middle, so it looks the same on each.
+    # The splash, one per portrait screen: the Q10 and Classic, the Z30, the Z10, the Passport. The tile is 30 %
+    # of the width, in the middle, on the dark theme's black.
     for w, h in ((720, 720), (720, 1280), (768, 1280), (1440, 1440)):
         splash = Image.new("RGB", (w, h), (0, 0, 0))
         side = round(0.3 * w)

@@ -12,17 +12,14 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// The BlackBerry Hub account (step 5.7). The item MIME and the actions are written out again in
-// hub_qnx.go's C and in bar-descriptor.xml: keep them in step.
+// The item MIME and the actions are repeated in hub_qnx.go's C and in bar-descriptor.xml: keep them in step.
 const (
 	hubAccount    = 1212305497 // "HBRY"
 	hubMarkRead   = "com.zsavajji.hyperberry.MARKREAD"
 	hubMarkUnread = "com.zsavajji.hyperberry.MARKUNREAD"
-	// The Hub's own Delete, brokered by the item's MIME type. An action of ours beside it showed
-	// a second Delete in the item's menu (the user, 2026-12-01).
+	// The Hub's own Delete, brokered by the item's MIME type; an action of ours would show a second Delete.
 	hubDelete = "bb.action.DELETE"
-	// The Hub's date divider: Mark Prior Read sends this to the account's target with the cut-off,
-	// epoch milliseconds as text ("1796104799999\n"), and leaves the walk to us.
+	// Mark Prior Read sends the cut-off as epoch ms text ("1796104799999\n") and leaves the walk to us.
 	hubMarkPrior = "bb.action.MARKPRIORREAD"
 )
 
@@ -30,7 +27,6 @@ const (
 // the Hub.
 var hubPace = 250 * time.Millisecond
 
-// invocation is what the navigator delivers to the engine: a Hub item's action.
 type invocation struct {
 	action, mime, uri string
 	data              []byte
@@ -41,15 +37,13 @@ type udsError int
 
 func (e udsError) Error() string { return fmt.Sprintf("uds %d", int(e)) }
 
-// hubDead is true for an error that means the connection to the Hub is gone: an errno (ENXIO, 6,
-// after the Hub restarted) or UDS_ERROR_DISCONNECTED (502).
+// hubDead: an errno (ENXIO after a Hub restart) or UDS_ERROR_DISCONNECTED (502) means the connection is gone.
 func hubDead(err error) bool {
 	var e udsError
 	return errors.As(err, &e) && (e == 502 || e > 0 && e < 500)
 }
 
-// hubItem is one chat's item in the Hub's inbox: ts in milliseconds, alert for sound, LED and
-// the instant preview.
+// hubItem: ts in milliseconds; alert means sound, LED and the instant preview.
 type hubItem struct {
 	id, title, body string
 	unread          int
@@ -57,18 +51,15 @@ type hubItem struct {
 	alert           bool
 }
 
-// hubItemID is the UDS source id of a chat's item: the chat key in hex, so the id carries
-// nothing the Hub or a shell could trip on.
+// hubItemID hex-encodes the chat key, so the id carries nothing the Hub or a shell could trip on.
 func hubItemID(chat string) string { return "chat_" + hex.EncodeToString([]byte(chat)) }
 
-// hubCallRE finds the id of a ringing call's item (hub_call.go).
+// hubCallRE matches a ringing call's item id.
 var hubCallRE = regexp.MustCompile(`call_[0-9a-f]+`)
 
 var hubChatRE = regexp.MustCompile(`(?:chat|call)_([0-9a-f]+)`)
 
-// hubChat finds a chat's item id in s, wherever the Hub put it (the URI or the data of an
-// invocation), and gives back the chat key; "" when there is none. A ringing call's item
-// (call_ and the chat key in hex) opens the same chat.
+// hubChat finds an item id anywhere in s (the Hub puts it in the URI or the data); "" when none.
 func hubChat(s string) string {
 	m := hubChatRE.FindStringSubmatch(s)
 	if m == nil {
@@ -81,10 +72,6 @@ func hubChat(s string) string {
 	return string(b)
 }
 
-// hubActions turns the Hub items' Mark as read and Mark as unread into chat.set, as if the UI
-// had asked, and its Delete into remove: the item goes, the chat stays; with whole true
-// (Settings > Notifications) into chat.delete, as the chat list's Delete. Mark Prior Read marks
-// read each chat prior gives for the cut-off, one at hubPace.
 func hubActions(srv *Server, in <-chan invocation, remove func(chat string), whole func() bool,
 	prior func(ms int64) []string, log waLog.Logger) {
 	for inv := range in {
@@ -130,8 +117,7 @@ func hubActions(srv *Server, in <-chan invocation, remove func(chat string), who
 	}
 }
 
-// unreadBefore is what Mark Prior Read covers: the chats whose Hub item shows unread (not
-// archived, muted or a channel) and whose last message is not newer than ms.
+// unreadBefore: the chats whose Hub item shows unread (not archived, muted or a channel).
 func (st *Store) unreadBefore(ms int64) []string {
 	rows, err := st.db.Query(`SELECT jid FROM chats WHERE unread != 0 AND archived = 0 AND muted_until <= ?
 		AND last_ts * 1000 <= ?`, time.Now().Unix(), ms)

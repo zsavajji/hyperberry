@@ -6,7 +6,6 @@ import (
 	"testing"
 )
 
-// A chats.db at migration 1 keeps its rows when it moves on to the newest.
 func TestMigrateKeepsRows(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "chats.db")
 	old, err := sql.Open("sqlite3", "file:"+path)
@@ -37,7 +36,6 @@ func TestMigrateKeepsRows(t *testing.T) {
 	}
 }
 
-// A v3 database, as shipped before reactions, gets the reactions table and keeps its rows.
 func TestMigrateReactions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "chats.db")
 	old, err := sql.Open("sqlite3", "file:"+path)
@@ -122,8 +120,6 @@ func TestOpenChats(t *testing.T) {
 	}
 }
 
-// Only a chats.db that has chats asks for the app-state refetch: a fresh one gets those settings
-// with its own link's first sync.
 func TestMigrateAppStateResync(t *testing.T) {
 	flagAfter := func(chats bool) int {
 		path := filepath.Join(t.TempDir(), "chats.db")

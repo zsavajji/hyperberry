@@ -1,7 +1,6 @@
 import bb.system 1.2
 
-// Delete for everyone's question, out of ChatPage.qml to keep that file short. chatCtl is the page's
-// ChatController. Not named ctl: in `ctl: ctl` QML would read this property.
+// Delete for everyone's question. chatCtl is the page's ChatController, not named ctl: in `ctl: ctl` QML would read this property.
 SystemDialog {
     property string msgId
     property variant chatCtl

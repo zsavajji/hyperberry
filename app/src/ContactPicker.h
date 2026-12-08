@@ -13,17 +13,13 @@
 
 class EngineLink;
 
-// The new chat page's address book (PLAN.md §7, step 3.6), made by QML in the page's
-// attachedObjects so it dies with the page. It asks contacts.list, draws each contact as a
-// chat-list row (the tile the chat will have) and filters them as the user types. The new
-// group page also ticks contacts here (m_chosen, so a filter keeps the ticks) and creates the group.
-// The group-call page (step 7d.G4) uses it in a group-members mode: loadGroup() fills it with the
-// group's members instead (us left out), toggle() stops at 31, and startGroupCall() rings the ticked,
-// as a voice or a video call.
+// The new chat page's address book, made by QML in the page's attachedObjects so it dies with the page. The new group page
+// also ticks contacts here (m_chosen, so a filter keeps the ticks). The group-call page uses it in a group-members mode:
+// loadGroup() fills it with the group's members (us left out), toggle() stops at 31, and startGroupCall() rings the ticked.
 class ContactPicker : public QObject
 {
     Q_OBJECT
-    // The EngineLink; named link, not engine, for the reason in ChatController.h.
+    // Named link, not engine: in `engine: engine` QML would read the object's own property.
     Q_PROPERTY(QObject *link READ link WRITE setLink)
     // The rows shown: jid, kind 0, name, initials, color.
     Q_PROPERTY(bb::cascades::DataModel *model READ model CONSTANT)
@@ -32,7 +28,6 @@ class ContactPicker : public QObject
     // filter shows (the model's size() isn't re-read by a binding).
     Q_PROPERTY(int total READ total NOTIFY loadedChanged)
     Q_PROPERTY(int shown READ shown NOTIFY shownChanged)
-    // How many contacts the new group page has ticked.
     Q_PROPERTY(int chosenCount READ chosenCount NOTIFY chosenChanged)
 public:
     explicit ContactPicker(QObject *parent = 0);
@@ -46,24 +41,18 @@ public:
     int chosenCount() const;
 
     Q_INVOKABLE void load();
-    // The group-members mode: asks group.info for chat and lists its members but us, with a limit
-    // of 31 ticks (a group call's most).
+    // The group-members mode: lists the group's members but us, with a limit of 31 ticks (a group call's most).
     Q_INVOKABLE void loadGroup(const QString &chat);
-    // Shows the contacts with a word of the name starting with text, ignoring case; "" shows all.
     Q_INVOKABLE void filter(const QString &text);
-    // Ticks or unticks the row at indexPath, and redraws just that row. False, and nothing
-    // changes, when ticking would go past the limit (there is none outside group mode).
+    // False, and nothing changes, when ticking would go past the limit (there is none outside group mode).
     Q_INVOKABLE bool toggle(const QVariantList &indexPath);
-    // The ticked contacts' jids, for a story's audience (StoryAudienceSheet); in no order.
+    // The ticked contacts' jids, in no order.
     Q_INVOKABLE QStringList chosen() const;
-    // Unticks every contact ("Everyone" in the audience sheet).
     Q_INVOKABLE void clearChosen();
-    // Asks group.create for a group of the ticked contacts; the request's id, "" when the
-    // engine isn't connected. The reply comes as groupCreated.
+    // The request's id, "" when the engine isn't connected. The reply comes as groupCreated.
     Q_INVOKABLE QString createGroup(const QString &name);
-    // Asks call.start for a call of the group loadGroup() was given, with the ticked members, a
-    // video call when video; the request's id, "" when the engine isn't connected. The call screen
-    // opens on the call event, and a failure is worded by main.qml.
+    // A video call when video; the request's id, "" when the engine isn't connected. The call screen opens on the call event,
+    // and a failure is worded by main.qml.
     Q_INVOKABLE QString startGroupCall(bool video);
 
 signals:
@@ -85,13 +74,13 @@ private:
     bb::cascades::ArrayDataModel *m_model;
     QVariantList m_all;
     QString m_text;
-    QString m_askId; // the contacts.list (or group.info) request we wait for
+    QString m_askId;
     QString m_chat; // the group of loadGroup(), "" for the address book
     int m_limit; // most ticks, 0 for no limit
-    QString m_createId; // the group.create request we wait for
+    QString m_createId;
     QSet<QString> m_chosen; // jids, kept across filters
     bool m_loaded;
-    bool m_wanted; // load() was called
+    bool m_wanted;
 };
 
 #endif

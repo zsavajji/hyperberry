@@ -12,7 +12,6 @@ import (
 	"github.com/polymorfa/hypermeow/types/events"
 )
 
-// chatKind is the chats.kind of a chat JID.
 func chatKind(j types.JID) int {
 	switch j.Server {
 	case types.GroupServer:
@@ -25,8 +24,7 @@ func chatKind(j types.JID) int {
 	return chatUser
 }
 
-// history writes the chats of a history sync. Its messages go oldest first, so an edit or a
-// revoke finds the message it changes.
+// history applies messages oldest first, so an edit or a revoke finds the message it changes.
 func (st *Store) history(ctx context.Context, t *storeTx, cli *whatsmeow.Client, e *events.HistorySync) {
 	lids := cli.Store.LIDs
 	for _, conv := range e.Data.GetConversations() {
@@ -68,7 +66,7 @@ func (st *Store) history(ctx context.Context, t *storeTx, cli *whatsmeow.Client,
 				continue
 			}
 			st.apply(ctx, t, cli, key, ev, false)
-			// Our messages: their ticks as the phone had them (history carries no receipts; a live one moves them on).
+			// History carries no receipts: our ticks are taken as the phone had them.
 			if ev.Info.IsFromMe {
 				t.setState(key, ev.Info.ID, historyState(ev.SourceWebMsg.GetStatus()))
 			}
@@ -92,25 +90,22 @@ func (st *Store) history(ctx context.Context, t *storeTx, cli *whatsmeow.Client,
 	syncSettings(ctx, t, cli) // setFlags unpinned every chat (the conversations carry no pin), maybe unmuted it
 }
 
-// message handles a live message.
 func (st *Store) message(ctx context.Context, t *storeTx, cli *whatsmeow.Client, e *events.Message) {
 	chat := e.Info.Chat
 	if c := secondCopy(e); c != "" { // the standard copy is a message of its own
 		st.log.Infof("message %s in %s: not kept, a second copy (%s)", e.Info.ID, chat, c)
 		return
 	}
-	if chat == types.StatusBroadcastJID { // a story: its own table, no chat (stories.go)
+	if chat == types.StatusBroadcastJID { // a story: its own table, no chat
 		st.story(ctx, t, cli, e)
 		return
 	}
-	// Device-to-device protocol messages (key shares, history notices) are never chat content;
-	// one from our own phone would leave an empty chat with ourselves. The answers to msg.resend
-	// carry no category (hypermeow builds their Info from the web message), so they pass.
+	// Device-to-device protocol messages are never chat content. Answers to msg.resend carry no
+	// category, so they pass.
 	if e.Info.Category == "peer" {
 		return
 	}
-	// A message to one of the sender's broadcast lists goes in the sender's chat, as the phone shows it;
-	// ours to our own lists keep the list's chat.
+	// Theirs to a broadcast list goes in the sender's chat, as the phone shows it; ours keep the list's chat.
 	if chat.Server == types.BroadcastServer && !e.Info.IsFromMe {
 		chat = e.Info.Sender
 	}
@@ -130,24 +125,19 @@ func (st *Store) message(ctx context.Context, t *storeTx, cli *whatsmeow.Client,
 	st.apply(ctx, t, cli, key, e, true)
 }
 
-// viewOnceStub is the line for a view-once message: WhatsApp gives linked devices no media for
-// it, only an "unavailable" stanza. It goes the way of a live message, as the notice
-// rowFromMessage makes of one; the empty photo is there for content() to find something to show.
+// viewOnceStub: WhatsApp gives linked devices no view-once media, only an "unavailable" stanza.
+// The empty photo gives content() something to show.
 func (st *Store) viewOnceStub(ctx context.Context, t *storeTx, cli *whatsmeow.Client, e *events.UndecryptableMessage) {
 	st.message(ctx, t, cli, &events.Message{Info: e.Info, IsViewOnce: true,
 		Message: &waE2E.Message{ImageMessage: &waE2E.ImageMessage{}}})
 }
 
-// isViewOnce is whether r is the notice of a view-once message.
 func isViewOnce(r msgRow) bool { return r.Kind == msgNotice && r.Text == "view_once" }
 
-// apply writes one message event, live or from history: a new message, an edit, a revoke, a
-// reaction or a poll vote (its row, and the chat preview).
 func (st *Store) apply(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key string, e *events.Message, live bool) {
 	spoiler := e.Message.GetSpoilerMessage() != nil // before flatten opens the wrapper
 	forwarded := e.Message.GetBotForwardedMessage() != nil
-	// A business message is written as what it wraps (msgflat.go). On a copy: the event is
-	// hypermeow's, and this runs on the writer after the handlers returned.
+	// Copied: the event is hypermeow's, and this runs on the writer after its handlers returned.
 	c := *e
 	c.Message = flatten(e.Message)
 	e, m := &c, c.Message
@@ -164,7 +154,7 @@ func (st *Store) apply(ctx context.Context, t *storeTx, cli *whatsmeow.Client, k
 			t.revokeMessage(key, pm.GetKey().GetID())
 		case waE2E.ProtocolMessage_MESSAGE_EDIT:
 			if _, text, ok := content(pm.GetEditedMessage()); ok {
-				// ponytail: an edit's new mentions show the name but no link, as extra keeps the original's.
+				// ponytail: an edit's new mentions get no link, as extra keeps the original's; rewrite extra to link them.
 				text, _ = mentionNames(ctx, t, cli, contextInfo(pm.GetEditedMessage()), text)
 				t.editMessage(key, pm.GetKey().GetID(), text)
 			}
@@ -179,7 +169,7 @@ func (st *Store) apply(ctx context.Context, t *storeTx, cli *whatsmeow.Client, k
 		liveReaction(ctx, t, cli, key, e, r, name)
 		return
 	}
-	if m.GetPollUpdateMessage() != nil { // a vote: no row, no unread, no preview (polls.go)
+	if m.GetPollUpdateMessage() != nil { // a vote: no row, no unread, no preview
 		if live { // history carries them decrypted, with the poll
 			st.liveVote(ctx, t, cli, key, e, name)
 		}
@@ -192,11 +182,10 @@ func (st *Store) apply(ctx context.Context, t *storeTx, cli *whatsmeow.Client, k
 	if spoiler && (row.Kind == msgPhoto || row.Kind == msgVideo) {
 		row.Extra = withKey(row.Extra, "spoiler", "true")
 	}
-	// A forward keeps WhatsApp's score, at least 1: 5 and up is "Forwarded many times".
+	// The forwarding score is at least 1; 5 and up is "Forwarded many times".
 	if ci := contextInfo(m); forwarded || ci.GetIsForwarded() {
 		row.Extra = withKey(row.Extra, "forwarded", strconv.Itoa(max(1, int(ci.GetForwardingScore()))))
 	}
-	// A reply to a story (ours, or one we are answering): the quote is the story, drawn with its picture, and opens it.
 	if ci := contextInfo(m); ci.GetRemoteJID() == types.StatusBroadcastJID.String() && ci.GetStanzaID() != "" {
 		poster := ownStory
 		if row.Out {
@@ -213,10 +202,8 @@ func (st *Store) apply(ctx context.Context, t *storeTx, cli *whatsmeow.Client, k
 	if row.Kind == msgOther && row.Text == unknownText {
 		st.log.Warnf("unknown message type: %s", fieldNames(m))
 	}
-	// The answer to msg.resend replaces the row of the same id. The user has seen that one, so
-	// nothing is unread or alerts again; an answer to a request hypermeow made by itself finds
-	// no row and is a new message. So does a real message under the id of a view-once stub
-	// (viewOnceStub), answer or not.
+	// A msg.resend answer replaces the row of the same id without alerting again; one to hypermeow's
+	// own request finds no row and is new, as is a real message under a view-once stub's id.
 	answer := e.UnavailableRequestID != ""
 	if answer || live && !isViewOnce(row) {
 		if old, had := t.messageByID(key, e.Info.ID); had && (answer || isViewOnce(old)) {
@@ -239,8 +226,7 @@ func (st *Store) apply(ctx context.Context, t *storeTx, cli *whatsmeow.Client, k
 		t.notifyIncoming(key)
 	}
 	if live && fresh && row.MediaState == 1 && !isChannel(key) {
-		// Never in the writer: it is a network call. What the user's categories (prefs.go) leave out, and a channel's
-		// media, wait for a tap; a video that waits still gets its larger thumbnail, one that downloads has no need.
+		// Never in the writer: it is a network call. A video left for a tap still gets its larger thumbnail.
 		if st.nt.autoDownload(row.Kind) {
 			go st.liveMedia(cli, row)
 		} else if row.Kind == msgVideo {
@@ -249,8 +235,7 @@ func (st *Store) apply(ctx context.Context, t *storeTx, cli *whatsmeow.Client, k
 	}
 }
 
-// historyState is the state of our message from its history status: delivered or read on the phone,
-// else sent (setState only moves a state forward, so sent changes nothing).
+// historyState: setState only moves a state forward, so sent changes nothing.
 func historyState(s waWeb.WebMessageInfo_Status) int {
 	switch s {
 	case waWeb.WebMessageInfo_READ, waWeb.WebMessageInfo_PLAYED:

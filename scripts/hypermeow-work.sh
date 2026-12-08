@@ -18,8 +18,7 @@ src=$(go list -m -f '{{.Dir}}' github.com/purpshell/meowcaller)
 rm -rf /tmp/meowcaller
 cp -r "$src" /tmp/meowcaller
 chmod -R u+w /tmp/meowcaller
-# whatsapp-light's fixes first (engine/meowcaller/*.patch, in order: phase7b.md), then ours: the FFT
-# one, the group calls', and the peer's bandwidth allowance (PRST).
+# engine/meowcaller/*.patch first, in order, then the FFT, group-call and peer-bandwidth (PRST) patches.
 for p in /src/engine/meowcaller/*.patch; do
 	patch -s --fuzz=0 -p1 -d /tmp/meowcaller <"$p" >&2
 done

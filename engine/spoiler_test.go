@@ -23,7 +23,6 @@ func TestWithKey(t *testing.T) {
 	}
 }
 
-// Only a photo or video in the spoiler wrapper is marked; the wrapper is gone by the time the row is made.
 func TestLiveSpoiler(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)
@@ -58,7 +57,6 @@ func TestLiveSpoiler(t *testing.T) {
 	}
 }
 
-// A forward is marked with its score, whether it came wrapped or with the flag; a plain message isn't.
 func TestLiveForwarded(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)

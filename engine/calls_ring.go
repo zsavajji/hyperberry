@@ -8,26 +8,22 @@ import (
 	"time"
 )
 
-// The ringing of an incoming call (step 7.2): a Hub item and the ringtone, both until the call
-// stops ringing.
-
 const (
 	// ringMax ends the ringtone whatever happens: WhatsApp stops ringing sooner.
 	ringMax = 60 * time.Second
-	// fallbackRing exists on the Q10 (2026-11-07).
+	// fallbackRing is the stock ringtone.
 	fallbackRing = "/usr/share/sounds/notification_phone_ringer.wav"
 )
 
-// ringPPS is the phone app's notification settings, whose tone is the user's ringtone; notifyStatus
-// and notifyGlobal say whether the phone's mode lets a call ring. All readable by apps (Q10,
-// 2026-11-07).
+// ringPPS is the Phone app's notification settings, whose tone is the phone's ringtone; notifyStatus
+// and notifyGlobal say whether the phone's mode lets a call ring. All readable by apps.
 var (
 	ringPPS      = "/pps/services/notify/settings/cat.phone"
 	notifyStatus = "/pps/services/notify/status"
 	notifyGlobal = "/pps/services/notify/settings/global"
 )
 
-// ringStart plays the file until stop is called; ringtone_qnx.go, or a no-op elsewhere.
+// ringStart plays the file until stop is called; a no-op off QNX.
 var ringStart = startRing
 
 // ppsValue is key's value in a PPS object ("key:type:value" lines, the type often empty), "" when
@@ -47,15 +43,12 @@ func ppsValue(path, key string) string {
 	return ""
 }
 
-// ringFile is the phone's own ringtone, as its Phone app's settings name it, "" when they don't.
-// It isn't checked here: the engine can't see into the tones' folder, mm-renderer can (Q10,
-// 0.0.1.185 fell back to the stock tone for that), and refuses one that isn't there.
+// ringFile is the phone's ringtone as the Phone app's settings name it, "" when unset. It isn't
+// checked here: the engine can't see into the tones' folder, mm-renderer can and refuses a missing one.
 func ringFile(pps string) string { return ppsValue(pps, "tone") }
 
-// ringAllowed is whether the phone's notification mode lets a call ring (the user's call,
-// 2026-11-07: Silent must not ring). The notify service's status says sound::off in Silent,
-// Vibrate, Alerts off and the like; Phone only still rings calls. Unreadable, it rings. The Hub
-// item's own alert follows the mode by itself, vibration included.
+// ringAllowed: the notify status says sound::off in Silent, Vibrate, Alerts off and the like, which
+// must not ring; Phone only still rings calls. Unreadable, it rings. The Hub item follows the mode itself.
 func ringAllowed(status, global string) bool {
 	return ppsValue(global, "modeid") == "phoneonly" || ppsValue(status, "sound") != "off"
 }

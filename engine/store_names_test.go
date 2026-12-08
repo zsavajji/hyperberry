@@ -13,7 +13,6 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// savedClient is a client of a device saved as number me, so it has its stores.
 func savedClient(t *testing.T, me string) *whatsmeow.Client {
 	t.Helper()
 	ctx := context.Background()
@@ -32,8 +31,6 @@ func savedClient(t *testing.T, me string) *whatsmeow.Client {
 	return whatsmeow.NewClient(dev, waLog.Noop)
 }
 
-// A contact name that landed without an event (the bulk insert at link time) reaches the
-// person's chat and their group messages; a person we know no name of keeps what they had.
 func TestRenameAll(t *testing.T) {
 	ctx := context.Background()
 	cli := savedClient(t, "4915700000009")
@@ -66,7 +63,6 @@ func TestRenameAll(t *testing.T) {
 		t.Errorf("chat %q, sender %q, unknown sender %q, push name %q", name, sender, kept, push)
 	}
 
-	// The names agree now: a second pass writes nothing.
 	before := count(t, tx, "SELECT total_changes()")
 	new(Store).renameAll(ctx, tx, cli)
 	if n := count(t, tx, "SELECT total_changes()") - before; n != 0 {
@@ -74,8 +70,6 @@ func TestRenameAll(t *testing.T) {
 	}
 }
 
-// A pin or mute the app-state full sync stored without an event reaches chats.db; a chat hypermeow
-// has no settings for keeps its pin.
 func TestSyncSettings(t *testing.T) {
 	ctx := context.Background()
 	cli := savedClient(t, "4915700000009")

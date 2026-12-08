@@ -18,10 +18,9 @@
 using namespace bb::cascades;
 using namespace bb::utility::i18n;
 
-// Its own read-only connection to chats.db: only the engine writes it (PLAN.md §12).
+// Its own read-only connection to chats.db: only the engine writes it.
 static const char *const kDb = "calls";
 
-// The name as ChatListModel words a chat with none (a person's number).
 static QString callerName(const QString &jid, const QString &name)
 {
     if (!name.isEmpty())
@@ -29,7 +28,7 @@ static QString callerName(const QString &jid, const QString &name)
     return jid.endsWith("@s.whatsapp.net") ? "+" + jid.section('@', 0, 0) : CallsModel::tr("Unknown");
 }
 
-// Today by the clock, the last week by day, older by date (the chat list's time column).
+// Today by the clock, the last week by day, older by date.
 static QString whenText(const QDateTime &when, const QDate &today, const QLocale &locale, const QString &clock)
 {
     const int age = when.date().daysTo(today);
@@ -61,7 +60,7 @@ CallsModel::CallsModel(EngineLink *engine, QObject *parent)
     connect(engine, SIGNAL(chatsChanged(QStringList)), this, SLOT(countSoon()));
     connect(engine, SIGNAL(msgsChanged(QString, QStringList)), this, SLOT(countSoon()));
     connect(engine, SIGNAL(connectedChanged()), this, SLOT(countSoon()));
-    // First run after the update: the calls already in the list are not new.
+    // On the first run the calls already in the list are not new.
     if (!m_file.contains("callsSeen"))
         markSeen();
     count();
@@ -109,7 +108,6 @@ void CallsModel::countSoon()
         m_countSoon.start();
 }
 
-// Our own incoming missed calls since the Calls tab was last shown: how many, and the newest by name and time.
 void CallsModel::count()
 {
     // A call missed while the tab shows is seen there: it doesn't wait in the frame for the next visit.
@@ -152,8 +150,7 @@ void CallsModel::reloadSoon()
         m_soon.start();
 }
 
-// ponytail: every change starts the list over (Init), which scrolls it to the top; the tab is shown
-// for a moment and a call is rare, so no diff for the index mapper.
+// ponytail: every change resets the list (Init) and scrolls it to the top; diff the rows if that bothers.
 void CallsModel::reload()
 {
     QSqlDatabase db = QSqlDatabase::database(kDb, false);

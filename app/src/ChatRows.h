@@ -22,10 +22,8 @@ class UIConfig;
 }
 }
 
-// The rows of the chat lists, in C++ as the message cards are (MessageCards.h): a row is built once,
-// in createItem, and filled on each recycle, in updateItem, with setters in place of QML's bindings.
-// ChatList.qml sets it as the list's listItemProvider; the rows reach the work through the list's
-// functions and properties. Types: "header" and "item".
+// The rows of the chat lists: a row is built once, in createItem, and filled on each recycle, in updateItem. Types:
+// "header" and "item".
 class ChatRows : public bb::cascades::ListItemProvider
 {
     Q_OBJECT
@@ -37,30 +35,22 @@ public:
                     const QString &type, const QVariantList &indexPath, const QVariant &data);
 
 private:
-    QPointer<bb::cascades::ListView> m_list; // the list whose text size change is wired
+    QPointer<bb::cascades::ListView> m_list;
 };
 
-// One row of a chat list (PLAN.md §7), mirroring ChatRow.qml (gone since this port): at least 9.4 du
-// (85 px on the Q10, the stock Text Messages row), then a 2 px separator. chat is a row of
-// ChatListModel. Every part is built at once, in the constructor, and shown or hidden by show(): the
-// row is small. Every text that can hold emoji takes the list's shared emoji style: a FontFaceRule's
-// font reaches only the styles built on it (Q10, 2026-10-31). Its percentages are the system styles'
-// sizes as measured on the Q10. 100 % draws capitals 20 px tall, the tile's TitleText 24 px (118 %).
-// The name 115 % and the preview 90 %: the cards' 105 and 85, capitals 2 and 1 px taller (the user,
-// 2026-11-08). Both grow with the text size setting.
-// The Calls tab's rows are the same row (the user, 2026-11-08: they look like chat rows), on a list
-// with callRows set: a CallsModel row, what the call was in the preview's place, red when missed,
-// and a menu of Call and Open chat (CallRow.qml's, gone since).
+// One row of a chat list: at least 9.4 du, then a 2 px separator. Every part is built at once and shown or hidden by show().
+// Every text that can hold emoji takes the list's shared emoji style: a FontFaceRule's font reaches only the styles built on
+// it. The name 115 % and the preview 90 %, both growing with the text size. On a list with callRows set the row is a
+// CallsModel row: what the call was in the preview's place, red when missed, and a menu of Call and Open chat.
 class ChatRow : public bb::cascades::CustomControl, public bb::cascades::ListItemListener
 {
     Q_OBJECT
 public:
     ChatRow(bb::cascades::ListView *list);
 
-    // chat is a row of ChatListModel.
     void show(const QVariantMap &chat);
 
-    // ListItemListener: a press tints the row; selection isn't used.
+    // A press tints the row; selection isn't used.
     void select(bool selected);
     void activate(bool activated);
     void reset(bool selected, bool activated);
@@ -86,17 +76,17 @@ private:
 
     bb::cascades::ListView *m_list;
     bb::cascades::UIConfig *m_ui;
-    bool m_calls; // a row of the Calls tab
+    bool m_calls;
     QVariantMap m_chat;
     bool m_pressed;
-    QString m_photoPath; // the picture last given to m_photo
+    QString m_photoPath;
     bool m_styled;
-    float m_scale; // the text scale the sizes below were last set for
-    bool m_compact; // and the interface
+    float m_scale;
+    bool m_compact;
 
     bb::cascades::Container *m_root; // carries the press colour, the separator included
     bb::cascades::Container *m_row;
-    bb::cascades::Container *m_col; // the name and preview lines
+    bb::cascades::Container *m_col;
     bb::cascades::Container *m_tile;
     bb::cascades::ImageView *m_photo;
     bb::cascades::Label *m_initials;

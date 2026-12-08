@@ -2,24 +2,17 @@ import bb.cascades 1.4
 import bb.system 1.2
 import hyperberry 1.0
 
-// The story composer (docs/plan/stories.md): a Sheet for posting a story of our own, from StoriesPage. A photo
-// or a video picked from the phone gets a caption; a text story is words on a colour, chosen in a bar along the
-// bottom as the chat's emoji picker is: an icon (a mosaic of the colours) opens a strip of them, and typing again
-// closes it. A bar along the top says who it is shared with (everyone, or the people StoryAudienceSheet chose). Post sends story.post and closes: the story shows up in "My story" at once, and a failure
-// comes back as a toast (storyList.postFailed). compose(mode, path) sets it up: mode is "photo", "video" or
-// "text", path the file for the first two.
+// The story composer: a Sheet for posting a story of our own, from StoriesPage. Post sends story.post and closes, and a failure comes back as a
+// toast (storyList.postFailed). compose(mode, path): mode is "photo", "video" or "text", path the file for the first two.
 Sheet {
     id: sheet
     property string mode: "text"
     property string path: ""
-    // MediaOpener.fileInfo of the file: its name and size.
     property variant info: ({})
     // A photo's picture to look at, as a file: the real one scaled to the screen (fileInfo's is a 96 px thumbnail).
     property string preview: ""
     property int colour: 0
-    // WhatsApp's own text-status colours, near enough.
     property variant colours: ["#075E54", "#128C7E", "#6A1B9A", "#C62828", "#1565C0", "#37474F"]
-    // The colour strip is open.
     property bool picking: false
     // The chat keys of the people it goes to; none is everyone (the account's status privacy settings).
     property variant audience: []
@@ -60,7 +53,7 @@ Sheet {
                 }
             }
             if (sheet.mode == "photo") {
-                // The engine decodes no picture: the thumbnail and the size come from here, as for a photo in a chat.
+                // The engine decodes no picture: the thumbnail and the size come from here.
                 var photo = media.photoInfo(sheet.path)
                 if (photo.width) {
                     args.width = photo.width
@@ -77,7 +70,6 @@ Sheet {
         }
         sheet.close()
     }
-    // The strip's cells, made once from the palette.
     onCreationCompleted: {
         for (var i = 0; i < sheet.colours.length; i++) {
             var cell = swatchDef.createObject()
@@ -91,11 +83,9 @@ Sheet {
         sheet.colour = i
     }
     attachedObjects: [
-        // One colour of the strip: the colour in a frame that is white and thick for the one in use. The three tappables of this
-        // page (these cells, the colour bar's icon, the Share with bar) are reached by the Classic's trackpad (the user,
-        // 2026-11-20): FocusPolicy.KeyAndTouch, as a touch on none of them needs the story field's keyboard (the strip shows only
-        // while the field is unfocused, the icon drops its focus itself, the bar opens a sheet). A focused cell takes the frame
-        // of the one in use, the icon and the bar a pale veil, and a click (Enter) does what a tap does.
+        // One colour of the strip. The three tappables of this page (these cells, the colour bar's icon, the Share with bar) are reached by the
+        // Classic's trackpad: FocusPolicy.KeyAndTouch, as a touch on none of them needs the story field's keyboard (the strip shows only while the
+        // field is unfocused, the icon drops its focus itself, the bar opens a sheet).
         ComponentDefinition {
             id: swatchDef
             Container {
@@ -165,7 +155,6 @@ Sheet {
             horizontalAlignment: HorizontalAlignment.Fill
             verticalAlignment: VerticalAlignment.Fill
             background: sheet.mode == "text" ? Color.create(sheet.colours[sheet.colour]) : Color.Black
-            // A photo, as the engine will send it.
             ImageView {
                 visible: sheet.mode == "photo"
                 horizontalAlignment: HorizontalAlignment.Fill
@@ -174,7 +163,6 @@ Sheet {
                 scalingMethod: ScalingMethod.AspectFit
                 loadEffect: ImageViewLoadEffect.None
             }
-            // A video: no picture of it to show here, only which file it is.
             Container {
                 visible: sheet.mode == "video"
                 horizontalAlignment: HorizontalAlignment.Center
@@ -198,7 +186,6 @@ Sheet {
                     textStyle.color: Color.create("#CCCCCC")
                 }
             }
-            // A text story: the words in the middle on the colour, the swatch (the next colour) at the bottom right.
             Container {
                 visible: sheet.mode == "text"
                 horizontalAlignment: HorizontalAlignment.Fill
@@ -221,7 +208,6 @@ Sheet {
                     }
                 }
             }
-            // The colour bar of a text story: the strip over the icon, as the emoji picker is over the composer.
             Container {
                 visible: sheet.mode == "text"
                 horizontalAlignment: HorizontalAlignment.Fill
@@ -236,8 +222,6 @@ Sheet {
                         orientation: LayoutOrientation.LeftToRight
                     }
                 }
-                // The icon, in a box 10 du high that is the touch target: a mosaic of the palette in a frame that
-                // takes the primary colour while the strip is open.
                 Container {
                     id: pickBtn
                     leftPadding: zoom * ui.du(1)
@@ -309,7 +293,6 @@ Sheet {
                     }
                 }
             }
-            // The caption of a photo or a video, along the bottom.
             Container {
                 visible: sheet.mode != "text"
                 horizontalAlignment: HorizontalAlignment.Fill
@@ -325,12 +308,10 @@ Sheet {
                     input.submitKey: SubmitKey.Done
                 }
             }
-            // Who sees it: a bar along the top that opens the audience sheet.
             Container {
                 id: audienceBar
                 horizontalAlignment: HorizontalAlignment.Fill
                 verticalAlignment: VerticalAlignment.Top
-                // Focused: the band lighter, the veil over its black.
                 background: audienceBar.focused ? Color.create("#80555555") : Color.create(0.0, 0.0, 0.0, 0.55)
                 minHeight: zoom * ui.du(8)
                 leftPadding: zoom * ui.du(1.5)

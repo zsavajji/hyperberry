@@ -25,7 +25,6 @@ struct Pin
     bool pinned;    // a pin, not an unpin
 };
 
-// The line a message is listed by: its text's first line, else what kind it is.
 QString Pins::summary(int kind, const QString &text)
 {
     QString line = text.trimmed().section('\n', 0, 0).trimmed();
@@ -62,7 +61,6 @@ QVariantList Pins::current(const QString &chat)
     if (!db.isOpen())
         return out;
     QSqlQuery q(db);
-    // kind 13 is a notice; its text is the code.
     q.prepare("SELECT ts, text, extra FROM messages WHERE chat = ? AND kind = 13 "
               "AND text IN ('pin', 'unpin') ORDER BY ts, rowid");
     q.addBindValue(chat);
@@ -70,8 +68,8 @@ QVariantList Pins::current(const QString &chat)
         qWarning() << "pins:" << q.lastError().text();
         return out;
     }
-    // The latest notice of each id, oldest first: a newer one for an id replaces and moves it last.
-    // ponytail: a linear scan per notice; a chat has few, an index if one ever has thousands.
+    // The latest notice of each id, oldest first.
+    // ponytail: a linear scan per notice; an index if a chat ever has thousands.
     QList<Pin> last;
     while (q.next()) {
         QVariantMap extra;

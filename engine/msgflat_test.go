@@ -12,8 +12,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// psaVideo is the shape of the message the official account sent on the first real link: a
-// video with a title, a text and one native-flow button.
+// psaVideo is the official account's message: a video with a title, a text and one native-flow button.
 func psaVideo() *waE2E.Message {
 	return &waE2E.Message{InteractiveMessage: &waE2E.InteractiveMessage{
 		Header: &waE2E.InteractiveMessage_Header{
@@ -75,7 +74,6 @@ func TestFlatten(t *testing.T) {
 		t.Errorf("buttons, text only: %v", x)
 	}
 
-	// A document keeps its name; one with none shows the text. The thumbnail alone is a photo.
 	doc := func(name string) *waE2E.Message {
 		return &waE2E.Message{ButtonsMessage: &waE2E.ButtonsMessage{
 			Header:      &waE2E.ButtonsMessage_DocumentMessage{DocumentMessage: &waE2E.DocumentMessage{FileName: proto.String(name)}},
@@ -100,7 +98,6 @@ func TestFlatten(t *testing.T) {
 		t.Errorf("location: %d %q", kind, text)
 	}
 
-	// Nothing to show, or not a business message: as it was.
 	for name, m := range map[string]*waE2E.Message{
 		"empty interactive": {InteractiveMessage: &waE2E.InteractiveMessage{}},
 		"four-row template": {TemplateMessage: &waE2E.TemplateMessage{Format: &waE2E.TemplateMessage_FourRowTemplate_{FourRowTemplate: &waE2E.TemplateMessage_FourRowTemplate{}}}},
@@ -115,7 +112,6 @@ func TestFlatten(t *testing.T) {
 		t.Errorf("empty interactive: %d %q %v", kind, text, ok)
 	}
 
-	// A reply to one previews as the video does.
 	reply := &waE2E.Message{ExtendedTextMessage: &waE2E.ExtendedTextMessage{Text: proto.String("ok"),
 		ContextInfo: &waE2E.ContextInfo{StanzaID: proto.String("q"), QuotedMessage: psaVideo()}}}
 	if id, prev := quoteOf(reply); id != "q" || !strings.HasPrefix(prev, "Video Sincronizza") {
@@ -130,8 +126,6 @@ func TestFieldNames(t *testing.T) {
 	}
 }
 
-// A business message goes into chats.db as what it wraps, and what content() can't place is
-// logged by field name.
 func TestBusinessMessageStored(t *testing.T) {
 	st, cli := historyFixture(t)
 	var logged bytes.Buffer

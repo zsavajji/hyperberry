@@ -4,7 +4,7 @@ package main
 #cgo LDFLAGS: -lopus -lm
 #include <opus/opus.h>
 
-// opus_encoder_ctl is variadic, which cgo can't call. A voice note's encoder (PLAN.md §7):
+// opus_encoder_ctl is variadic, which cgo can't call. A voice note's encoder:
 // VOIP, voice, 20 kbps (more costs upload time and a phone microphone gains nothing),
 // complexity 5 (about half the CPU of 10, no audible difference on speech).
 static OpusEncoder *hb_encoder(int rate, int *lookahead, int *err) {
@@ -31,17 +31,16 @@ import (
 	"unsafe"
 )
 
-// opusEncoder makes an OGG Opus voice note from mono PCM at rate, one of libopus's rates
-// (8, 12, 16, 24 or 48 kHz), in 20 ms frames. PCM goes in at any chunk size; a page is
-// written when the next packet wouldn't fit, never when a chunk ends, so the bytes depend on
+// opusEncoder takes mono PCM at one of libopus's rates (8, 12, 16, 24 or 48 kHz) in any chunk size.
+// A page is written when the next packet wouldn't fit, never when a chunk ends, so the bytes depend on
 // the PCM alone.
 type opusEncoder struct {
 	enc     *C.OpusEncoder
 	rate    int
-	frame   int     // samples in 20 ms
-	preSkip int64   // at 48 kHz
-	pending []int16 // under one frame, for the next Write
-	total   int64   // samples in
+	frame   int
+	preSkip int64 // at 48 kHz
+	pending []int16
+	total   int64
 	packets int
 	o       oggWriter
 	page    [][]byte
@@ -55,9 +54,9 @@ func newOpusEncoder(rate int) (*opusEncoder, error) {
 	if enc == nil {
 		return nil, fmt.Errorf("opus encoder: %s", C.GoString(C.opus_strerror(cerr)))
 	}
-	// Granules count at 48 kHz whatever the input rate (RFC 7845). The decoder drops the
-	// encoder's lookahead (pre-skip) at the start and everything past the last page's granule
-	// at the end, so Close runs the input on in zeros until the lookahead is flushed.
+	// Granules count at 48 kHz whatever the input rate (RFC 7845). The decoder drops the encoder's
+	// lookahead (pre-skip) at the start and everything past the last granule at the end, so Close runs
+	// the input on in zeros until the lookahead is flushed.
 	e := &opusEncoder{enc: enc, rate: rate, frame: rate / 50, preSkip: int64(lookahead) * 48000 / int64(rate)}
 	head := []byte("OpusHead\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00")
 	binary.LittleEndian.PutUint16(head[10:], uint16(e.preSkip))
@@ -70,7 +69,6 @@ func newOpusEncoder(rate int) (*opusEncoder, error) {
 	return e, nil
 }
 
-// destroy frees libopus's encoder; Close does it too, so a cancelled note calls only this.
 func (e *opusEncoder) destroy() {
 	if e.enc != nil {
 		C.opus_encoder_destroy(e.enc)
@@ -78,7 +76,6 @@ func (e *opusEncoder) destroy() {
 	}
 }
 
-// Write encodes whole frames and keeps the rest.
 func (e *opusEncoder) Write(pcm []int16) error {
 	e.total += int64(len(pcm))
 	buf := append(e.pending, pcm...)
@@ -99,7 +96,7 @@ func (e *opusEncoder) encode(frame []int16) error {
 		return fmt.Errorf("opus encode: %s", C.GoString(C.opus_strerror(n)))
 	}
 	packet := append([]byte(nil), e.out[:n]...)
-	// About a second of packets to a page; the lacing values of a page are 255 at most.
+	// About a second of packets to a page; a page's lacing values total 255 at most.
 	if len(e.page) == 50 || e.lacing+lacingSize(packet) > 255 {
 		e.o.page(e.page, int64(e.packets)*960, 0)
 		e.page, e.lacing = nil, 0
@@ -110,7 +107,6 @@ func (e *opusEncoder) encode(frame []int16) error {
 	return nil
 }
 
-// Close flushes the lookahead and returns the whole OGG.
 func (e *opusEncoder) Close() ([]byte, error) {
 	defer e.destroy()
 	end := e.preSkip + e.total*48000/int64(e.rate)
@@ -142,8 +138,7 @@ func encodeOpus(pcm []int16, rate int) ([]byte, error) {
 	return e.Close()
 }
 
-// decodeOpus decodes an OGG Opus stream to mono PCM at 48 kHz, the format's own rate, all of it
-// in memory: for tests and short clips. A note goes through eachOpus.
+// decodeOpus decodes a whole OGG Opus stream into memory: for tests and short clips; a note goes through eachOpus.
 func decodeOpus(data []byte) ([]int16, error) {
 	var pcm []int16
 	err := eachOpus(data, func(p []int16) error {
@@ -153,10 +148,9 @@ func decodeOpus(data []byte) ([]int16, error) {
 	return pcm, err
 }
 
-// eachOpus decodes an OGG Opus stream to mono PCM at 48 kHz a packet at a time, without the
-// pre-skip and the end's padding, handing each piece to f, which must copy what it keeps (the
-// piece is reused). A note is never held as PCM: a minute is 5.5 MB, more than the engine could
-// get on the Q10 (two "out of memory" crashes playing a 54 s note, 2026-11-15).
+// eachOpus decodes an OGG Opus stream to mono PCM at 48 kHz a packet at a time, without the pre-skip
+// and the end's padding. f must copy what it keeps: the piece is reused. A note is never held as PCM,
+// a minute is 5.5 MB.
 func eachOpus(data []byte, f func([]int16) error) error {
 	packets, err := oggPackets(data)
 	if err != nil {
@@ -185,7 +179,7 @@ func eachOpus(data []byte, f func([]int16) error) error {
 	const maxFrame = 5760 // 120 ms at 48 kHz, the longest an Opus packet holds
 	buf := make([]int16, maxFrame*channels)
 	mono := make([]int16, maxFrame)
-	pos := 0 // samples decoded before this packet
+	pos := 0
 	for _, p := range packets[2:] {
 		if len(p.data) == 0 {
 			continue
@@ -212,8 +206,6 @@ func eachOpus(data []byte, f func([]int16) error) error {
 	return nil
 }
 
-// opusToWAV decodes an OGG Opus stream into a 48 kHz WAV at path, a packet at a time (eachOpus),
-// through a .tmp renamed when it's whole.
 func opusToWAV(data []byte, path string) (err error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err

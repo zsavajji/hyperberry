@@ -1,7 +1,6 @@
 #!/bin/sh
 # Fetches Google's libwebp 1.4.0 (BSD) into lib/libwebp/, pinned by the release tarball's sha256.
-# The app builds its decoder (sticker pictures, step 6.5b). Not committed: it is far over the
-# repo's 500-line file rule. Does no work when lib/libwebp/.sha256 holds the pinned hash.
+# Does no work when lib/libwebp/.sha256 holds the pinned hash.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 URL=https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.4.0.tar.gz

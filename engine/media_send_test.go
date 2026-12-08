@@ -48,7 +48,6 @@ func TestMediaSendRejects(t *testing.T) {
 	if _, err := call(s.handleMediaSend, `{"chat":"a@s.whatsapp.net","path":%q}`, file); code(err) != "unlinked" {
 		t.Errorf("unlinked: %v", err)
 	}
-	// A thumbnail of 16 KB goes on to the link check; one byte more, bad base64 or a negative size don't.
 	b64 := func(n int) string { return base64.StdEncoding.EncodeToString(make([]byte, n)) }
 	for name, c := range map[string]struct{ extra, want string }{
 		"thumb 16 KB":    {`"thumb":"` + b64(maxThumb) + `"`, "unlinked"},
@@ -64,7 +63,6 @@ func TestMediaSendRejects(t *testing.T) {
 	}
 }
 
-// The upload's temporary file is made under cache/upload and is gone once done is called.
 func TestUploadTemp(t *testing.T) {
 	dir := t.TempDir()
 	f, done, err := uploadTemp(dir)
@@ -96,7 +94,6 @@ func TestSimMediaSend(t *testing.T) {
 		return r.(map[string]string)["id"], nil
 	}
 
-	// A JPEG with the UI's thumbnail and size: a picture row with them, sending at once, then sent.
 	photo := filepath.Join(dir, "IMG_1.JPG")
 	data := simJPEG(simGradient(800, 600, "p"), 85)
 	os.WriteFile(photo, data, 0o644)
@@ -117,7 +114,6 @@ func TestSimMediaSend(t *testing.T) {
 		eventually(t, st, 1, "SELECT count(*) FROM messages WHERE chat = ? AND id = ? AND "+q, chat, id)
 	}
 
-	// The same without them: a picture with no thumbnail and no size. The engine decodes nothing.
 	if id, err = send(chat, photo, "", ""); err != nil {
 		t.Fatal(err)
 	}
@@ -125,8 +121,6 @@ func TestSimMediaSend(t *testing.T) {
 		t.Errorf("photo row without a thumbnail: %+v", r)
 	}
 
-	// A caption is a photo's or a video's text; a document's text stays its file name,
-	// an audio file has none.
 	for name, c := range map[string]struct {
 		kind int
 		text string
@@ -140,7 +134,6 @@ func TestSimMediaSend(t *testing.T) {
 			t.Errorf("%s with a caption: kind %d, text %q; want %d, %q", name, r.Kind, r.Text, c.kind, c.text)
 		}
 	}
-	// A PDF: a document row named for the file, with no thumbnail.
 	pdf := filepath.Join(dir, "Recipe.pdf")
 	os.WriteFile(pdf, simPDF, 0o644)
 	if id, err = send(chat, pdf, "", ""); err != nil {
@@ -153,11 +146,10 @@ func TestSimMediaSend(t *testing.T) {
 	eventually(t, st, 1, "SELECT count(*) FROM chats WHERE jid = ? AND last_preview = 'You: Document: Recipe.pdf'", chat)
 	eventually(t, st, 1, "SELECT count(*) FROM messages WHERE chat = ? AND id = ? AND state = 1", chat, id)
 
-	// A video and an audio file are text-less rows of their own kinds.
 	for name, kind := range map[string]int{"clip.mp4": msgVideo, "song.mp3": msgAudio} {
 		p := filepath.Join(dir, name)
 		os.WriteFile(p, []byte("x"), 0o644)
-		if id, err = send(chat, p, "", `,"thumb":"/9j/","width":10,"height":10`); err != nil { // not a photo: ignored
+		if id, err = send(chat, p, "", `,"thumb":"/9j/","width":10,"height":10`); err != nil {
 			t.Fatal(err)
 		}
 		if r, _ = st.row(chat, id); r.Kind != kind || r.Text != "" || r.Thumb != nil || r.Width != 0 || r.Height != 0 || r.MediaState != 2 {
@@ -178,7 +170,6 @@ func TestSimMediaSend(t *testing.T) {
 	}
 }
 
-// uploaded is what the four media messages share.
 type uploaded interface {
 	whatsmeow.DownloadableMessage
 	GetURL() string
@@ -223,7 +214,6 @@ func TestMediaMessage(t *testing.T) {
 			t.Error("video has a thumbnail or a length")
 		}
 	}
-	// A caption goes in a photo's and a video's message, and a message without one has none.
 	caption := func(kind int, text string) string {
 		m := mediaMessage(&mediaOut{mime: "x/y", row: msgRow{Kind: kind, Text: text}}, up, nil)
 		if kind == msgVideo {
@@ -236,7 +226,6 @@ func TestMediaMessage(t *testing.T) {
 			t.Errorf("kind %d: caption %q, without %q", kind, got, none)
 		}
 	}
-	// A photo carries the thumbnail and size it was given as they are, and nothing if it had none.
 	i := mediaMessage(&mediaOut{mime: "image/jpeg", row: msgRow{Kind: msgPhoto, Thumb: thumb, Width: 800, Height: 600}}, up, nil).GetImageMessage()
 	if !bytes.Equal(i.GetJPEGThumbnail(), thumb) || i.GetWidth() != 800 || i.GetHeight() != 600 {
 		t.Errorf("photo: thumbnail %d bytes, %dx%d", len(i.GetJPEGThumbnail()), i.GetWidth(), i.GetHeight())

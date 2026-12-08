@@ -1,13 +1,10 @@
 import bb.cascades 1.4
 import hyperberry 1.0
 
-// New chat (PLAN.md §7, step 3.6): the address book with type-to-filter. A tap, or Enter in the
-// search field, picks the first contact shown; ChatsPage opens that chat, or an empty one the
-// first message creates.
+// New chat: the address book with type-to-filter. A tap, or Enter in the search field, picks the first contact shown.
 Page {
     id: page
     signal picked(variant chat)
-    // Group info's Add participant picks with it too.
     property string title: qsTr("New chat")
     titleBar: TitleBar {
         title: page.title
@@ -17,12 +14,10 @@ Page {
         link: engine
     }
     onCreationCompleted: picker.load()
-    // Called after the push, so on the Q10 typing filters at once (as ChatPage.focusComposer).
     function focusSearch() {
         search.requestFocus()
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         layout: DockLayout {}
         horizontalAlignment: HorizontalAlignment.Fill
@@ -37,7 +32,6 @@ Page {
                 rightPadding: zoom * ui.du(1.5)
                 topPadding: zoom * ui.du(1.5)
                 bottomPadding: zoom * ui.du(1.5)
-                // The wrapper carries Bright's field fill (nav.fieldColor); Dark keeps the system box.
                 Container {
                     horizontalAlignment: HorizontalAlignment.Fill
                     background: nav.fieldColor
@@ -48,9 +42,8 @@ Page {
                         backgroundVisible: settings.theme != 1
                         hintText: qsTr("Search contacts")
                         input.submitKey: SubmitKey.Search
-                        // Enter opens the first match; on the Passport, with none, it hands the focus to the list, so the
-                        // keyboard's swipes scroll it (KeyboardScroll; the field keeps its touches). A tap on the field takes
-                        // it back (the user, 2026-11-25).
+                        // Enter opens the first match; on the Passport, with none, it hands the focus to the list so the keyboard's swipes scroll it
+                        // (KeyboardScroll). A tap on the field takes it back.
                         input.onSubmitted: {
                             if (picker.shown > 0) {
                                 page.picked(picker.model.data([0]))
@@ -68,7 +61,6 @@ Page {
                 eventHandlers: KeyboardScroll {
                     list: contacts
                 }
-                // The rows reach the shared emoji style and sizes through the view, as the chat list's do.
                 property variant emojiStyle: nav.emojiStyle
                 property int bodySize: nav.bodySize
                 property int smallSize: nav.smallSize

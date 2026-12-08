@@ -1,10 +1,9 @@
 import bb.cascades 1.4
 import hyperberry 1.0
 
-// Who sees a new story (the user's ask, 2026-11-12): the address book ticked as NewGroupPage ticks it, as the group
-// call's picker lists its members, with "Everyone" on top. Everyone is the account's own status privacy settings
-// (WhatsApp's default) and is ticked while nobody else is; ticking a contact unticks it, and a tap on it unticks the
-// rest. Done emits chosen(jids): an empty list for Everyone. StoryComposer owns it; reset() before each story.
+// Who sees a new story: the address book ticked as NewGroupPage ticks it, with "Everyone" on top. Everyone is the account's own status
+// privacy settings (WhatsApp's default) and is ticked while nobody else is; ticking a contact unticks it, and a tap on it unticks the rest.
+// Done emits chosen(jids): an empty list for Everyone. StoryComposer owns it; reset() before each story.
 Sheet {
     id: sheet
     signal chosen(variant jids)
@@ -34,7 +33,6 @@ Sheet {
             }
         }
         Container {
-            // The page colour the user picked (Settings > Appearance > Dark background).
             background: nav.pageBackground
             layout: DockLayout {}
             horizontalAlignment: HorizontalAlignment.Fill
@@ -49,7 +47,6 @@ Sheet {
                     rightPadding: zoom * ui.du(1.5)
                     topPadding: zoom * ui.du(1.5)
                     bottomPadding: zoom * ui.du(1.5)
-                    // The wrapper carries Bright's field fill (nav.fieldColor); Dark keeps the system box.
                     Container {
                         horizontalAlignment: HorizontalAlignment.Fill
                         background: nav.fieldColor
@@ -69,9 +66,7 @@ Sheet {
                         text: qsTr("%1 chosen").arg(picker.chosenCount)
                     }
                 }
-                // Everyone: a row of the contact rows' size and look, ticked while nobody else is. The Classic's trackpad reaches
-                // it: it takes the focus, lit as the contact rows are pressed, and a click (Enter) does what a tap does (the user,
-                // 2026-11-20).
+                // Everyone: a row of the contact rows' size and look; it takes the focus for the Classic's trackpad.
                 Container {
                     id: everyoneRow
                     horizontalAlignment: HorizontalAlignment.Fill
@@ -135,7 +130,6 @@ Sheet {
                     background: nav.lineColor
                 }
                 ListView {
-                    // The rows reach the shared emoji style and sizes through the view, as the chat list's do.
                     property variant emojiStyle: nav.emojiStyle
                     property int bodySize: nav.bodySize
                     property int smallSize: nav.smallSize

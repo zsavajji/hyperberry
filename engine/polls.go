@@ -12,14 +12,13 @@ import (
 	"github.com/polymorfa/hypermeow/types/events"
 )
 
-// Poll votes (step 6.5a): the poll_votes table, written from live votes and from history. sender
-// is the voter's key as reactions have it, "" for us; options is the chosen options' indices.
+// poll_votes: sender is the voter's key as reactions have it, "" for us; options is the chosen
+// options' indices.
 
-// setVote is the one writer of poll_votes, ordered as setReaction is: the newest by ts wins, a
-// removal (options "") only takes a vote no newer than itself, and the poll is named as changed
-// only when a row did change.
-// ponytail: no tombstones either, so a removal that comes before the vote it removes lets that
-// one stay; keep removed rows if it shows.
+// The newest by ts wins, a removal (options "") only takes a vote no newer than itself, and the
+// poll is named as changed only when a row did change.
+// ponytail: no tombstones, so a removal that comes before the vote it removes lets that one stay;
+// keep removed rows if it shows.
 func (t *storeTx) setVote(chat, msg, sender, name, options string, ts int64) {
 	var n int64
 	if options == "" {
@@ -37,15 +36,12 @@ WHERE excluded.ts >= poll_votes.ts AND (excluded.options != poll_votes.options O
 	}
 }
 
-// pollOptions is the option names of a poll row, from its extra.
 func pollOptions(extra string) []string {
 	var x struct{ Options []string }
 	json.Unmarshal([]byte(extra), &x) // not JSON: no options, and every vote is dropped
 	return x.Options
 }
 
-// voteIndices turns the SHA-256 hashes a vote carries into the indices of the options they name,
-// "0,2". A hash that names no option is ignored.
 func voteIndices(options []string, hashes [][]byte) string {
 	want := whatsmeow.HashPollOptions(options)
 	var idx []int
@@ -62,8 +58,8 @@ func voteIndices(options []string, hashes [][]byte) string {
 	return strings.Join(s, ",")
 }
 
-// vote stores one vote on a poll row. A vote whose hashes name none of the options (the poll was
-// edited, or isn't the one we know) is dropped rather than read as taking the vote back.
+// A vote whose hashes name none of the options (the poll was edited, or isn't the one we know) is
+// dropped rather than read as taking the vote back.
 func (t *storeTx) vote(poll msgRow, sender, name string, hashes [][]byte, ts int64) {
 	idx := voteIndices(pollOptions(poll.Extra), hashes)
 	if idx == "" && len(hashes) > 0 {
@@ -73,9 +69,7 @@ func (t *storeTx) vote(poll msgRow, sender, name string, hashes [][]byte, ts int
 	t.setVote(poll.Chat, poll.ID, sender, name, idx, ts)
 }
 
-// liveVote stores a live poll vote: it is decrypted with the poll's secret, and leaves no row,
-// no unread and no preview. A vote for a poll we don't hold, or one that can't be decrypted, is
-// dropped.
+// Decrypted with the poll's secret; leaves no row, no unread and no preview.
 func (st *Store) liveVote(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key string, e *events.Message, name string) {
 	u := e.Message.GetPollUpdateMessage()
 	poll, ok := t.messageByID(key, u.GetPollCreationMessageKey().GetID())
@@ -95,8 +89,6 @@ func (st *Store) liveVote(ctx context.Context, t *storeTx, cli *whatsmeow.Client
 	t.vote(poll, actorKey(ctx, t, cli, key, e), name, v.GetSelectedOptions(), ts)
 }
 
-// historyVotes stores the votes a history poll carries, already decrypted. The chat preview is
-// not touched.
 func historyVotes(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key string, chat, alt types.JID, ev *events.Message) {
 	updates := ev.SourceWebMsg.GetPollUpdates()
 	if len(updates) == 0 {
@@ -117,8 +109,7 @@ func historyVotes(ctx context.Context, t *storeTx, cli *whatsmeow.Client, key st
 	}
 }
 
-// movePollVotes takes the phone-number chat's votes to the LID chat as moveReactions does its
-// reactions: in a 1:1 chat their votes are keyed by the chat itself, so that key moves too.
+// In a 1:1 chat the votes are keyed by the chat itself, so that key moves too.
 func movePollVotes(tx *storeTx, from, to string) {
 	tx.exec("UPDATE OR IGNORE poll_votes SET chat = ? WHERE chat = ?", to, from)
 	tx.exec("DELETE FROM poll_votes WHERE chat = ?", from)

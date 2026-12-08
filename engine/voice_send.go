@@ -25,7 +25,6 @@ func parseVoicePath(req json.RawMessage, cmd string) (voicePathReq, error) {
 	return r, nil
 }
 
-// stopRecording pauses our "recording…" in a chat, if there is one and we are linked.
 func (s *Session) stopRecording(chat string) {
 	cli := s.client()
 	jid, err := types.ParseJID(chat)
@@ -37,10 +36,7 @@ func (s *Session) stopRecording(chat string) {
 	}
 }
 
-// handleVoiceStart is voice.start: the engine starts reading the growing WAV, and tells the
-// chat we are recording.
-// ponytail: "recording…" is sent once; the main phone may let it lapse after a few seconds.
-// Re-send it from the poll loop if the Q10 test shows that.
+// ponytail: "recording…" is sent once and the main phone may let it lapse after a few seconds; re-send it from the poll loop.
 func (s *Session) handleVoiceStart(req json.RawMessage) (any, error) {
 	r, err := parseVoicePath(req, "voice.start")
 	if err != nil {
@@ -60,8 +56,7 @@ func (s *Session) handleVoiceStart(req json.RawMessage) (any, error) {
 	return nil, chatState(cli, jid, true, true)
 }
 
-// handleVoiceSend is voice.send: the tail is encoded and the row is in as sending before the
-// reply; the upload and the send run after it.
+// The reply comes once the tail is encoded and the row is in as sending; the upload and send run after it.
 func (s *Session) handleVoiceSend(req json.RawMessage) (any, error) {
 	r, err := parseVoicePath(req, "voice.send")
 	if err != nil {
@@ -86,7 +81,6 @@ func (s *Session) handleVoiceSend(req json.RawMessage) (any, error) {
 	return sendReply(cli, id), nil
 }
 
-// uploadVoice is one attempt at a voice note's send: the upload, then the message. It returns the server's time and the upload.
 func (s *Session) uploadVoice(cli *whatsmeow.Client, jid types.JID, chat, id string, n *voiceNote) (sendDone, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
@@ -101,7 +95,7 @@ func (s *Session) uploadVoice(cli *whatsmeow.Client, jid types.JID, chat, id str
 		}
 		var resp whatsmeow.SendResponse
 		if resp, err = cli.SendMessage(ctx, jid, &waE2E.Message{AudioMessage: am}, whatsmeow.SendRequestExtra{ID: id}); err == nil {
-			// The upload, as uploadMedia keeps a file's: a forward sends it again (forward.go).
+			// Kept so a forward can send the upload again.
 			info, _ := json.Marshal(mediaInfo{up.DirectPath, up.MediaKey, up.FileEncSHA256, up.FileSHA256, up.FileLength, mime})
 			return sendDone{resp.Timestamp.Unix(), string(info)}, nil
 		}

@@ -5,9 +5,8 @@ import (
 	"encoding/json"
 )
 
-// handleResend is msg.resend: it asks our main phone to send a message again, for one that came
-// out as "Message" or that this device could not decrypt. The reply only says the request went;
-// the message comes back as an ordinary message event, which replaces the row (Store.apply).
+// handleResend asks our main phone to send a message again; the answer arrives as an ordinary message
+// event that replaces the row.
 func (s *Session) handleResend(req json.RawMessage) (any, error) {
 	var r struct{ Chat, ID string }
 	if err := json.Unmarshal(req, &r); err != nil || r.Chat == "" || r.ID == "" {
@@ -17,11 +16,11 @@ func (s *Session) handleResend(req json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	row, err := s.store.reactable(r.Chat, r.ID) // not_found, as for a reaction
+	row, err := s.store.reactable(r.Chat, r.ID)
 	if err != nil {
 		return nil, err
 	}
-	sender, err := reactSender(row, jid) // the same key as a reaction's: ours, the chat's, or the group member's
+	sender, err := reactSender(row, jid)
 	if err != nil {
 		return nil, err
 	}

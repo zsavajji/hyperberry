@@ -15,7 +15,6 @@ using Sticker::kStickerPx;
 
 const int kJsonMax = 4 * 1024 * 1024; // the largest Lottie JSON (and .was) taken: a sticker's is ~100 KB
 
-// The first frame of a still or animated WebP, as an image of its own (null on failure).
 static QImage firstFrame(const QString &path)
 {
     QFile f(path);
@@ -66,9 +65,9 @@ bool Sticker::animated(const QString &path)
         || (memcmp(head, "RIFF", 4) == 0 && memcmp(head + 8, "WEBPVP8X", 8) == 0 && (head[20] & 0x02));
 }
 
-// The Lottie JSON in the ZIP that zip holds (empty on any fault). The ZIP is found by its end-of-central-directory record
-// and the offsets counted from where it starts, so data in front of it does no harm. The entries have data descriptors
-// (their local headers carry no sizes), so the sizes come from the central directory.
+// The ZIP is found by its end-of-central-directory record and the offsets counted from where it starts, so
+// data in front of it does no harm. The entries have data descriptors (their local headers carry no sizes),
+// so the sizes come from the central directory.
 static QByteArray zipJson(const QByteArray &zip)
 {
     const unsigned char *z = reinterpret_cast<const unsigned char *>(zip.constData());
@@ -129,7 +128,6 @@ QByteArray Sticker::lottieJson(const QString &path)
     return zipJson(f.readAll());
 }
 
-// Frame 0 of a Lottie sticker, drawn at side square (null on failure).
 static QImage lottieFirstFrame(const QString &path, int side)
 {
     const QByteArray json = Sticker::lottieJson(path);
@@ -138,8 +136,7 @@ static QImage lottieFirstFrame(const QString &path, int side)
     Lottie_Animation *animation = lottie_animation_from_data(json.constData(), path.toUtf8().constData(), "");
     if (!animation)
         return QImage();
-    // rlottie draws premultiplied ARGB as 0xAARRGGBB: B, G, R, A in memory on a little-endian ARM, which is what
-    // Format_ARGB32_Premultiplied is.
+    // rlottie draws premultiplied ARGB: B, G, R, A in memory on a little-endian ARM, which is Format_ARGB32_Premultiplied.
     QImage image(side, side, QImage::Format_ARGB32_Premultiplied);
     image.fill(0);
     lottie_animation_render(animation, 0, reinterpret_cast<uint32_t *>(image.bits()), side, side, image.bytesPerLine());
@@ -147,7 +144,6 @@ static QImage lottieFirstFrame(const QString &path, int side)
     return image;
 }
 
-// The still picture of the file at path, at most side square: a Lottie's frame 0, else a WebP's first frame (null on failure).
 static QImage still(const QString &path, int side)
 {
     QImage image = Sticker::isLottie(path) ? lottieFirstFrame(path, side) : firstFrame(path);
@@ -156,7 +152,6 @@ static QImage still(const QString &path, int side)
     return image;
 }
 
-// The PNG of the still picture of path kept in file, made the first time; false when it can't be made.
 static bool cached(const QString &file, const QString &path, int side)
 {
     if (QFile::exists(file))
@@ -171,8 +166,8 @@ static bool cached(const QString &file, const QString &path, int side)
     return true;
 }
 
-// ponytail: made on the UI thread, as the photo previews are; a worker thread if scrolling stutters (a Lottie takes 20 to
-// 60 ms to parse, once). A file that doesn't decode is tried again at every read of its row.
+// ponytail: made on the UI thread, as the photo previews are; a worker thread if scrolling stutters. A file
+// that doesn't decode is tried again at every read of its row.
 QByteArray Sticker::picture(const QString &id, const QString &path)
 {
     const QString file = QDir::homePath() + "/cache/previews/" + id + ".png";
@@ -182,9 +177,8 @@ QByteArray Sticker::picture(const QString &id, const QString &path)
     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
-// The picker's cells and preview: the same, named by the sticker's hash (hex, as the engine names its copy of the file) and the
-// side, so the 128 px of the grid and the 360 px of the preview don't share a file. Only QImage, QFile, libwebp and rlottie are
-// touched: a worker thread calls it.
+// Named by the sticker's hash (hex, as the engine names its copy of the file) and the side, so the 128 px of
+// the grid and the 360 px of the preview don't share a file. A worker thread calls it.
 QString Sticker::gridPicture(const QString &hash, const QString &path, int side)
 {
     const QString file = QDir::homePath() + "/cache/previews/st-" + QString::number(side) + "-"

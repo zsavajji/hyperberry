@@ -9,9 +9,7 @@
 #include <QDebug>
 #include <QMutexLocker>
 
-// The sequence is tools/h264gate/h264il.c's, which decoded every frame on the Q10 as root; what
-// an app may do was the question the decoder test answered (0.0.1.190). Each step is logged once per open, errors
-// by name; nothing is logged per frame.
+// Each step is logged once per open, errors by name; nothing is logged per frame.
 
 static const char *ComponentName = "OMX.qcom.video.decoder.avc";
 // The system's core first, so a different working directory or library path can't shadow it.
@@ -310,8 +308,7 @@ bool VideoDecoder::feed(const QByteArray &unit, qint64 ts)
 {
     if (!m_open || unit.isEmpty())
         return false;
-    // The decoder wants the SPS and PPS as a buffer of their own first; the unit that carries
-    // them goes in whole after, as the gate did.
+    // The decoder wants the SPS and PPS as a buffer of their own first; the unit that carries them goes in whole after.
     if (!m_cfgSent) {
         const QByteArray cfg = parameterSets(unit);
         if (!cfg.isEmpty()) {

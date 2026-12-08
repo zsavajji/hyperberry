@@ -10,7 +10,6 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// useBook gives the test an empty phoneBook and puts the old one back after.
 func useBook(t *testing.T) *addressBook {
 	t.Helper()
 	old := phoneBook
@@ -57,7 +56,7 @@ func TestBookPersists(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "book.json")
 	entries := []bookEntry{{"+39 333 123 4567", "Anna"}, {"+44 7700 900123", "Bob"}, {"112", "Police"}, {"+39 333 000 0000", ""}}
 	a := &addressBook{}
-	a.load(path) // no file yet
+	a.load(path)
 	if a.name("393331234567", "") != "" {
 		t.Error("an unread book has names")
 	}
@@ -81,7 +80,7 @@ func TestBookPersists(t *testing.T) {
 	if b.set(entries) {
 		t.Error("the loaded book took the same entries as a change")
 	}
-	if !b.set(nil) { // the UI's decision: an empty book
+	if !b.set(nil) {
 		t.Error("emptying the book was no change")
 	}
 	c := &addressBook{}
@@ -98,13 +97,11 @@ func TestBookPersists(t *testing.T) {
 	if len(d.byNumber) != 0 {
 		t.Errorf("damaged file gave %v", d.byNumber)
 	}
-	if !d.set(entries) { // and the next book replaces the damage
+	if !d.set(entries) {
 		t.Error("set after a damaged load changed nothing")
 	}
 }
 
-// contacts.book works unlinked, rejects bad JSON, and queues a rename only for a linked
-// client and a changed book.
 func TestHandleBook(t *testing.T) {
 	useBook(t)
 	s := &Session{cli: savedClient(t, "393201112222"), log: waLog.Noop, store: &Store{ops: make(chan func(*storeTx), 4)}}
@@ -129,8 +126,6 @@ func TestHandleBook(t *testing.T) {
 	}
 }
 
-// The phone's book beats WhatsApp's saved name, which stays for whoever the book doesn't have;
-// a LID reaches the book through its phone number; nothing panics while unlinked.
 func TestBookPrecedence(t *testing.T) {
 	useBook(t)
 	ctx := context.Background()
@@ -164,7 +159,6 @@ func TestBookPrecedence(t *testing.T) {
 		t.Errorf("book emptied: %q, want %q", got, want)
 	}
 
-	// Unlinked there is no number of ours: international entries still match, national ones don't.
 	cli.Store.ID = nil
 	phoneBook.set([]bookEntry{{"333 1234567", "Book Anna"}, {"+39 333 999 9999", "Book Bob"}})
 	if got, want := names(), [4]string{"WA Anna", "Book Bob", "WA Anna", "WA Anna"}; got != want {
@@ -172,8 +166,6 @@ func TestBookPrecedence(t *testing.T) {
 	}
 }
 
-// renameAll gives a chat and a group sender the book's name, including a person WhatsApp has no
-// contact card of, whose push name was all there was.
 func TestRenameAllBook(t *testing.T) {
 	useBook(t)
 	cli := savedClient(t, "393201112222")
@@ -206,7 +198,7 @@ func TestBookCandidates(t *testing.T) {
 		saved     []string
 		want      map[string]string
 	}{
-		{"national", it, []string{"3331234567"}, nil}, // our own number, left out
+		{"national", it, []string{"3331234567"}, nil},
 		{"national, other", it, []string{"3339999999"}, map[string]string{"393339999999": "Anna"}},
 		{"leading 0, both forms", it, []string{"0412345678"}, map[string]string{"39412345678": "Anna", "390412345678": "Anna"}},
 		{"international", it, []string{"447700900123"}, map[string]string{"447700900123": "Anna"}},

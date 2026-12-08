@@ -13,7 +13,7 @@ function errorText(f) {
     return qsTr("That didn't work: %1").arg(f.message)
 }
 
-// A failed call.start (docs/plan/phase7.md "The contract"), worded for a toast.
+// A failed call.start, worded for a toast.
 function callError(f) {
     switch (f.code) {
     case "busy":

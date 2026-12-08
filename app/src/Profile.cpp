@@ -21,7 +21,7 @@ QObject *Profile::link() const
     return m_engine;
 }
 
-// A QPointer, as ContactInfo's: at app exit the page may outlive the EngineLink.
+// A QPointer: at app exit the page may outlive the EngineLink.
 void Profile::setLink(QObject *link)
 {
     m_engine = qobject_cast<EngineLink *>(link);
@@ -33,8 +33,8 @@ void Profile::setLink(QObject *link)
     }
 }
 
-// A page opened while the engine (re)starts asks before it's there: the request fails with
-// no_engine and nothing would ask again (Q10, 2026-11-01). So it's asked again on connecting.
+// A page opened while the engine (re)starts asks before it's there: the request fails with no_engine and
+// nothing would ask again, so it's asked again on connecting.
 void Profile::onConnected()
 {
     if (m_engine && m_engine->connected() && m_wanted && m_info.isEmpty())
@@ -79,19 +79,17 @@ void Profile::removePhoto()
     set("picture", QString(""));
 }
 
-// ponytail: EXIF orientation isn't applied (Qt 4.8's reader ignores it), as photoInfo's; the
-// picker's crop writes the picture as shown. The upload stays in cache/ until the next one or
-// Clear cache.
+// ponytail: EXIF orientation isn't applied (Qt 4.8's reader ignores it); the picker's crop writes the
+// picture as shown. The upload stays in cache/ until the next one or Clear cache.
 bool Profile::setPhoto(const QString &croppedPath)
 {
     QImageReader reader(croppedPath);
-    const QSize size = reader.size(); // from the header
+    const QSize size = reader.size();
     if (!size.isValid())
         return false;
-    // Decoded straight to the size whose short side is 640, as photoInfo's thumbnail is (the
-    // JPEG reader scales while it decodes, Q10 0.0.1.115), then the centred square is cut out.
-    // Not setClipRect: Qt 4.8's JPEG handler may not clip, and then the reader decodes the whole
-    // picture before it clips.
+    // Decoded straight to the size whose short side is 640 (the JPEG reader scales while it decodes), then
+    // the centred square is cut out. Not setClipRect: Qt 4.8's JPEG handler may not clip, and then the reader
+    // decodes the whole picture before it clips.
     const qreal scale = qreal(kPhotoSide) / qMin(size.width(), size.height());
     reader.setScaledSize(QSize(qMax(kPhotoSide, qRound(size.width() * scale)),
                                qMax(kPhotoSide, qRound(size.height() * scale))));
@@ -110,8 +108,6 @@ bool Profile::setPhoto(const QString &croppedPath)
     return true;
 }
 
-// A set's reply is answered by asking again, so the page shows what the engine has. The cmd is
-// enough: only this object sends profile.set.
 void Profile::onReplied(const QString &id, const QString &cmd, const QVariant &result)
 {
     if (cmd == "profile.set") {

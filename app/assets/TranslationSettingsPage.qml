@@ -1,9 +1,8 @@
 import bb.cascades 1.4
 import hyperberry 1.0
 
-// Settings > Translation: the service that translates messages, and what it needs. Saved as they change; a text
-// is saved 300 ms after the last key (start() on a running QTimer starts it over), and at once when its field loses
-// the focus or Enter is pressed, so the engine isn't told once per letter.
+// Settings > Translation: the service that translates messages, and what it needs. Saved as they change; a text is saved 300 ms after the
+// last key (start() on a running QTimer starts it over), and at once when its field loses the focus or Enter is pressed.
 Page {
     id: page
     property bool google: !deepl && !libre
@@ -27,7 +26,6 @@ Page {
         }
     ]
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill

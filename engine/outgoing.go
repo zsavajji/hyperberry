@@ -9,38 +9,30 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// The outgoing pipeline. A message of ours that has not gone is its row in chats.db, state sending: the row is the queue,
-// and nothing else holds a send. Each send handler checks its request (beginSend), writes the row and its files
-// (sendfiles.go), kicks the chat and replies; the chat's worker then sends its rows oldest first, each rebuilt from its row
-// alone (buildAttempt, retry.go), and records the outcome. A connection that is gone leaves the row sending and ends the
-// worker; the next connect's gate (below) starts them again. Our pending stories are the same, as the "chat" ownStory.
+// A row of ours in state sending is the queue; nothing else holds a send. Each chat's worker sends its rows oldest first,
+// each rebuilt from its row alone. A lost connection leaves the row sending. Pending stories use the chat ownStory.
 
-// sendDone is what a send that went leaves for the worker to record: the server's time, and a media send's upload (the
-// row's media column, as mediaInfo JSON).
+// sendDone: ts is the server's time; media is the upload, as mediaInfo JSON.
 type sendDone struct {
 	ts    int64
 	media string
 }
 
-// attempt is one try at sending a row, with the client of the moment.
 type attempt func(cli *whatsmeow.Client) (sendDone, error)
 
-// outgoing says who is sending what, and whether workers may run. The gate: after a connect the rows wait until the offline
-// backlog is in (events.OfflineSyncCompleted, else offlineWait after the connect), since a receipt in it may say a message of
-// ours had in fact gone (a poll sent again would get a new secret); it closes when the connection goes.
+// The gate holds rows after a connect until the offline backlog is in: a receipt in it may say a message had gone (a poll
+// sent again would get a new secret).
 type outgoing struct {
 	mu       sync.Mutex
-	up       bool                          // the gate is open
-	workers  map[string]bool               // the chats with a worker running
+	up       bool // the gate is open
+	workers  map[string]bool
 	inflight map[string]string             // chat -> the id its worker is attempting now
 	timer    *time.Timer                   // opens the gate offlineWait after a connect, if the backlog's end hasn't
 	build    func(msgRow) (attempt, error) // tests'; nil is buildAttempt
 }
 
-// offlineWait is how long after a connect the sends that waited go without the offline backlog's end.
 var offlineWait = 10 * time.Second
 
-// connected starts the wait for the backlog's end: open runs at it (backlogIn says so), else offlineWait after the connect.
 func (o *outgoing) connected(open func()) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -50,14 +42,13 @@ func (o *outgoing) connected(open func()) {
 	o.timer = time.AfterFunc(offlineWait, open)
 }
 
-// backlogIn says whether the gate is still to open: the timer hasn't run, and now doesn't.
+// backlogIn stops the timer; true means it had not fired, so the caller opens the gate.
 func (o *outgoing) backlogIn() bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	return o.timer != nil && o.timer.Stop()
 }
 
-// shut closes the gate: the connection is gone, or the account.
 func (o *outgoing) shut() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -67,8 +58,7 @@ func (o *outgoing) shut() {
 	}
 }
 
-// openGate lets the workers go: one for every chat that has a row sending, and the stories'. cli is the client the connect
-// was for; once a logout has replaced it, it opens nothing.
+// openGate: cli is the client the connect was for; once a logout has replaced it, it opens nothing.
 func (s *Session) openGate(cli *whatsmeow.Client) {
 	if cli != s.client() {
 		return
@@ -81,7 +71,6 @@ func (s *Session) openGate(cli *whatsmeow.Client) {
 	}
 }
 
-// kick starts the worker of chat, if the gate is open and none runs: its row is in chats.db already.
 func (s *Session) kick(chat string) {
 	o := &s.out
 	o.mu.Lock()
@@ -96,8 +85,6 @@ func (s *Session) kick(chat string) {
 	go s.work(chat)
 }
 
-// work sends the rows of chat, oldest first, one at a time, until there are none or the connection is gone. The chats'
-// workers run side by side.
 func (s *Session) work(chat string) {
 	o := &s.out
 	for {
@@ -109,8 +96,7 @@ func (s *Session) work(chat string) {
 		o.mu.Lock()
 		delete(o.inflight, chat)
 		if down {
-			// The worker ends; the gate is the connection events' alone: closing it here could undo a reconnect's opening
-			// that came during the attempt, and the rows would wait for the next one. A kick or the next opening starts it.
+			// Only connection events close the gate: closing it here could undo a reconnect that came during the attempt.
 			delete(o.workers, chat)
 			o.mu.Unlock()
 			return
@@ -119,8 +105,8 @@ func (s *Session) work(chat string) {
 	}
 }
 
-// next takes the row to send and marks it in flight, or ends the worker: none left, or the gate closed. It reads under the
-// mutex, so a kick that comes as the worker ends starts another, and msg.cancel finds the row in flight or not at all.
+// next reads under the mutex, so a kick that comes as the worker ends starts another, and msg.cancel finds the row in
+// flight or not at all.
 func (s *Session) next(chat string) (row msgRow, ok bool) {
 	o := &s.out
 	o.mu.Lock()
@@ -140,9 +126,8 @@ func (s *Session) next(chat string) (row msgRow, ok bool) {
 	return row, true
 }
 
-// try makes one attempt at the row next gave, and records how it went: sent, or failed, with its files let go. down says the
-// connection was gone, which leaves the row sending. A row that can't be rebuilt (its file or recording is gone, a kind we
-// don't send) fails, and the user may retry it; it never stays sending for good.
+// try: down means the connection was gone, which leaves the row sending. A row that can't be rebuilt fails; it never stays
+// sending for good.
 func (s *Session) try(chat string, row msgRow) (down bool) {
 	cli := s.client()
 	if chat == ownStory {
@@ -170,7 +155,7 @@ func (s *Session) try(chat string, row msgRow) (down bool) {
 	case err == nil:
 		s.store.ops <- func(t *storeTx) {
 			t.sentAs(chat, row.ID, done.ts, stateSent)
-			if done.media != "" { // the upload, as a received file's: a caption edit or a forward sends the message again
+			if done.media != "" { // a caption edit or a forward reuses the upload
 				t.exec("UPDATE messages SET media = ? WHERE chat = ? AND id = ?", done.media, chat, row.ID)
 			}
 			s.files().released(t, row, true)
@@ -185,7 +170,6 @@ func (s *Session) try(chat string, row msgRow) (down bool) {
 	return false
 }
 
-// oldestSending reads the oldest of our rows in chat that is still sending, not deleted.
 func (st *Store) oldestSending(chat string) (row msgRow, ok bool) {
 	st.runOp(func(t *storeTx) {
 		var id string
@@ -197,7 +181,6 @@ func (st *Store) oldestSending(chat string) (row msgRow, ok bool) {
 	return
 }
 
-// sendingChats lists the chats that have a row of ours still sending.
 func (st *Store) sendingChats() (chats []string) {
 	st.runOp(func(t *storeTx) {
 		rows, err := t.tx.Query(`SELECT DISTINCT chat FROM messages WHERE out = 1 AND state = ? AND deleted = 0`, stateSending)
@@ -216,7 +199,6 @@ func (st *Store) sendingChats() (chats []string) {
 	return
 }
 
-// validID says whether id is one a caller may choose for a message: 1 to 64 of 0-9 and A-Z, as WhatsApp's are.
 func validID(id string) bool {
 	if id == "" || len(id) > 64 {
 		return false
@@ -229,9 +211,8 @@ func validID(id string) bool {
 	return true
 }
 
-// beginSend is where every send of ours starts: the linked client and the chat's JID, and the id of the message, the one the
-// caller chose or a new one. dup says our row with that id is in the chat already: a send repeated (the UI's outbox after a
-// crash), so nothing is inserted or sent again; if it is still sending, its worker has it.
+// beginSend: dup means our row with that id is already in the chat (the UI's outbox repeats a send after a crash), so
+// nothing is inserted or sent again.
 func (s *Session) beginSend(chat, given string) (cli *whatsmeow.Client, jid types.JID, id string, dup bool, err error) {
 	if cli, jid, err = s.linked(chat); err != nil {
 		return
@@ -246,8 +227,6 @@ func (s *Session) beginSend(chat, given string) (cli *whatsmeow.Client, jid type
 	return
 }
 
-// sendReply is the answer to an accepted send: the id, and queued "true" while WhatsApp is unreachable. The outcome is the
-// row's state.
 func sendReply(cli *whatsmeow.Client, id string) map[string]string {
 	if !cli.IsConnected() {
 		return map[string]string{"id": id, "queued": "true"}
@@ -255,9 +234,7 @@ func sendReply(cli *whatsmeow.Client, id string) map[string]string {
 	return map[string]string{"id": id}
 }
 
-// handleCancel is msg.cancel: one of our rows still sending is deleted, as delete for me does, and the chat's preview made
-// right again. One being sent now (in_flight) is left to finish. The check and the delete are one step against the worker's
-// next, so a row is either cancelled or sent, not both.
+// handleCancel holds out.mu across the check and the delete, against the worker's next: a row is cancelled or sent, not both.
 func (s *Session) handleCancel(req json.RawMessage) (any, error) {
 	var r struct{ Chat, ID string }
 	if err := json.Unmarshal(req, &r); err != nil || r.Chat == "" || r.ID == "" {
@@ -278,10 +255,9 @@ func (s *Session) handleCancel(req json.RawMessage) (any, error) {
 	if err := s.store.runOp(func(t *storeTx) { t.deleteMessage(r.Chat, r.ID) }); err != nil {
 		return nil, err
 	}
-	return map[string]string{}, nil // deleteMessage took its files: the kept file, a video's poster, a voice note's OGG
+	return map[string]string{}, nil
 }
 
-// resend puts our failed row back to sending; false when it isn't one.
 func (t *storeTx) resend(chat, id string) bool {
 	if t.exec("UPDATE messages SET state = ? WHERE chat = ? AND id = ? AND out = 1 AND state = ?", stateSending, chat, id, stateFailed) == 0 {
 		return false
@@ -291,9 +267,6 @@ func (t *storeTx) resend(chat, id string) bool {
 	return true
 }
 
-// handleRetry is msg.retry: one of our failed rows goes back to sending, and its chat's worker sends it again with its id, in
-// its place among the rows by age. The reply is as for a send. not_found; not_failed (not ours, or not failed: nothing to
-// do); cannot_retry (it can't be rebuilt: it stays failed).
 func (s *Session) handleRetry(req json.RawMessage) (any, error) {
 	var r struct{ Chat, ID string }
 	if err := json.Unmarshal(req, &r); err != nil || r.Chat == "" || r.ID == "" {

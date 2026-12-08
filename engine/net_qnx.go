@@ -30,8 +30,7 @@ import "C"
 
 import "runtime"
 
-// cellular is whether the default network interface is mobile data. BPS is per thread, hence the
-// lock. Any failure reads as not cellular, so nothing stops a download by accident.
+// cellular: BPS is per thread, hence the lock. A failure reads as not cellular, so no download stops by accident.
 func cellular() bool {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()

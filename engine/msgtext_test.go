@@ -19,7 +19,7 @@ func TestContent(t *testing.T) {
 		kind  int
 		text  string
 		quote string
-		prev  string // chat preview
+		prev  string
 		ok    bool
 	}{
 		{"text", &waE2E.Message{Conversation: proto.String("hi\nthere")}, msgText, "hi\nthere", "", "hi", true},

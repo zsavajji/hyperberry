@@ -8,20 +8,16 @@
 #include <QString>
 #include <screen/screen.h>
 
-// A Screen child window the decoder's frames are drawn into, to be bound by a QML
-// ForeignWindowControl with the same windowId (docs: .claude/skills/bb10-pitfalls, "ForeignWindowControl
-// and Screen windows"). NV12 if Screen takes it, else RGBX8888 with a conversion. The sink de-tiles
-// each frame straight into the window's buffer, on the decoder's output thread.
+// A Screen child window adopted by a QML ForeignWindowControl with the same windowId. NV12 if Screen
+// takes it, else RGBX8888; frames go straight into its buffer on the decoder's output thread.
 class VideoWindow : public VideoDecoder::Sink
 {
 public:
     VideoWindow();
     ~VideoWindow();
 
-    // Sized to the video. UI thread only (it asks the Cascades main window for its group), and
-    // after the ForeignWindowControl with this windowId exists. False after logging why.
-    // rgb skips NV12 and draws RGBX; above puts the window in front of Cascades instead of under
-    // its hole (the decoder test's switches, 0.0.1.191: under the hole is the one kept).
+    // UI thread only (it asks the main window for its group), after the ForeignWindowControl exists.
+    // rgb skips NV12; above puts the window in front of Cascades instead of under its hole.
     bool create(const QString &windowId, int width, int height, bool rgb, bool above);
     // Only once nothing calls frame() any more (the decoder closed).
     void destroy();
@@ -30,20 +26,16 @@ public:
     // Quarter turns clockwise that make the next frames upright (the peer's orientation); any
     // thread, takes effect from the next frame. The RGB fallback ignores it.
     void setRotation(int quarterTurns) { m_turns = quarterTurns & 3; }
-    // The size of the control showing the window; the picture is cropped to its aspect (a fill)
-    // by Screen's source viewport, so the control never outgrows its parent (a Cascades parent
-    // squeezes a bigger child: the picture was squeezed, 0.0.1.203). Any thread; next frame.
+    // The picture is cropped to the control's aspect by Screen's source viewport, so the control never
+    // outgrows its parent (a Cascades parent squeezes a bigger child). Any thread; next frame.
     void setViewSize(int w, int h) { m_viewW = w; m_viewH = h; }
-    // The picture as drawn, after turning, 0 x 0 until the first frame has been posted. The window
-    // follows the frames: its buffers are made again when a frame's (turned) size is not theirs.
+    // After turning; 0 x 0 until the first frame is posted. The buffers follow the frames' size.
     void pictureSize(int *w, int *h) const;
-    // Logs where Screen has the window (position and size), for the drawer's slide (7e).
     void logPosition(const char *what) const;
 
     void frame(const VideoDecoder::Frame &frame);
 
-    // The time frame() took to bring a frame to linear NV12 in the buffer (and to RGB, in the
-    // fallback), since the last reset.
+    // frame()'s de-tiling (and RGB conversion) time since the last reset.
     void detileStats(double *meanMs, double *maxMs) const;
     void resetStats();
 

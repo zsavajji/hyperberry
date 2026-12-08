@@ -1,8 +1,6 @@
 import bb.cascades 1.4
 
-// The starred messages (the phone's and ours), newest first, from chats.starred(): the chat's name, who sent it in a
-// group, the message's first line and when. A tap opens the chat at that message, and Back comes here. The rows are read
-// when the page is made and again whenever it is the top page again, since a chat over it may have starred or unstarred.
+// The starred messages (the phone's and ours), newest first, from chats.starred(). A tap opens the chat at that message, and Back comes here.
 // ponytail: a star that arrives while this page is on top shows when it is uncovered next; refill on msgsChanged if that matters.
 Page {
     id: page
@@ -28,11 +26,10 @@ Page {
         }
         page.count = list.length
     }
-    // main.qml's nav calls this when the page is the top again.
     function uncovered() {
         page.fill()
     }
-    // The chat opens, its messages come a moment later, and the page jumps to the message when they are in (ChatPage.jump).
+    // The chat's messages come a moment later; the page jumps to the message when they are in (ChatPage.jump).
     function openMessage(row) {
         var chat = chats.chat(row.chat)
         if (!chat.jid) {
@@ -45,13 +42,11 @@ Page {
     }
     onCreationCompleted: page.fill()
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         layout: DockLayout {}
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
         ListView {
-            // The rows reach the shared emoji style and sizes through the view, as the chat list's do.
             property variant emojiStyle: nav.emojiStyle
             property int bodySize: nav.bodySize
             property int smallSize: nav.smallSize
@@ -73,7 +68,6 @@ Page {
                         rightPadding: zoom * ui.du(1.5)
                         topPadding: zoom * ui.du(1)
                         bottomPadding: zoom * ui.du(1)
-                        // The chat, and in a group who sent it, with the time at the right.
                         Container {
                             horizontalAlignment: HorizontalAlignment.Fill
                             layout: StackLayout {

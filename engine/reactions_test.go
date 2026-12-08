@@ -16,7 +16,6 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// reactionOf reads one reaction: "" when there is none.
 func reactionOf(t *testing.T, tx *storeTx, chat, msg, sender string) (emoji string, ts int64) {
 	t.Helper()
 	tx.tx.QueryRow("SELECT emoji, ts FROM reactions WHERE chat = ? AND msg = ? AND sender = ?", chat, msg, sender).Scan(&emoji, &ts)
@@ -53,7 +52,7 @@ func TestSetReaction(t *testing.T) {
 	check("the same again", "👍", 10, false)
 	tx.setReaction(g, "m1", "bob", "Bob", "❤️", 20)
 	check("newer", "❤️", 20, true)
-	tx.setReaction(g, "m1", "bob", "Bob", "😂", 15) // out of order
+	tx.setReaction(g, "m1", "bob", "Bob", "😂", 15)
 	check("older", "❤️", 20, false)
 	tx.setReaction(g, "m1", "bob", "", "😂", 20) // a tie goes to the later arrival
 	check("same time", "😂", 20, true)
@@ -63,14 +62,13 @@ func TestSetReaction(t *testing.T) {
 		t.Errorf("an update with no name lost it: %q", name)
 	}
 
-	tx.setReaction(g, "m1", "bob", "", "", 5) // a removal older than the reaction
+	tx.setReaction(g, "m1", "bob", "", "", 5)
 	check("older removal", "😂", 20, false)
 	tx.setReaction(g, "m1", "bob", "", "", 20)
 	check("removal", "", 0, true)
 	tx.setReaction(g, "m1", "bob", "", "", 30)
 	check("removal of nothing", "", 0, false)
 
-	// Ours has sender "" and no name; each reactor has a row of their own.
 	tx.setReaction(g, "m1", "", "", "🙏", 40)
 	tx.setReaction(g, "m1", "bob", "Bob", "👍", 41)
 	tx.setReaction(g, "m2", "bob", "Bob", "👍", 42)
@@ -82,7 +80,6 @@ func TestSetReaction(t *testing.T) {
 	}
 }
 
-// reactMsg is a reaction message as the event handler gets it.
 func reactMsg(chat, sender, alt types.JID, fromMe bool, target, emoji string, ms int64) *events.Message {
 	return &events.Message{
 		Info: types.MessageInfo{
@@ -118,8 +115,7 @@ func TestLiveReactionGroup(t *testing.T) {
 		t.Errorf("preview %q", p)
 	}
 
-	// Ours, from another device: sender "" and our own preview. No millisecond stamp: the
-	// message's time stands in for it.
+	// No millisecond stamp: the message's time stands in for it.
 	st.message(ctx, tx, cli, reactMsg(group, me, types.EmptyJID, true, "M1", "❤️", 0))
 	if e, ts := reactionOf(t, tx, group.String(), "M1", ""); e != "❤️" || ts != 1700000100 {
 		t.Errorf("ours: %q at %d", e, ts)
@@ -130,7 +126,6 @@ func TestLiveReactionGroup(t *testing.T) {
 		t.Errorf("preview %q, out %d, state %d", p, out, state)
 	}
 
-	// Removals (empty text) reach the table and leave the preview alone.
 	st.message(ctx, tx, cli, reactMsg(group, bob, types.EmptyJID, false, "M1", "", 1700000095000))
 	if e, _ := reactionOf(t, tx, group.String(), "M1", bob.String()); e != "" {
 		t.Errorf("theirs after the removal: %q", e)
@@ -144,9 +139,7 @@ func TestLiveReactionGroup(t *testing.T) {
 	}
 }
 
-// In a 1:1 chat the reactor's key is the chat's own, whichever way the message addressed them:
-// by phone number with the LID beside it, as history does it (the number alone), or with nothing
-// known about a LID.
+// In a 1:1 chat the reactor's key is the chat's own, whichever way the message addressed them.
 func TestLiveReactionOneToOne(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)
@@ -166,24 +159,20 @@ func TestLiveReactionOneToOne(t *testing.T) {
 		}
 		return s
 	}
-	// The number with the LID beside it.
 	e := reactMsg(pn, pn, lid, false, "M1", "👍", 1700000090000)
 	st.message(ctx, tx, cli, e)
 	if got, want := sender(lid.String(), "M1"), chatKey(ctx, tx, lids, e.Info.Sender, e.Info.SenderAlt); got != lid.String() || got != want {
 		t.Errorf("reactor %s; the chat is %s, chatKey(Sender, SenderAlt) is %s", got, lid, want)
 	}
-	// The number alone, the LID known from before.
 	st.message(ctx, tx, cli, reactMsg(pn, pn, types.EmptyJID, false, "M2", "👍", 1700000090000))
 	if got := sender(lid.String(), "M2"); got != lid.String() {
 		t.Errorf("number alone: reactor %s, want %s", got, lid)
 	}
-	// Nobody known by a LID: the number is the chat.
 	other := types.NewJID("4915700000003", types.DefaultUserServer)
 	st.message(ctx, tx, cli, reactMsg(other, other, types.EmptyJID, false, "M3", "😂", 1700000090000))
 	if got := sender(other.String(), "M3"); got != other.String() {
 		t.Errorf("no LID: reactor %s, want %s", got, other)
 	}
-	// Ours from another device, to the number whose LID we know: the same chat, sender "".
 	st.message(ctx, tx, cli, reactMsg(pn, *cli.Store.ID, types.EmptyJID, true, "M1", "🙏", 1700000091000))
 	if e, _ := reactionOf(t, tx, lid.String(), "M1", ""); e != "🙏" {
 		t.Errorf("ours: %q", e)
@@ -259,14 +248,12 @@ func TestHistoryReactions(t *testing.T) {
 	if n := count(t, tx, "SELECT count(*) FROM reactions"); n != 4 {
 		t.Errorf("%d reactions, want 4", n)
 	}
-	// The chat's preview is its newest message's; reactions don't touch it.
 	if p := previewOf(tx, group); !strings.HasSuffix(p, ": hello") {
 		t.Errorf("group preview %q", p)
 	}
 	if p := previewOf(tx, lid.String()); p != "theirs" {
 		t.Errorf("1:1 preview %q", p)
 	}
-	// Syncing the same history again changes nothing: no reaction row, no re-read.
 	tx.msgs = map[string]map[string]bool{}
 	st.history(ctx, tx, cli, &events.HistorySync{Data: hs})
 	if n := count(t, tx, "SELECT count(*) FROM reactions"); n != 4 || len(tx.msgs) != 0 {
@@ -283,8 +270,8 @@ func TestMergeChatMovesReactions(t *testing.T) {
 		m.Kind = msgText
 		tx.insertMessage(m)
 	}
-	tx.setReaction(pn, "m1", pn, "Bob", "👍", 10) // theirs, keyed by the number
-	tx.setReaction(pn, "m1", "", "", "🙏", 10)    // ours
+	tx.setReaction(pn, "m1", pn, "Bob", "👍", 10)
+	tx.setReaction(pn, "m1", "", "", "🙏", 10)
 	tx.setReaction(pn, "m2", pn, "Bob", "😂", 10)
 	tx.setReaction(lid, "m1", lid, "Bob", "❤️", 20) // the LID chat has theirs on m1 already
 	mergeChat(tx, pn, lid)
@@ -324,7 +311,7 @@ func TestReactionsGoWithTheirMessage(t *testing.T) {
 	left := func(chat string) int { return count(t, tx, "SELECT count(*) FROM reactions WHERE chat = ?", chat) }
 
 	fill()
-	tx.deleteMessage(c, "1") // delete for me
+	tx.deleteMessage(c, "1")
 	if left(c) != 4 || left(d) != 6 || count(t, tx, "SELECT count(*) FROM reactions WHERE chat = ? AND msg = '1'", c) != 0 {
 		t.Errorf("after delete for me: %d and %d reactions", left(c), left(d))
 	}
@@ -392,7 +379,6 @@ func TestReactRequest(t *testing.T) {
 	if c := code(call(`{"chat":"` + g + `","id":"nosender","emoji":"👍"}`)); c != "not_found" {
 		t.Errorf("a group message of unknown sender: %s", c)
 	}
-	// The client isn't connected: the send fails, and nothing is written as if it had gone.
 	if c := call(`{"chat":"` + g + `","id":"mine","emoji":"👍"}`); c == nil {
 		t.Error("a send with no connection: want an error")
 	}
@@ -402,7 +388,6 @@ func TestReactRequest(t *testing.T) {
 	}
 }
 
-// The key a reaction carries names the message's sender the way WhatsApp wants it.
 func TestReactSender(t *testing.T) {
 	_, cli := historyFixture(t)
 	pn := types.NewJID("4915700000001", types.DefaultUserServer)

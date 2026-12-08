@@ -22,23 +22,19 @@ import (
 
 const stickerChat = "4915700000002@s.whatsapp.net"
 
-// hashOf is a sticker's name: the base64 of 32 bytes that are all b.
 func hashOf(b byte) string { return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32)) }
 
-// infoOf is the download details of the sticker hashOf(b) names.
 func infoOf(b byte, mimeType string) mediaInfo {
 	return mediaInfo{DirectPath: fmt.Sprintf("/v/s%d", b), MediaKey: bytes.Repeat([]byte{b}, 32),
 		FileEncSHA256: bytes.Repeat([]byte{b + 1}, 32), FileSHA256: bytes.Repeat([]byte{b}, 32), FileLength: 900, Mimetype: mimeType}
 }
 
-// stickerRow is a sticker message as fillMedia keeps one.
 func stickerRow(id string, ts int64, out bool, b byte, mimeType string) msgRow {
 	media, _ := json.Marshal(infoOf(b, mimeType))
 	return msgRow{Chat: stickerChat, ID: id, TS: ts, Out: out, State: stateSent, Kind: msgSticker, Media: string(media),
 		MediaState: 1, Size: 900, Width: 512, Height: 512, Sticker: hashOf(b)}
 }
 
-// faveOf is the app-state action that makes the sticker hashOf(b) a favourite, or not.
 func faveOf(b byte, mimeType string, on bool) *waSyncAction.StickerAction {
 	i := infoOf(b, mimeType)
 	return &waSyncAction.StickerAction{DirectPath: &i.DirectPath, MediaKey: i.MediaKey, FileEncSHA256: i.FileEncSHA256,
@@ -53,7 +49,6 @@ func hashes(list []stickerItem) (out []string) {
 	return out
 }
 
-// The migration names the stickers a chats.db already has, and asks for the app-state refetch that brings the favourites.
 func TestMigrateStickers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "chats.db")
 	old, err := sql.Open("sqlite3", "file:"+path)
@@ -97,7 +92,6 @@ func TestMigrateStickers(t *testing.T) {
 	}
 }
 
-// A received sticker's row is named by its file's hash; nothing else is.
 func TestStickerRowHash(t *testing.T) {
 	sha := bytes.Repeat([]byte{4}, 32)
 	got := func(m *waE2E.Message) string {
@@ -125,7 +119,6 @@ func TestStickerRowHash(t *testing.T) {
 	}
 }
 
-// Every insert writes the hash and every read brings it back; a forward of a sticker keeps it.
 func TestStickerForwardCopy(t *testing.T) {
 	st, _ := historyFixture(t)
 	if err := st.runOp(func(t *storeTx) {
@@ -147,8 +140,6 @@ func TestStickerForwardCopy(t *testing.T) {
 	}
 }
 
-// A favourite from app state is stored whole, a repeat only refreshes it, and the cards of the messages that carry the
-// sticker are told when it appears or goes (their fave flag), and no others.
 func TestFaveEvent(t *testing.T) {
 	st, cli := historyFixture(t)
 	tx, _ := newTestTx(t)
@@ -197,7 +188,6 @@ func TestFaveEvent(t *testing.T) {
 	if len(tx.msgs) != 0 {
 		t.Errorf("an unfavourite of what isn't one told %v", tx.msgs)
 	}
-	// Lottie stickers are kept like any other; a hash that isn't base64 is dropped.
 	send(hashOf(5), faveOf(5, lottieMime, true), 500)
 	send("not base64!", faveOf(6, "image/webp", true), 500)
 	if faves() != 1 || count(t, tx, "SELECT count(*) FROM sticker_faves WHERE hash = ? AND media LIKE '%application/was%'", hashOf(5)) != 1 {
@@ -205,8 +195,6 @@ func TestFaveEvent(t *testing.T) {
 	}
 }
 
-// The lists: favourites newest first; recents are what we sent, once each, newest first, 32 at most, deleted and
-// received ones left out; a path is a file that is here, from a message or from stickers.file's copy.
 func TestStickerLists(t *testing.T) {
 	tx, _ := newTestTx(t)
 	dir := t.TempDir()
@@ -255,8 +243,6 @@ func TestStickerLists(t *testing.T) {
 	}
 }
 
-// What sticker.send puts on the wire and in the chat: from a favourite, from a row we have a file for, and from a
-// Lottie sticker.
 func TestStickerSend(t *testing.T) {
 	tx, _ := newTestTx(t)
 	dir := t.TempDir()
@@ -291,7 +277,6 @@ func TestStickerSend(t *testing.T) {
 		t.Error("the queued row is not named")
 	}
 
-	// From a message of ours: its thumbnail, its animation mark, and the file it has.
 	file := filepath.Join(dir, "media", "R1.webp")
 	if err := writeFile(file, []byte("webp")); err != nil {
 		t.Fatal(err)
@@ -306,7 +291,6 @@ func TestStickerSend(t *testing.T) {
 		t.Errorf("from a row: %v %+v", d, row)
 	}
 
-	// No mark in the row: the file says. A static one doesn't.
 	anim := append([]byte("RIFF\x20\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00"), 0x12)
 	for hash, c := range map[byte]struct {
 		head []byte
@@ -322,7 +306,6 @@ func TestStickerSend(t *testing.T) {
 		}
 	}
 
-	// A Lottie sticker is animated and says so; its favourite's action does too.
 	tx.setFave(hashOf(11), faveOf(11, lottieMime, true), 2)
 	src, _ = tx.stickerSource(dir, hashOf(11))
 	msg, row = stickerOut(src, hashOf(11), stickerChat, "NEW3", 52)
@@ -334,7 +317,6 @@ func TestStickerSend(t *testing.T) {
 		t.Error("the wrapped sticker isn't the one flatten finds")
 	}
 
-	// Not here, or only as a deleted message: no source.
 	del := stickerRow("G1", 7, true, 12, "image/webp")
 	del.Deleted = true
 	tx.insertMessage(del)
@@ -345,7 +327,6 @@ func TestStickerSend(t *testing.T) {
 	}
 }
 
-// The favourite's action: the media details, the direct path as a URL, the Lottie mark; and hypermeow takes it as a patch.
 func TestStickerAction(t *testing.T) {
 	for _, mimeType := range []string{"image/webp", lottieMime} {
 		src := stickerSrc{info: infoOf(3, mimeType), w: 512, h: 256}
@@ -391,7 +372,6 @@ func TestAnimatedWebP(t *testing.T) {
 	}
 }
 
-// stickerCopy names the file by the hash's hex: .webp, or .was for Lottie.
 func TestStickerCopy(t *testing.T) {
 	h := hex.EncodeToString(bytes.Repeat([]byte{0xab}, 32))
 	if got := stickerCopy("/d", hashOf(0xab), false); got != "/d/stickers/"+h+".webp" {
@@ -402,8 +382,6 @@ func TestStickerCopy(t *testing.T) {
 	}
 }
 
-// The phone's app state has favourites that carry the hash alone (the user's Q10, 2026-11-22): such a one is left out of
-// the lists and can't be sent, until a message brings the sticker's details; a row we sent with no upload never stands in.
 func TestBareFave(t *testing.T) {
 	tx, _ := newTestTx(t)
 	dir := t.TempDir()
@@ -428,7 +406,6 @@ func TestBareFave(t *testing.T) {
 	}
 }
 
-// An upload's expiry is its direct path's oe (hex unix time); the CDN answers 403 after it (the user's Q10, 2026-11-22).
 func TestUploadExpired(t *testing.T) {
 	now := time.Unix(0x6AEF0C3F, 0)
 	for path, want := range map[string]bool{

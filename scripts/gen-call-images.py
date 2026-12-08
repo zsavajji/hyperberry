@@ -1,11 +1,11 @@
-"""Draws the call screen's images (step 7.4) into app/assets/images/, in the stock BB10 Phone
-app's look (measured from the user's screenshots, 720x720, 1 du = 9 px): call_bg (the gradient with
+"""Draws the call screen's images into app/assets/images/, in the stock BB10 Phone
+app's look (measured from its screen at 720x720, 1 du = 9 px): call_bg (the gradient with
 the default-contact silhouette), call_fade (a photo's fade to black), call_track (the answer bar:
 capsule, green and red arcs, the red handset, the chevrons; 665x148), call_knob, call_btn (the
 round button's disc) and the white glyphs call_message, call_speaker, call_mute,
 call_unmute, call_end, call_video, call_video_off, call_switch, call_preview and call_preview_off, which QML tints with
 ImageView.filterColor. Everything is drawn at 8x and scaled down. The people drawer's
-(step 7e V3) are call_drawer_shadow (the shadow the page casts on the sidebar: 12x8, clear at its
+are call_drawer_shadow (the shadow the page casts on the sidebar: 12x8, clear at its
 left, black at 20 % at its right, stretched vertically) and the hint's (Hint.qml, the lock screen's tutorial look): call_hint_info (the white
 disc with the italic "i") and call_hint_chevrons (two white chevrons pointing up, turned in QML).
 Run by hand when one changes, in the image fetch-emoji.sh builds:
@@ -76,8 +76,7 @@ SHADE = [(0, 0x45, 0x41, 0x52), (190, 0x45, 0x41, 0x52), (192, 0x43, 0x3f, 0x50)
 
 
 def accent(rgb):
-    """The stock screen's purple turned to HyperBerry's primary colour, #1bd862 (the user's ask,
-    2026-11-07): its hue, with the stock colour's own saturation and brightness kept."""
+    """The stock screen's purple turned to HyperBerry's primary colour, #1bd862: its hue, with the stock colour's own saturation and brightness kept."""
     h, s, v = colorsys.rgb_to_hsv(*[c / 255 for c in rgb])
     hue = colorsys.rgb_to_hsv(0x1b / 255, 0xd8 / 255, 0x62 / 255)[0]
     return tuple(c * 255 for c in colorsys.hsv_to_rgb(hue, s, v))
@@ -106,9 +105,7 @@ def background(out):
             c = tuple(a + k * h for a, h in zip(g, accent((13, 12, 16))))
         ImageDraw.Draw(bg).line((0, y, W, y), tuple(round(v) for v in g))
         ImageDraw.Draw(sil).line((0, y, W, y), tuple(round(v) for v in c))
-    # The shape, fitted to the stock outline's rows: a flat-topped skull (190 px wide 9 px below
-    # its top at 87; corners of 80, a dome as the stock one), the jaw rounding into the neck (418-578 at y 352, 432-563 at
-    # 362: corners of 110), the ears, the neck, and the shoulders' wide curve (305-695 at y 465).
+    # The shape, fitted to the stock outline's rows: skull, jaw, ears, neck and the shoulders' wide curve.
     m, d = new(W, W)
     d.rounded_rectangle(sc(380, 87, 617, 300), 80 * S, WHITE)
     d.rounded_rectangle(sc(380, 160, 617, 380), 110 * S, WHITE)
@@ -143,10 +140,10 @@ def track(out):
     W, H = 665, 148
     img, d = new(W, H)
     d.rounded_rectangle(sc(0, 0, W, H), 74 * S, hexa("#1e1e1e"))
-    green, red = hexa("#1bd862"), hexa("#e83838")  # answer in the primary colour (the user's ask)
+    green, red = hexa("#1bd862"), hexa("#e83838")  # answer in the primary colour
     d.arc(sc(1.5, 1.5, 146.5, 146.5), 90, 270, green, 4 * S)
     d.arc(sc(W - 146.5, 1.5, W - 1.5, 146.5), 270, 90, red, 4 * S)
-    # The stock End call glyph, as wide as the answer handset is tall (the user, 2026-11-20: the arch was the wrong one, and bigger).
+    # The stock End call glyph, as wide as the answer handset is tall.
     put(img, hangup(hexa("#f83030"), 0.8), 588, 74)
     # Brighter toward the middle on the green side, dimmer away from it on the red.
     chevrons(d, 168, ["#0b5627", "#10823b", "#16b351"], True)  # the primary at 40, 60 and 83 %, as the stock's
@@ -208,7 +205,7 @@ def unmute(out):
 
 
 def hangup(color, k=1.0):
-    """The stock End call glyph (the user's screenshot, 2026-11-20): a wide, shallow handset, thick on
+    """The stock End call glyph: a wide, shallow handset, thick on
     top, its ear and mouth pads ovals tipped outward, and the cradle's short bar between them; 60x32
     at k = 1, returned at 8x."""
     w = 60

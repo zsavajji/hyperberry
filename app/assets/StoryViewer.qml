@@ -3,66 +3,38 @@ import bb.multimedia 1.4
 import bb.system 1.2
 import hyperberry 1.0
 
-// The story viewer (docs/plan/stories.md): a Page pushed on the Stories tab's pane, full screen on black, so it
-// slides in from the right as Android's does and the system's Back (the Classic's key, the swipe) pops it. Top to bottom: one progress segment per story of the poster, then Back, their
-// picture, name and the story's time; the story fills the rest. A tap on the left third goes back one story (on a poster's first, to the poster before, done), a
-// tap anywhere else forward; after the last the next poster's stories (queue) start, and after the last of those the page closes. A photo or text story lasts 5 s, a video its own
-// length. Showing a story marks it seen and sends the read receipt (storyList.markSeen). A story whose file isn't
-// here is fetched (storyList.fetch) while its thumbnail shows; the next video is fetched ahead. A photo shows its
-// thumbnail until its sharp picture is made (storyList.prepare, on a worker thread, for the shown story and the next).
-// The video plays through MediaPlayer into a ForeignWindowControl, which sits under Cascades' hole, so the
-// segments and the header draw over it (the Q10 video gate, 2026-11-12; sound and taps on controls over it
-// worked). StoriesPage makes one per open (start(row), row being a StoriesModel row) and pops it on finished().
-// At the bottom, a reply field and a heart: a reply goes to the poster's chat quoting the story (story.reply),
-// the heart is a reaction to it (story.react). The story waits while the field has focus.
-// Our own stories (poster "me") have no reply bar or heart, and a trash can in the header takes one back (story.delete).
-// On them a band at the bottom has an eye and the number of people who viewed the story; a tap pushes
-// StoryViewersPage over this page and the story waits until it is the pane's top again.
+// The video plays through MediaPlayer into a ForeignWindowControl, which sits under Cascades' hole: the segments and the header draw over it.
 Page {
     id: sheet
     actionBarVisibility: ChromeVisibility.Hidden
-    // Asks StoriesPage to pop this page: after the last story, Back, a deleted story.
     signal finished()
     property bool closing: false
-    // The tile's row: poster (the key), name, initials, color, photo.
     property variant poster: ({})
-    // The tile rows of the posters still to come (storyList.after).
     property variant queue: []
-    // The posters gone through since the page opened, the last one nearest: back from a first story goes there.
     property variant done: []
-    // The poster's stories (StoriesModel.storyOf's maps); replaced whole when one changes.
     property variant items: []
     property int index: -1
     property variant cur: sheet.index >= 0 && sheet.index < sheet.items.length ? sheet.items[sheet.index] : ({})
-    // How far through the shown story, 0 to 1; a photo or text story's is counted by the ticker, a video's is the player's.
     property real progress: 0
-    // The segments' Containers, one per story. A JS array held in a property: only whole-array writes stick.
+    // A JS array held in a property: only whole-array writes stick.
     property variant segs: []
     property string marked: ","
-    // Held while the user types a reply: the ticker and a video wait.
     property bool paused: false
-    // When the field last lost focus: a touch elsewhere takes it at touch-down, so the tap that follows is only
-    // the finger leaving the keyboard, not a move to the next story.
+    // A touch elsewhere takes the field's focus at touch-down, so the tap that follows is only the finger leaving the keyboard, not a move to the next story.
     property real lostAt: 0
     property string lastReply: ""
-    // The stories whose heart we sent, this time open only.
     property string reacted: ","
     property bool hearted: sheet.reacted.indexOf("," + sheet.cur.id + ",") >= 0
-    // Seconds a photo or text story is shown.
     property real seconds: 5
     property bool videoShown: sheet.cur.kind == 2 && !!sheet.cur.video
-    // The video is on screen (playing, or paused by us): until then its thumbnail stays and the spinner turns, since the
-    // player takes a second or so to prepare after the file is here.
+    // Until the video is on screen its thumbnail stays and the spinner turns: the player takes a second or so to prepare.
     property bool playing: false
-    // The emoji picker is open: the story waits.
     property bool picking: false
     property bool own: sheet.poster.poster == "me"
-    // How many viewed the story on screen; ours only.
     property int views: 0
 
-    // The story startId when it is given (a tap on a quote of it) and there, else the first one not seen, else the first.
     function start(row, startId) {
-        bar.removeAll()
+        header.segments.removeAll()
         sheet.marked = ","
         sheet.poster = row
         sheet.items = storyList.storiesOf(row.poster)
@@ -80,7 +52,7 @@ Page {
         var made = []
         for (var j = 0; j < sheet.items.length; j++) {
             var seg = segDef.createObject()
-            bar.add(seg)
+            header.segments.add(seg)
             made.push(seg)
         }
         sheet.segs = made
@@ -89,7 +61,6 @@ Page {
     function countViews() {
         sheet.views = sheet.own && sheet.cur.id ? storyList.viewCount(sheet.cur.id) : 0
     }
-    // The viewers of the story on screen, on a page of its own over this one: the story waits meanwhile.
     function showViewers() {
         if (sheet.index < 0 || sheet.closing) {
             return
@@ -99,18 +70,16 @@ Page {
         p.load(sheet.cur.id)
         storiesNav.push(p)
     }
-    // main.qml calls this when this page is the pane's top again (Back from the viewers' page): the story goes on.
     function uncovered() {
         if (!sheet.closing) {
-            sheet.paused = reply.focused || sheet.picking
+            sheet.paused = footer.reply.focused || sheet.picking
         }
     }
-    // The push has ended (main.qml): Cascades gave the Reply field the focus during it on the Q10 (the user, 2026-11-22: a
-    // photo story neither moved nor closed), and a focused field holds the story. Its focus change sets paused.
+    // Cascades gives the Reply field the focus during the push, and a focused field holds the story (its focus change sets paused).
     function pushed() {
-        reply.loseFocus()
+        footer.reply.loseFocus()
     }
-    // Once: the ticker could ask again during the pop's slide.
+    // Runs once: the ticker could ask again during the pop's slide.
     function close() {
         if (sheet.closing) {
             return
@@ -143,7 +112,7 @@ Page {
         player.stop()
         sheet.playing = false
         sheet.picking = false
-        reply.text = ""
+        footer.reply.text = ""
         sheet.index = i
         sheet.progress = 0
         for (var j = 0; j < sheet.segs.length; j++) {
@@ -176,22 +145,21 @@ Page {
         sheet.show(sheet.index + 1)
     }
     function sendReply() {
-        var text = reply.text.replace(/^\s+|\s+$/g, "")
+        var text = footer.reply.text.replace(/^\s+|\s+$/g, "")
         if (text == "" || sheet.index < 0) {
             return
         }
         sheet.lastReply = text
         storyList.reply(sheet.poster.poster, sheet.cur.id, text)
-        reply.text = ""
-        reply.loseFocus()
+        footer.reply.text = ""
+        footer.reply.loseFocus()
     }
     function heart() {
         sheet.react("\u2764\uFE0F")
     }
-    // A reaction to the story on screen: the heart, or the emoji picked. Marks it, once per story.
     function react(emoji) {
         sheet.picking = false
-        sheet.paused = reply.focused
+        sheet.paused = footer.reply.focused
         if (sheet.index < 0 || sheet.hearted) {
             return
         }
@@ -200,18 +168,18 @@ Page {
         emojis.use(emoji)
     }
     function togglePicker() {
-        if (!pickerSlot.delegateActive) {
-            pickerSlot.delegateActive = true // made at the first open, then kept
+        if (!footer.picker.delegateActive) {
+            footer.picker.delegateActive = true
         }
         sheet.picking = !sheet.picking
-        sheet.paused = sheet.picking || reply.focused
+        sheet.paused = sheet.picking || footer.reply.focused
         if (sheet.picking) {
-            reply.loseFocus()
+            footer.reply.loseFocus()
         }
     }
     function replyFailed(p, id) {
         if (p == sheet.poster.poster) {
-            reply.text = sheet.lastReply
+            footer.reply.text = sheet.lastReply
             sendFailed.body = qsTr("Couldn't send the reply")
             sendFailed.show()
         }
@@ -223,11 +191,10 @@ Page {
             sendFailed.show()
         }
     }
-    // A tap on the story: the left third back, the rest forward.
     function tapped(x) {
         // With the field focused a tap only leaves it: the story's Containers take no focus, so Cascades doesn't.
-        if (reply.focused) {
-            reply.loseFocus()
+        if (footer.reply.focused) {
+            footer.reply.loseFocus()
             return
         }
         if (new Date().getTime() - sheet.lostAt < 500) {
@@ -272,7 +239,6 @@ Page {
             sheet.next()
         }
     }
-    // A fetched file is here: put the story's row back, and play it if it is the one on screen.
     function ready(p, id) {
         if (p != sheet.poster.poster) {
             return
@@ -299,7 +265,7 @@ Page {
         }
     }
     onCreationCompleted: {
-        // Not a Connections: Cascades' QML has none. Both live and die with the sheet.
+        // Not a Connections: Cascades' QML has none.
         storyList.storyReady.connect(sheet.ready)
         storyList.storyFailed.connect(sheet.failed)
         storyList.replyFailed.connect(sheet.replyFailed)
@@ -350,7 +316,6 @@ Page {
         SystemToast {
             id: sendFailed
         },
-        // Taking one of our own stories back: it goes from everyone, so it asks.
         SystemDialog {
             id: confirmDelete
             property string storyId: ""
@@ -366,8 +331,6 @@ Page {
                 }
             }
         },
-        // One progress segment: a track with a lighter part as long as the story has played, laid out by
-        // quotas so no width is ever worked out.
         ComponentDefinition {
             id: segDef
             Container {
@@ -421,8 +384,7 @@ Page {
                 id: fourLines
             }
         }
-        // A photo, or a video's thumbnail until its file is here. Hidden while the video plays: the video's
-        // window is under the Cascades layer, and a picture over its hole would cover it.
+        // Hidden while the video plays: its window is under the Cascades layer, and a picture over its hole would cover it.
         ImageView {
             visible: sheet.cur.kind == 1 || (sheet.cur.kind == 2 && !sheet.playing)
             horizontalAlignment: HorizontalAlignment.Fill
@@ -431,7 +393,6 @@ Page {
             scalingMethod: ScalingMethod.AspectFit
             loadEffect: ImageViewLoadEffect.None
         }
-        // A text story: its colours, its words.
         Container {
             visible: sheet.cur.kind == 0
             horizontalAlignment: HorizontalAlignment.Fill
@@ -452,7 +413,6 @@ Page {
                 textStyle.fontSize: FontSize.XLarge
             }
         }
-        // The video, fitted to the screen at its own shape (9:16 when the row doesn't say).
         ForeignWindowControl {
             id: surface
             windowId: "storyVideo"
@@ -466,7 +426,6 @@ Page {
             visible: boundToWindow && sheet.videoShown
             updatedProperties: WindowProperty.Size | WindowProperty.Position | WindowProperty.Visible
         }
-        // Waiting: for a photo's file, for a video's file and then for the player to show its first frame.
         ActivityIndicator {
             horizontalAlignment: HorizontalAlignment.Center
             verticalAlignment: VerticalAlignment.Center
@@ -475,7 +434,7 @@ Page {
             running: (sheet.cur.kind == 1 && !sheet.cur.ready) || (sheet.cur.kind == 2 && !sheet.playing)
             visible: running
         }
-        // Taps: the left third is back, the rest forward. Under the header, which takes its own.
+        // Under the header, which takes its own taps.
         Container {
             horizontalAlignment: HorizontalAlignment.Fill
             verticalAlignment: VerticalAlignment.Fill
@@ -483,341 +442,40 @@ Page {
                 onTapped: sheet.tapped(event.x)
             }
         }
-        // The bottom of the story: a photo's or video's caption, then on others' the emoji picker when it is open over
-        // the reply bar, on ours the viewers band. The picker is made at the first open and kept, as the chat's is.
-        Container {
-            horizontalAlignment: HorizontalAlignment.Fill
-            verticalAlignment: VerticalAlignment.Bottom
-            // The caption, over a band so white reads on any picture; past four lines it scrolls. A tap on it moves through the
-            // stories as elsewhere.
-            Container {
-                visible: (sheet.cur.kind == 1 || sheet.cur.kind == 2) && !!sheet.cur.text && !sheet.picking
-                horizontalAlignment: HorizontalAlignment.Fill
-                background: Color.create(0.0, 0.0, 0.0, 0.55)
-                leftPadding: zoom * ui.du(2)
-                rightPadding: zoom * ui.du(2)
-                topPadding: zoom * ui.du(1)
-                bottomPadding: zoom * ui.du(1)
-                // As tall as the caption, at most four lines: a ScrollView alone takes all the room it's given.
-                ScrollView {
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    // Never focused: it took the focus at the push, and when the next story had no caption Cascades
-                    // handed it on to the Reply field, which holds the story (the Q20's slog2, 2026-11-27).
-                    focusPolicy: FocusPolicy.None
-                    navigation.focusPolicy: NavigationFocusPolicy.NotFocusable
-                    preferredHeight: capFrame.layoutFrame.height > 0 ? Math.min(capFrame.layoutFrame.height, fourLines.layoutFrame.height) : fourLines.layoutFrame.height
-                    Label {
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        multiline: true
-                        text: sheet.cur.text ? sheet.cur.text : ""
-                        textFormat: TextFormat.Plain
-                        textStyle.base: nav.emojiStyle
-                        textStyle.textAlign: TextAlign.Center
-                        textStyle.fontSize: FontSize.PercentageValue
-                        textStyle.fontSizeValue: nav.bodySize
-                        textStyle.color: Color.White
-                        attachedObjects: LayoutUpdateHandler {
-                            id: capFrame
-                        }
-                    }
+        StoryFooter {
+            id: footer
+            story: sheet.cur
+            own: sheet.own
+            picking: sheet.picking
+            hearted: sheet.hearted
+            views: sheet.views
+            captionMax: fourLines.layoutFrame.height
+            onCaptionTapped: sheet.tapped(x)
+            onReplySubmitted: sheet.sendReply()
+            onReplyFocusMoved: {
+                if (footer.reply.focused) {
+                    sheet.picking = false
                 }
-                gestureHandlers: TapHandler {
-                    onTapped: sheet.tapped(event.x)
+                sheet.paused = footer.reply.focused || sheet.picking
+                if (!footer.reply.focused) {
+                    sheet.lostAt = new Date().getTime()
                 }
             }
-            // On a ground of its own, with a line above: over a story the picker would otherwise be emoji on a picture.
-            Container {
-                visible: sheet.picking
-                horizontalAlignment: HorizontalAlignment.Fill
-                background: Color.create("#161616")
-                Container {
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    preferredHeight: ui.px(1)
-                    background: Color.create("#3A3A3A")
-                }
-                ControlDelegate {
-                    id: pickerSlot
-                    source: "EmojiPicker.qml"
-                    delegateActive: false
-                    horizontalAlignment: HorizontalAlignment.Fill
-                    onControlChanged: {
-                        if (control) {
-                            control.picked.connect(sheet.react)
-                        }
-                    }
-                }
-            }
-            // The reply field, the emoji button and the heart, over a band.
-            Container {
-                visible: !sheet.own
-                horizontalAlignment: HorizontalAlignment.Fill
-                background: Color.create(0.0, 0.0, 0.0, 0.55)
-                leftPadding: zoom * ui.du(1)
-                rightPadding: zoom * ui.du(0.5)
-                topPadding: zoom * ui.du(1)
-                bottomPadding: zoom * ui.du(1)
-                layout: StackLayout {
-                    orientation: LayoutOrientation.LeftToRight
-                }
-                TextField {
-                    id: reply
-                    verticalAlignment: VerticalAlignment.Center
-                    layoutProperties: StackLayoutProperties {
-                        spaceQuota: 1
-                    }
-                    hintText: qsTr("Reply")
-                    input.submitKey: SubmitKey.Send
-                    input.onSubmitted: sheet.sendReply()
-                    onFocusedChanged: {
-                        if (reply.focused) {
-                            sheet.picking = false
-                        }
-                        sheet.paused = reply.focused || sheet.picking
-                        if (!reply.focused) {
-                            sheet.lostAt = new Date().getTime()
-                        }
-                    }
-                }
-                // The emoji button: opens the picker to react with any emoji. A box 10 du square, the touch target.
-                // The five buttons here and in the header (emoji, heart, viewers, Back, delete) are reached by the Classic's
-                // trackpad (the user, 2026-11-20): lit with a pale veil, and a click (Enter) does what a tap does. The emoji and
-                // the heart sit beside the Reply field, so they are FocusPolicy.Key: a touch leaves the focus (and the keyboard)
-                // in the field; the other three take touch too.
-                Container {
-                    id: emojiBtn
-                    verticalAlignment: VerticalAlignment.Center
-                    preferredWidth: zoom * ui.du(10)
-                    preferredHeight: zoom * ui.du(10)
-                    layout: DockLayout {}
-                    focusPolicy: FocusPolicy.Key
-                    background: emojiBtn.focused ? Color.create("#33ffffff") : Color.Transparent
-                    ImageView {
-                        horizontalAlignment: HorizontalAlignment.Center
-                        verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: zoom * ui.du(5.5)
-                        preferredHeight: zoom * ui.du(5.5)
-                        imageSource: "asset:///images/emoji.png"
-                        filterColor: sheet.picking ? ui.palette.primary : Color.White
-                        opacity: sheet.picking ? 1.0 : 0.75
-                    }
-                    gestureHandlers: TapHandler {
-                        onTapped: sheet.togglePicker()
-                    }
-                    keyListeners: KeyListener {
-                        onKeyReleased: {
-                            if (event.key == 13 || event.key == 10) { // Enter: the trackpad's click
-                                sheet.togglePicker()
-                            }
-                        }
-                    }
-                }
-                // The heart: the quick reaction. A box 10 du square, the touch target.
-                Container {
-                    id: heartBtn
-                    verticalAlignment: VerticalAlignment.Center
-                    preferredWidth: zoom * ui.du(10)
-                    preferredHeight: zoom * ui.du(10)
-                    layout: DockLayout {}
-                    focusPolicy: FocusPolicy.Key
-                    background: heartBtn.focused ? Color.create("#33ffffff") : Color.Transparent
-                    ImageView {
-                        horizontalAlignment: HorizontalAlignment.Center
-                        verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: zoom * ui.du(5.5)
-                        preferredHeight: zoom * ui.du(5.5)
-                        imageSource: "asset:///images/heart.png"
-                        filterColor: sheet.hearted ? Color.create("#E53935") : Color.White
-                        opacity: sheet.hearted ? 1.0 : 0.75
-                    }
-                    gestureHandlers: TapHandler {
-                        onTapped: sheet.heart()
-                    }
-                    keyListeners: KeyListener {
-                        onKeyReleased: {
-                            if (event.key == 13 || event.key == 10) { // Enter: the trackpad's click
-                                sheet.heart()
-                            }
-                        }
-                    }
-                }
-            }
-            // Ours: who viewed it. An eye and the count over a band, where the others' reply bar is; a tap slides the list in.
-            Container {
-                id: viewersBtn
-                visible: sheet.own
-                horizontalAlignment: HorizontalAlignment.Fill
-                preferredHeight: zoom * ui.du(10)
-                // Focused: the band lighter, the veil over its black.
-                background: viewersBtn.focused ? Color.create("#80555555") : Color.create(0.0, 0.0, 0.0, 0.55)
-                focusPolicy: FocusPolicy.KeyAndTouch
-                layout: DockLayout {}
-                Container {
-                    horizontalAlignment: HorizontalAlignment.Center
-                    verticalAlignment: VerticalAlignment.Center
-                    layout: StackLayout {
-                        orientation: LayoutOrientation.LeftToRight
-                    }
-                    ImageView {
-                        verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: zoom * ui.du(5.5)
-                        preferredHeight: zoom * ui.du(5.5)
-                        imageSource: "asset:///images/eye.png"
-                        filterColor: Color.White
-                    }
-                    Label {
-                        verticalAlignment: VerticalAlignment.Center
-                        leftMargin: zoom * ui.du(1)
-                        text: "" + sheet.views
-                        textFormat: TextFormat.Plain
-                        textStyle.fontSize: FontSize.PercentageValue
-                        textStyle.fontSizeValue: nav.bodySize
-                        textStyle.color: Color.White
-                    }
-                }
-                gestureHandlers: TapHandler {
-                    onTapped: sheet.showViewers()
-                }
-                keyListeners: KeyListener {
-                    onKeyReleased: {
-                        if (event.key == 13 || event.key == 10) { // Enter: the trackpad's click
-                            sheet.showViewers()
-                        }
-                    }
-                }
-            }
+            onEmojiToggled: sheet.togglePicker()
+            onHeartTapped: sheet.heart()
+            onViewersTapped: sheet.showViewers()
+            onEmojiPicked: sheet.react(emoji)
         }
-        // The segments, and under them Back, the poster and the time, over a band so white reads on any picture.
-        Container {
-            horizontalAlignment: HorizontalAlignment.Fill
-            verticalAlignment: VerticalAlignment.Top
-            background: Color.create(0.0, 0.0, 0.0, 0.45)
-            topPadding: zoom * ui.du(0.6)
-            Container {
-                id: bar
-                horizontalAlignment: HorizontalAlignment.Fill
-                leftPadding: zoom * ui.du(0.5)
-                rightPadding: zoom * ui.du(0.5)
-                layout: StackLayout {
-                    orientation: LayoutOrientation.LeftToRight
-                }
-            }
-            Container {
-                horizontalAlignment: HorizontalAlignment.Fill
-                layout: StackLayout {
-                    orientation: LayoutOrientation.LeftToRight
-                }
-                // Back: a box 10 du square, the touch target, with the stock arrow in it.
-                Container {
-                    id: backBtn
-                    verticalAlignment: VerticalAlignment.Center
-                    preferredWidth: zoom * ui.du(10)
-                    preferredHeight: zoom * ui.du(10)
-                    layout: DockLayout {}
-                    focusPolicy: FocusPolicy.KeyAndTouch
-                    background: backBtn.focused ? Color.create("#33ffffff") : Color.Transparent
-                    ImageView {
-                        horizontalAlignment: HorizontalAlignment.Center
-                        verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: zoom * ui.du(5)
-                        preferredHeight: zoom * ui.du(5)
-                        imageSource: "asset:///images/back_action.png"
-                        filterColor: Color.White
-                    }
-                    gestureHandlers: TapHandler {
-                        onTapped: sheet.close()
-                    }
-                    keyListeners: KeyListener {
-                        onKeyReleased: {
-                            if (event.key == 13 || event.key == 10) { // Enter: the trackpad's click
-                                sheet.close()
-                            }
-                        }
-                    }
-                }
-                Container {
-                    verticalAlignment: VerticalAlignment.Center
-                    preferredWidth: zoom * ui.du(6)
-                    preferredHeight: zoom * ui.du(6)
-                    background: Color.create(sheet.poster.color ? sheet.poster.color : "#087099")
-                    layout: DockLayout {}
-                    Label {
-                        horizontalAlignment: HorizontalAlignment.Center
-                        verticalAlignment: VerticalAlignment.Center
-                        text: sheet.poster.initials
-                        textFormat: TextFormat.Plain
-                        textStyle.base: nav.emojiStyle
-                        textStyle.fontSize: FontSize.PercentageValue
-                        textStyle.fontSizeValue: 100 * zoom
-                        textStyle.color: Color.White
-                    }
-                    ImageView {
-                        visible: !!sheet.poster.photo
-                        horizontalAlignment: HorizontalAlignment.Fill
-                        verticalAlignment: VerticalAlignment.Fill
-                        imageSource: sheet.poster.photo ? "file://" + sheet.poster.photo : ""
-                        scalingMethod: ScalingMethod.AspectFill
-                        loadEffect: ImageViewLoadEffect.None
-                    }
-                }
-                Container {
-                    verticalAlignment: VerticalAlignment.Center
-                    leftMargin: zoom * ui.du(1.2)
-                    layoutProperties: StackLayoutProperties {
-                        spaceQuota: 1
-                    }
-                    Label {
-                        text: sheet.poster.name
-                        textFormat: TextFormat.Plain
-                        textStyle.base: nav.emojiStyle
-                        textStyle.fontSize: FontSize.PercentageValue
-                        textStyle.fontSizeValue: nav.bodySize
-                        textStyle.color: Color.White
-                        bottomMargin: 0
-                    }
-                    Label {
-                        text: sheet.cur.time ? sheet.cur.time : ""
-                        textFormat: TextFormat.Plain
-                        textStyle.fontSize: FontSize.PercentageValue
-                        textStyle.fontSizeValue: nav.smallSize
-                        textStyle.color: Color.create("#CCCCCC")
-                        topMargin: 0
-                    }
-                }
-                // Delete, ours only: a box 10 du square, the touch target.
-                Container {
-                    id: deleteBtn
-                    visible: sheet.own
-                    verticalAlignment: VerticalAlignment.Center
-                    preferredWidth: zoom * ui.du(10)
-                    preferredHeight: zoom * ui.du(10)
-                    layout: DockLayout {}
-                    focusPolicy: FocusPolicy.KeyAndTouch
-                    background: deleteBtn.focused ? Color.create("#33ffffff") : Color.Transparent
-                    ImageView {
-                        horizontalAlignment: HorizontalAlignment.Center
-                        verticalAlignment: VerticalAlignment.Center
-                        preferredWidth: zoom * ui.du(5)
-                        preferredHeight: zoom * ui.du(5)
-                        imageSource: "asset:///images/delete_action.png"
-                        filterColor: Color.White
-                    }
-                    gestureHandlers: TapHandler {
-                        onTapped: {
-                            sheet.paused = true
-                            confirmDelete.storyId = sheet.cur.id
-                            confirmDelete.show()
-                        }
-                    }
-                    keyListeners: KeyListener {
-                        onKeyReleased: {
-                            if (event.key == 13 || event.key == 10) { // Enter: the trackpad's click
-                                sheet.paused = true
-                                confirmDelete.storyId = sheet.cur.id
-                                confirmDelete.show()
-                            }
-                        }
-                    }
-                }
+        StoryHeader {
+            id: header
+            poster: sheet.poster
+            time: sheet.cur.time ? sheet.cur.time : ""
+            own: sheet.own
+            onBack: sheet.close()
+            onDeleteRequested: {
+                sheet.paused = true
+                confirmDelete.storyId = sheet.cur.id
+                confirmDelete.show()
             }
         }
     }

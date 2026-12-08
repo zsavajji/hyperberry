@@ -93,7 +93,6 @@ func TestUnreadIncoming(t *testing.T) {
 	}
 }
 
-// oldestSending: our rows still sending, of every kind, oldest first, one chat at a time; nothing else.
 func TestOldestSending(t *testing.T) {
 	_, st, _ := newTestSim(t)
 	st.ops <- func(tx *storeTx) {

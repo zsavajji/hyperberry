@@ -32,12 +32,11 @@ LinkPreview::LinkPreview(ListView *list)
     , m_ui(list->ui())
     , m_invoker(0)
 {
-    // Over the text, as a quote is (the user, 2026-11-28: it was under the text, after the time and ticks at its end).
     setTopMargin(0);
     setBottomMargin(Card::du(m_ui, 0.5));
     setHorizontalAlignment(HorizontalAlignment::Fill);
 
-    // Filled too, as the card is: a control is as wide as its content unless it fills.
+    // A control is as wide as its content unless it fills.
     Container *root = new Container();
     root->setHorizontalAlignment(HorizontalAlignment::Fill);
     root->setLayout(Card::across());
@@ -49,7 +48,6 @@ LinkPreview::LinkPreview(ListView *list)
     m_bar->setVerticalAlignment(VerticalAlignment::Fill);
     m_bar->setPreferredWidth(Card::du(m_ui, 0.5));
 
-    // The picture is square and grows with the text size, as the lines beside it do.
     m_thumb = new ImageView();
     m_thumb->setVerticalAlignment(VerticalAlignment::Top);
     m_thumb->setLeftMargin(Card::du(m_ui, 1));
@@ -108,7 +106,6 @@ void LinkPreview::show(const QVariantMap &msg)
     m_desc->setText(desc);
 }
 
-// A group or channel invite is asked here (Invites), anything else goes to the browser.
 void LinkPreview::onTap()
 {
     if (m_link.isEmpty())

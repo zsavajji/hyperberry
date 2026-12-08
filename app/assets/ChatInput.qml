@@ -1,0 +1,294 @@
+import bb.cascades 1.4
+import bb.cascades.pickers 1.0
+import hyperberry 1.0
+
+// The chat's input area: composing and sending a message, below the reaction bar.
+Container {
+    id: input
+    property variant chat
+    property variant chatCtl
+    property variant opener
+    property variant messages
+    property variant composer: composerBar.field
+    signal offline()
+    signal menu()
+    horizontalAlignment: HorizontalAlignment.Fill
+    // The emoji picker takes the keyboard's place; only the composer's Emoji button closes it.
+    property bool picking: false
+    property string staged: ""
+    property variant stagedInfo: ({})
+    // The PNG a staged JPEG was made from ("" for none): Send as file sends it instead.
+    property string stagedPng: ""
+    property bool stagedJpeg: stagedPng == "" && /\.jpe?g$/i.test(staged)
+    attachedObjects: [
+        FilePicker {
+            id: attachPicker
+            type: FileType.Picture | FileType.Video | FileType.Music | FileType.Document | FileType.Other
+            mode: FilePickerMode.Picker
+            title: qsTr("Attach")
+            onFileSelected: input.stage(selectedFiles[0])
+        },
+        ComponentDefinition {
+            id: stickersDef
+            source: "StickersPage.qml"
+        },
+        // A definition makes only Cascades' own objects ("root object must inherit from bb::cascades::BaseObject"), which a MediaPlayer
+        // and an AudioRecorder aren't: each sits in a Container that is never shown.
+        ComponentDefinition {
+            id: recorderDef
+            Container {
+                property alias part: voiceRecorder
+                visible: false
+                attachedObjects: Recorder {
+                    id: voiceRecorder
+                    onFailed: input.offline()
+                }
+            }
+        },
+        // send()'s second half, after the field's clear has reached the input server (a 0 ms timer may run before it does).
+        Timer {
+            id: sendLater
+            interval: 50
+            singleShot: true
+            onTimeout: input.sendNow()
+        },
+        ComponentDefinition {
+            id: stagedDef
+            StagedBar {
+                info: input.stagedInfo
+                canFile: input.stagedPng != "" || input.stagedJpeg
+                canEdit: input.stagedPng != "" || /\.(jpe?g|png|gif|bmp|mp4|3gp|mov)$/i.test(input.staged)
+                onEdit: input.opener.editPicture(input.stagedPng != "" ? input.stagedPng : input.staged)
+                onCancelled: input.unstage()
+            }
+        }
+    ]
+    // The picker is created at the first open: about 1,400 cells of model.
+    onPickingChanged: {
+        if (!picking) {
+            return
+        }
+        if (!pickerSlot.delegateActive) {
+            pickerSlot.delegateActive = true
+        }
+        emojis.refresh()
+    }
+    // Keeps the field focused, so the keyboard still types into it.
+    function picked(emoji) {
+        composer.editor.insertPlainText(emoji)
+        emojis.use(emoji)
+        composer.requestFocus()
+    }
+    property variant recorderObj
+    property variant stagedObj
+    function recorder() {
+        if (!recorderObj) {
+            var holder = recorderDef.createObject()
+            recorderSlot.add(holder)
+            var r = holder.part
+            chatCtl.voiceCancelled.connect(r.dropped)
+            recorderObj = r
+        }
+        return recorderObj
+    }
+    function stagedBar() {
+        if (!stagedObj) {
+            var b = stagedDef.createObject()
+            stagedSlot.add(b)
+            stagedObj = b
+        }
+        return stagedObj
+    }
+    property bool typed: false
+    property bool recording: !!recorderObj && recorderObj.recording
+    property bool mic: !recording && staged == "" && !typed
+    property string sendingText
+    property variant sendingMentions: []
+    // The field is cleared first and the send goes a moment later: the keyboard types into the input server's copy of the text, and a
+    // clear made after the send's work conflicted with what was typed meanwhile, which was dropped ("ClientDocument::Merge dropped due to conflict").
+    function send() {
+        if (sendLater.running || (staged == "" && composer.text.trim() == "")) {
+            return
+        }
+        sendingText = composer.text
+        sendingMentions = mentionBar.take(sendingText)
+        composer.text = ""
+        input.picking = false
+        sendLater.start()
+    }
+    function sendNow() {
+        var text = sendingText.trim()
+        var editing = chatCtl.editing
+        // Set before the send: the outbox puts the row in at once, inside it, and a flag set after it stayed up for the next row.
+        messages.followOwn = !editing
+        if (staged != "") {
+            input.sendStaged(text)
+        } else if (!chatCtl.send(sendingText, sendingMentions)) {
+            messages.followOwn = false
+            composer.text = sendingText
+            mentionBar.mentioned = sendingMentions
+            input.offline()
+            return
+        }
+        input.unstage()
+        chatCtl.cancelReply()
+    }
+    // A photo's or a video's caption rides in the message; the other kinds' text follows as a message.
+    function sendStaged(text) {
+        // As file: the PNG itself (the engine sends it as a document by its extension), or the JPEG with `file`; the text follows it.
+        var asFile = input.stagedBar().asFile && (stagedPng != "" || stagedJpeg)
+        var picture = stagedInfo.picture && !asFile
+        var args = {"chat": chat.jid, "path": asFile && stagedPng != "" ? stagedPng : staged}
+        if (asFile && stagedPng == "") {
+            args.file = true
+        }
+        if (chatCtl.quoteId()) {
+            args.quote = chatCtl.quoteId()
+        }
+        // The engine decodes no picture: a photo's thumbnail and size come from here.
+        var info = opener.photoInfo(staged)
+        if (info.width) {
+            args.width = info.width
+            args.height = info.height
+        }
+        if (info.thumb) {
+            args.thumb = info.thumb
+        }
+        // A video goes with a play mark on grey for a thumbnail, so the phone that gets it shows a video, not a grey box.
+        var ext = staged.substring(staged.lastIndexOf(".") + 1).toLowerCase()
+        if (ext == "mp4" || ext == "3gp" || ext == "mov") {
+            var poster = opener.videoPoster()
+            if (poster) {
+                args.thumb = poster
+            }
+        }
+        if (picture && text) {
+            args.caption = text
+        }
+        outbox.send("media.send", args)
+        if (!picture && text) {
+            // The file carries the reply; the text after it is plain.
+            chatCtl.cancelReply()
+            chatCtl.send(text)
+        }
+    }
+    function stage(path) {
+        // A PNG goes as a photo, made a JPEG as the story picker does: the engine sends a .png as a file.
+        // The picker can't say which of its tabs the file came from, so every PNG does (and a failed one stays a file).
+        var png = ""
+        if (/\.png$/i.test(path)) {
+            var jpg = opener.asJpeg(path)
+            if (jpg) {
+                png = path
+                path = jpg
+            }
+        }
+        var info = opener.fileInfo(path)
+        if (!info.name) {
+            return
+        }
+        staged = path
+        stagedPng = png
+        input.stagedBar().asFile = false
+        stagedInfo = info
+        composer.requestFocus()
+    }
+    function share(path, text) {
+        if (text) {
+            composer.text = text
+        }
+        if (path) {
+            stage(path)
+        }
+    }
+    function unstage() {
+        staged = ""
+        stagedPng = ""
+        stagedInfo = {}
+    }
+    function openStickers() {
+        var stickers = stickersDef.createObject()
+        stickers.picked.connect(input.sendSticker)
+        nav.push(stickers)
+    }
+    function sendSticker(hash) {
+        var args = {"chat": chat.jid, "hash": hash}
+        if (chatCtl.quoteId()) {
+            args.quote = chatCtl.quoteId()
+        }
+        messages.followOwn = true
+        outbox.send("sticker.send", args)
+        chatCtl.cancelReply()
+        input.picking = false
+        nav.pop()
+    }
+    Container {
+        id: recorderSlot
+        visible: false
+    }
+    MentionBar {
+        id: mentionBar
+        people: input.chat && input.chat.kind == 1 && input.chatCtl.groupInfo.participants ? input.chatCtl.groupInfo.participants : []
+        field: input.composer
+    }
+    ReplyBar {
+        name: input.chatCtl ? input.chatCtl.replyName : ""
+        quote: input.chatCtl ? input.chatCtl.replyText : ""
+        editing: input.chatCtl ? input.chatCtl.editing : false
+        onCancelled: {
+            if (input.chatCtl.editing) {
+                input.composer.text = ""
+            }
+            input.chatCtl.cancelReply()
+        }
+    }
+    Container {
+        id: stagedSlot
+        horizontalAlignment: HorizontalAlignment.Fill
+    }
+    RecordingBar {
+        visible: input.recording
+        clock: input.recorderObj ? input.recorderObj.clock : ""
+    }
+    ControlDelegate {
+        id: pickerSlot
+        source: "EmojiPicker.qml"
+        delegateActive: false
+        visible: input.picking
+        horizontalAlignment: HorizontalAlignment.Fill
+        onControlChanged: {
+            if (control) {
+                control.picked.connect(input.picked)
+                control.hasStickers = true
+                control.stickers.connect(input.openStickers)
+            }
+        }
+    }
+    // Last: the picker above it takes the keyboard's place, as stock.
+    Composer {
+        id: composerBar
+        mic: input.mic
+        recording: input.recording
+        readOnly: input.chat ? input.chat.kind == 3 : false
+        onEmoji: input.picking = !input.picking
+        onDiscard: input.recorder().discard()
+        onAttach: attachPicker.open()
+        onSend: input.mic ? input.recorder().start() : input.recording ? input.recorder().finish() : input.send()
+        // Off, Enter is a new line: the key still submits, so the field keeps its focus.
+        onSubmitted: settings.enterSends ? input.send() : input.composer.editor.insertPlainText("\n")
+        // The field's text notifies only when committed, so mic follows this.
+        onChanging: {
+            input.typed = /\S/.test(text)
+            mentionBar.find(text)
+            input.chatCtl.composing(text)
+        }
+        onMenu: input.menu()
+        // The Classic's trackpad: the field has the focus, so a swipe moves its cursor. With nothing typed, an up or down swipe scrolls
+        // the messages instead; sideways it still reaches the buttons. The Passport's keyboard doesn't scroll a chat: the field keeps its touches.
+        eventHandlers: TrackpadScroll {
+            list: input.messages
+            bottomToTop: true
+            on: !input.typed
+        }
+    }
+}

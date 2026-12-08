@@ -1,14 +1,11 @@
 import bb.cascades 1.4
 
-// One row of the address book (NewChatPage, NewGroupPage) or of a group's members (CallPickPage):
-// the tile the chat will have in the chat list, its picture over it when the row has one, the name,
-// a 2 px separator, a check when the contact is chosen and, for the rows that carry a time, when (a story's
-// viewers). contact is a row of ContactPicker's model; the view supplies the emoji style and sizes as the
-// chat list's.
+// One row of the address book or of a group's members: the tile, its picture over it when the row has one, the name, a separator, a check
+// when chosen, and a time for the rows that carry one. contact is a row of ContactPicker's model; the view supplies the emoji style and sizes.
 Container {
     property variant contact
     id: row
-    // Context properties aren't visible in a list item (ReferenceError on the phone, 2026-11-25): the view hands them over.
+    // Context properties aren't visible in a list item: the view hands them over.
     property real zoom: row.ListItem.view.rowZoom
     property bool compact: row.ListItem.view.rowCompact
     horizontalAlignment: HorizontalAlignment.Fill
@@ -16,8 +13,7 @@ Container {
     Container {
         id: line
         horizontalAlignment: HorizontalAlignment.Fill
-        // The chat list's sizes (ChatRows.cpp): Compact's 7 du tile in a 9.4 du row, else 8.2 in 11.4 (the user, 2026-11-25:
-        // search's pictures were small).
+        // The chat list's sizes (ChatRows.cpp): Compact's 7 du tile in a 9.4 du row, else 8.2 in 11.4.
         minHeight: zoom * ui.du(row.compact ? 9.4 : 11.4)
         leftPadding: zoom * ui.du(1.5)
         rightPadding: zoom * ui.du(1.5)
@@ -40,8 +36,6 @@ Container {
                 textStyle.fontSizeValue: 118 * zoom
                 textStyle.color: Color.White
             }
-            // The picture over the initials, when the row has one (a group's members do, from
-            // group.info: the call picker's and the group page's).
             ImageView {
                 visible: !!row.contact.photo
                 horizontalAlignment: HorizontalAlignment.Fill
@@ -63,7 +57,6 @@ Container {
             textStyle.fontSize: FontSize.PercentageValue
             textStyle.fontSizeValue: row.ListItem.view.bodySize
         }
-        // When, at the right, for the rows that say (a story's viewers).
         Label {
             visible: !!row.contact.time
             verticalAlignment: VerticalAlignment.Center

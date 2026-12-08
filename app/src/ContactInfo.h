@@ -9,12 +9,11 @@
 
 class EngineLink;
 
-// The contact info page's reply (step 5.8), made by QML in the page's attachedObjects: the
-// request's owner dies with the page, so no connection to the engine outlives it.
+// The contact info page's reply, made by QML in the page's attachedObjects: the request's owner dies with the page, so no
+// connection to the engine outlives it.
 class ContactInfo : public QObject
 {
     Q_OBJECT
-    // The EngineLink, set as ChatController's link is.
     Q_PROPERTY(QObject *link READ link WRITE setLink)
     // The request asked: the channel page asks channel.info through the same object.
     Q_PROPERTY(QString command READ command WRITE setCommand)
@@ -30,13 +29,11 @@ public:
     void setCommand(const QString &command) { m_command = command; }
     QVariantMap info() const;
 
-    // Asks the engine about a person's chat (a chat list row's jid); nothing without an engine.
     Q_INVOKABLE void ask(const QString &jid);
-    // Blocks or unblocks the person asked about (step 5.8b); info.blocked follows once it's done.
+    // info.blocked follows once it's done.
     Q_INVOKABLE void block(bool on);
     // Writes the chat as a text file into Downloads; exported() says where.
     Q_INVOKABLE void exportChat();
-    // Opens the Contacts app's card to save the number in a new or an existing contact.
     Q_INVOKABLE void saveNumber(const QString &phone);
 
 signals:
@@ -51,10 +48,10 @@ private:
     QPointer<EngineLink> m_engine;
     QVariantMap m_info;
     QString m_command;
-    QString m_jid; // the chat asked about
-    QString m_id; // the contact.info request we wait for
-    QString m_blockId; // the contact.block request we wait for
-    QString m_exportId; // the chat.export request we wait for
+    QString m_jid;
+    QString m_id;
+    QString m_blockId;
+    QString m_exportId;
     bb::system::InvokeManager m_invoker;
 };
 

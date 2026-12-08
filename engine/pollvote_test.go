@@ -17,8 +17,8 @@ const voteExtra = `{"options":["Yes","No","Maybe"],"max":0}`
 func TestParseVote(t *testing.T) {
 	for body, ok := range map[string]bool{
 		`{"chat":"a@s.whatsapp.net","id":"X","options":[0,2]}`: true,
-		`{"chat":"a@s.whatsapp.net","id":"X","options":[]}`:    true, // taking the vote back
-		`{"chat":"a@s.whatsapp.net","id":"X"}`:                 true, // so is no list at all
+		`{"chat":"a@s.whatsapp.net","id":"X","options":[]}`:    true,
+		`{"chat":"a@s.whatsapp.net","id":"X"}`:                 true,
 		`{"chat":"a@s.whatsapp.net","id":"X","options":null}`:  true,
 		`{"chat":"a@s.whatsapp.net","id":"X","options":"1"}`:   false,
 		`{"chat":"a@s.whatsapp.net","id":"X","options":[1.5]}`: false,
@@ -93,9 +93,8 @@ func TestPollInfo(t *testing.T) {
 	}
 }
 
-// The vote is made as the other end will read it: whatever form the poll's secret is stored
-// under, our vote decrypts when it is signed as SendMessage sends it (our LID in a 1:1 chat or a
-// LID group, our number in a number group), and not when it is signed as the other.
+// Whatever form the poll's secret is stored under, our vote decrypts only when it is signed as
+// SendMessage sends it (our LID in a 1:1 chat or a LID group, our number in a number group).
 func TestPollVoteRoundTrip(t *testing.T) {
 	_, cli := historyFixture(t)
 	ctx := context.Background()
@@ -171,7 +170,6 @@ func TestPollVoteRoundTrip(t *testing.T) {
 			t.Errorf("%s: the vote also decrypts as %s", c.what, other)
 		}
 
-		// Taking the vote back is a vote for nothing.
 		msg, err = cli.BuildPollVote(ctx, pollInfo(c.chat, row, sender), nil)
 		if err != nil {
 			t.Errorf("%s, taking it back: %v", c.what, err)
@@ -183,8 +181,6 @@ func TestPollVoteRoundTrip(t *testing.T) {
 	}
 }
 
-// With no secret to ask for, the sender is the first form of the author, and BuildPollVote says
-// the secret is missing. A group message of unknown sender has no author at all.
 func TestPollSenderWithoutSecret(t *testing.T) {
 	_, cli := historyFixture(t)
 	ctx := context.Background()
@@ -265,7 +261,6 @@ func TestPollVoteRequest(t *testing.T) {
 	if err := vote("nosecret", "[0]"); !strings.Contains(err.Error(), "secret") {
 		t.Errorf("no secret: %v", err)
 	}
-	// Nothing is written as if the send had gone.
 	time.Sleep(2 * batchTime)
 	if n := rows(st, "SELECT count(*) FROM poll_votes"); n != 0 {
 		t.Errorf("%d votes after the failed sends", n)

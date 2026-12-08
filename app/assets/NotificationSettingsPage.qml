@@ -1,13 +1,12 @@
 import bb.cascades 1.4
 
-// Settings > Notifications: saved as they change. Each lives in `settings`.
+// Settings > Notifications: every toggle is saved as it changes.
 Page {
     id: page
     titleBar: TitleBar {
         title: qsTr("Notifications")
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill

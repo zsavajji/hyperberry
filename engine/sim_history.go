@@ -10,16 +10,12 @@ import (
 	"github.com/polymorfa/hypermeow/types"
 )
 
-// simMember is a made-up person's key for a group member: the same name gives the same key on
-// every run.
 func simMember(name string) string {
 	h := fnv.New32a()
 	h.Write([]byte(name))
 	return fmt.Sprintf("39334%07d@s.whatsapp.net", h.Sum32()%10000000)
 }
 
-// simPhrases are what the made-up people say: old and new emoji, one paragraph that wraps
-// several lines, one text with a newline, and short ones.
 var simPhrases = []string{
 	"ok", "👍", "Thanks!", "Haha 😀", "On my way", "See you later", "Can you call me?", "Yes",
 	"No problem 🫎", "Not sure yet, I'll tell you tonight", "Did you get my message?", "😀😀😀",
@@ -34,7 +30,6 @@ var simPhrases = []string{
 		"seem nice. Let's talk about it properly this weekend, with a coffee.",
 }
 
-// simPeople are the group members besides the one who sent the chat's last message.
 var simPeople = []string{"Giorgia Conti", "Luca Verdi", "Marco Gallo", "Sofia Greco", "Paolo Fabbri"}
 
 // simStep is one message of a hand-written script. who "" is us; kind msgService has no sender;
@@ -44,12 +39,11 @@ type simStep struct {
 	kind        int
 	text        string
 	quote       int // index of an earlier step, or 0 for none (step 0 is never quoted)
-	secs        int // a voice note's length; its audio is made when the sim links (sim_voice.go)
+	secs        int // a voice note's length
 	edited, del bool
 }
 
-// simFamily is chat 1's hand-written talk: five senders, replies, an edited and a deleted
-// message, every media kind and a service message. The last 11 are theirs (unread is 12).
+// The last 11 are theirs (unread is 12).
 var simFamily = []simStep{
 	{who: "Mum", text: "Morning everyone! Who is free on Sunday?"},
 	{who: "Dad", text: "I am"},
@@ -78,10 +72,9 @@ var simFamily = []simStep{
 	{who: "Mum", text: "Don't forget the dessert 🍰"},
 }
 
-// simEmoji is the emoji chat's talk, for step 4.1's check: one emoji per emoji version, E0.6 to
-// E18.0, as 0.7's test sheet had them (the first fully-qualified one in emoji-test.txt 18.0, or
-// a sequence for the versions that added only sequences). Sequences draw as their parts: the
-// font has no GSUB (user, 2026-10-29).
+// One emoji per emoji version, E0.6 to E18.0: the first fully-qualified one in emoji-test.txt
+// 18.0, or a sequence for the versions that added only sequences. Sequences draw as their parts:
+// the font has no GSUB.
 var simEmoji = []simStep{
 	{who: "them", text: "E0.6 😃"},
 	{text: "E0.7 😐"},
@@ -104,15 +97,14 @@ var simEmoji = []simStep{
 	{who: "them", text: "Flags 🇮🇹 🇯🇵 🇧🇷, a family 👨‍👩‍👧‍👦, a skin tone 👍🏽 and a keycap 1️⃣"},
 }
 
-// simScripts are the chats whose history is hand-written, by jid.
 var simScripts = map[string][]simStep{
 	"120363000000000001@g.us":     simFamily,
 	"393330000014@s.whatsapp.net": simEmoji,
 }
 
-// simHistory is chat i's messages before its last one (which seed writes), oldest first. A
-// generator of its own per chat means adding a chat leaves the others' history as it was; only
-// the times depend on now.
+// Chat i's messages before its last one (which seed writes), oldest first. Each chat has a
+// generator of its own, so adding a chat leaves the others' history as it was; only the times
+// depend on now.
 func simHistory(i int, now time.Time) []msgRow {
 	c := simChats[i]
 	j, _ := types.ParseJID(c.jid)

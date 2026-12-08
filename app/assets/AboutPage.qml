@@ -1,16 +1,11 @@
 import bb.cascades 1.4
 
-// About, from the swipe-down menu beside Settings, laid out as My profile (ProfilePage.qml): the
-// logo for the picture, the app's name, its version where the number goes, then what it is, the
-// author's GitHub and the thanks to whatsapp-light's author, then the open source libraries with their
-// licences and the app's own licence, each opening in the browser.
 Page {
     id: page
     titleBar: TitleBar {
         title: qsTr("About")
     }
     Container {
-        // The page colour the user picked (Settings > Appearance > Dark background).
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
@@ -66,7 +61,6 @@ Page {
                         textStyle.fontSize: FontSize.PercentageValue
                         textStyle.fontSizeValue: nav.bodySize
                     }
-                    // The user, 2026-11-21: say it's unofficial, not Meta's, and at your own risk (the README's note).
                     Label {
                         horizontalAlignment: HorizontalAlignment.Fill
                         multiline: true
@@ -92,8 +86,7 @@ Page {
                     text: qsTr("vbbot, for whatsapp-light's patches to meowcaller")
                     url: "https://github.com/vbbot/whatsapp-light"
                 }
-                // What the app and its engine are built from (engine/go.mod, docker/Dockerfile, the fetch-*.sh scripts), with
-                // their licences; a row opens the project's page. Names and licences stay untranslated.
+                // Library names and licences stay untranslated.
                 Header {
                     title: qsTr("Open source libraries")
                 }

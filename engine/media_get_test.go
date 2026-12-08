@@ -35,7 +35,6 @@ func TestDownloadTo(t *testing.T) {
 		t.Error("the .tmp is still there after a good download")
 	}
 
-	// Half the bytes, then an error: nothing at all remains.
 	failed := filepath.Join(dir, "sub", "Y.mp4")
 	_, err = downloadTo(filepath.Join(dir, "sub", "Y.tmp"), func(f *os.File) (string, error) {
 		f.WriteString("hal")
@@ -49,7 +48,7 @@ func TestDownloadTo(t *testing.T) {
 	}
 }
 
-// The sim's photo is drawn in YCbCr planes, not RGBA: 2.9 MB where RGBA took 7.7.
+// The sim's photo is drawn in YCbCr planes, not RGBA, to save memory.
 func TestSimGradientSize(t *testing.T) {
 	img := simGradient(simPhotoW, simPhotoH, "SIMH1.4")
 	if n := len(img.Y) + len(img.Cb) + len(img.Cr); n < 2_800_000 || n > 3_000_000 {
@@ -114,7 +113,6 @@ func TestRowFromMedia(t *testing.T) {
 			t.Errorf("%s: media %q, path %q", tc.name, r.Media, r.Path)
 		}
 	}
-	// A voice note stays as it was: no thumbnail, no size.
 	v := &events.Message{Message: &waE2E.Message{AudioMessage: &waE2E.AudioMessage{PTT: proto.Bool(true), Seconds: proto.Uint32(7),
 		FileLength: proto.Uint64(5000), DirectPath: proto.String("/a")}}, Info: types.MessageInfo{ID: "v"}}
 	if r, _ := rowFromMessage("c", v, ""); r.Kind != msgVoice || r.Duration != 7 || r.MediaState != 1 || r.Thumb != nil || r.Size != 0 {
@@ -163,7 +161,6 @@ func TestMediaGetRejects(t *testing.T) {
 	}
 }
 
-// mediaOf reads the columns media.get changes.
 func mediaOf(t *testing.T, st *Store, chat, id string) msgRow {
 	t.Helper()
 	r, ok := st.row(chat, id)
@@ -185,7 +182,6 @@ func TestSimMediaGet(t *testing.T) {
 		return r.(map[string]string)["path"], nil
 	}
 
-	// Giorgia's photo: a thumbnail and no file, then the file; the row keeps its thumbnail.
 	before := mediaOf(t, st, g, "SIMH1.4")
 	if before.Kind != msgPhoto || before.MediaState != 1 || before.Width != 1600 || before.Height != 1200 || before.Size == 0 || len(before.Thumb) == 0 || before.Path != "" {
 		t.Fatalf("seeded photo: %+v", before)
@@ -202,13 +198,12 @@ func TestSimMediaGet(t *testing.T) {
 	if !bytes.Equal(after.Thumb, before.Thumb) || after.Width != 1600 || after.Height != 1200 {
 		t.Errorf("the engine changed the thumbnail or the size: %+v", after)
 	}
-	for ok := false; !ok; { // the change reached the UI
+	for ok := false; !ok; {
 		m := next(t, c, "msgs")
 		for _, id := range m["ids"].([]any) {
 			ok = ok || (m["chat"] == g && id == "SIMH1.4")
 		}
 	}
-	// Here already: the same path, and no new download.
 	old := time.Unix(1e9, 0)
 	os.Chtimes(p, old, old)
 	if p2, err := get(g, "SIMH1.4"); err != nil || p2 != p {
@@ -218,7 +213,6 @@ func TestSimMediaGet(t *testing.T) {
 		t.Error("the second get downloaded again")
 	}
 
-	// Luca's recipe.pdf goes to Downloads under its own name.
 	p, err = get(g, "SIMH1.12")
 	if want := filepath.Join(dir, "downloads", "recipe.pdf"); err != nil || p != want {
 		t.Fatalf("pdf: %q, %v, want %s", p, err, want)
@@ -230,7 +224,6 @@ func TestSimMediaGet(t *testing.T) {
 		t.Error("the PDF's startxref doesn't point at the xref table")
 	}
 
-	// The audio file in Elena's history: 20 s of WAV.
 	e := simChats[simAudioChat].jid
 	var aid string
 	st.db.QueryRow("SELECT id FROM messages WHERE chat = ? AND kind = ?", e, msgAudio).Scan(&aid)
@@ -247,7 +240,6 @@ func TestSimMediaGet(t *testing.T) {
 		t.Errorf("wav: %d samples, %v, %v", len(pcm), info, err)
 	}
 
-	// A voice note answers with its OGG; what the sim can't make fails and says so.
 	if p, err := get(g, "SIMH1.11"); err != nil || p != filepath.Join(dir, "voice", "SIMH1.11.ogg") {
 		t.Errorf("voice: %q, %v", p, err)
 	}
@@ -262,7 +254,7 @@ func TestSimMediaGet(t *testing.T) {
 	if left, _ := filepath.Glob(filepath.Join(downloadsDir(dir), "*.tmp")); len(left) != 0 {
 		t.Errorf("a failed download left %v", left)
 	}
-	for id, want := range map[string]string{"nope": "not_found", "SIMH1.0": "not_found", "SIMH1.15": "not_found"} { // none; text; sticker
+	for id, want := range map[string]string{"nope": "not_found", "SIMH1.0": "not_found", "SIMH1.15": "not_found"} {
 		if _, err := get(g, id); code(err) != want {
 			t.Errorf("%s: %v, want %s", id, err, want)
 		}
@@ -271,7 +263,6 @@ func TestSimMediaGet(t *testing.T) {
 		t.Errorf("no id: %v", err)
 	}
 
-	// Clearing the chat takes the photo, not Downloads' files; unlinking takes media/ whole.
 	if _, err := s.handleChatClear([]byte(`{"chat":"` + g + `"}`)); err != nil {
 		t.Fatal(err)
 	}

@@ -18,15 +18,15 @@ type participant struct {
 	Name  string `json:"name"`
 	Admin bool   `json:"admin"`
 	Me    bool   `json:"me"`
-	Photo string `json:"photo,omitempty"` // the small picture's path: the member's chat's, else the one fetched for group pages; ours for our own row
+	Photo string `json:"photo,omitempty"`
 }
 
 type groupInfo struct {
 	Subject      string        `json:"subject"`
 	Description  string        `json:"description"`
 	Participants []participant `json:"participants"`
-	Picture      string        `json:"picture"`    // the full-size picture's path, "" when none
-	MembersAdd   bool          `json:"membersAdd"` // every member may add people, not only admins
+	Picture      string        `json:"picture"` // the full-size picture's path, "" when none
+	MembersAdd   bool          `json:"membersAdd"`
 }
 
 type groupRef struct {
@@ -39,8 +39,8 @@ type contactInfo struct {
 	About    string        `json:"about"`
 	Groups   []groupRef    `json:"groups"`
 	Blocked  bool          `json:"blocked"`
-	Picture  string        `json:"picture"`            // as groupInfo's
-	Business *businessInfo `json:"business,omitempty"` // a WhatsApp Business account's (business.go)
+	Picture  string        `json:"picture"`
+	Business *businessInfo `json:"business,omitempty"`
 }
 
 func registerGroup(srv *Server, s *Session) {
@@ -50,7 +50,6 @@ func registerGroup(srv *Server, s *Session) {
 	srv.Handle("contact.info", s.handleContactInfo)
 }
 
-// participantReq is group.participants' request, its action checked.
 func participantReq(req json.RawMessage) (chat, jid string, action whatsmeow.ParticipantChange, err error) {
 	var r struct{ Chat, JID, Action string }
 	json.Unmarshal(req, &r)
@@ -62,9 +61,8 @@ func participantReq(req json.RawMessage) (chat, jid string, action whatsmeow.Par
 	return "", "", "", &Error{"bad_request", "action is add, remove, promote or demote: " + r.Action}
 }
 
-// handleGroupParticipants adds, removes, promotes or demotes one member. WhatsApp answers per
-// member: a refusal (403 their privacy, 409 already in, and the like) is the error "refused"
-// with the number as its message.
+// handleGroupParticipants: WhatsApp answers per member; a refusal (403 their privacy, 409 already
+// in, ...) is the error "refused" with the number as its message.
 func (s *Session) handleGroupParticipants(req json.RawMessage) (any, error) {
 	chat, who, action, err := participantReq(req)
 	if err != nil {
@@ -92,7 +90,6 @@ func (s *Session) handleGroupParticipants(req json.RawMessage) (any, error) {
 	return nil, nil
 }
 
-// sortParticipants puts us first, then the admins, then everyone by name, ignoring case.
 func sortParticipants(p []participant) {
 	sort.SliceStable(p, func(i, j int) bool {
 		a, b := p[i], p[j]
@@ -106,7 +103,6 @@ func sortParticipants(p []participant) {
 	})
 }
 
-// isUs: one of the addresses has our user part (id is our PN or our LID).
 func isUs(id *types.JID, addrs ...types.JID) bool {
 	if id == nil || id.User == "" {
 		return false
@@ -160,8 +156,7 @@ func (s *Session) handleGroupInfo(req json.RawMessage) (any, error) {
 	return out, nil
 }
 
-// commonGroups are the groups with one of users (user parts, empty ones skipped) as a
-// participant by JID, LID or phone number, by name ignoring case. Never nil.
+// commonGroups matches users (user parts, empty ones skipped) by JID, LID or phone number. Never nil.
 func commonGroups(groups []*types.GroupInfo, users ...string) []groupRef {
 	out := []groupRef{}
 	for _, g := range groups {
@@ -197,7 +192,7 @@ func (s *Session) handleContactInfo(req json.RawMessage) (any, error) {
 	defer cancel()
 	pn := jid
 	if jid.Server == types.HiddenUserServer {
-		pn, _ = cli.Store.LIDs.GetPNForLID(ctx, jid) // empty when the number isn't known
+		pn, _ = cli.Store.LIDs.GetPNForLID(ctx, jid)
 	}
 	out := contactInfo{}
 	ask := jid
@@ -210,7 +205,7 @@ func (s *Session) handleContactInfo(req json.RawMessage) (any, error) {
 	}
 	for _, i := range infos {
 		out.About = i.Status
-		if i.VerifiedName != nil { // a business: its profile too, a failure only logs
+		if i.VerifiedName != nil {
 			p, err := cli.GetBusinessProfile(ctx, ask)
 			if err != nil {
 				s.log.Warnf("contact.info: business profile: %v", err)
@@ -233,12 +228,10 @@ func (s *Session) handleContactInfo(req json.RawMessage) (any, error) {
 	return out, nil
 }
 
-// maxGroupName is WhatsApp's own limit. hypermeow's doc still says 25; the apps take 100, and a
-// name the server won't take comes back as a 406, which handleGroupCreate maps.
+// maxGroupName: hypermeow's doc says 25, the apps take 100; a name the server won't take comes back
+// as a 406, which handleGroupCreate maps.
 const maxGroupName = 100
 
-// parseGroupCreate reads group.create's request: the trimmed name and the members, in order,
-// without empties or repeats.
 func parseGroupCreate(req json.RawMessage) (name string, members []types.JID, err error) {
 	var r struct {
 		Name         string
@@ -271,8 +264,8 @@ func parseGroupCreate(req json.RawMessage) (name string, members []types.JID, er
 	return name, members, nil
 }
 
-// handleGroupCreate makes the group, then its chat row, so the UI finds the chat when it opens
-// it. refused counts the people whose privacy settings kept them out.
+// handleGroupCreate makes the chat row too, so the UI finds the chat when it opens it. refused
+// counts the people whose privacy settings kept them out.
 func (s *Session) handleGroupCreate(req json.RawMessage) (any, error) {
 	name, members, err := parseGroupCreate(req)
 	if err != nil {

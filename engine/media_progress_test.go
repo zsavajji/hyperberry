@@ -14,8 +14,8 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// The bytes of a download are counted through io.Copy (hypermeow's way in, which goes by ReadFrom on a bare *os.File),
-// and what is reported never goes above the size.
+// Bytes are counted through io.Copy (hypermeow's way in, by ReadFrom on a bare *os.File); what is
+// reported never goes above the size.
 func TestProgressFile(t *testing.T) {
 	f, err := os.Create(filepath.Join(t.TempDir(), "x.tmp"))
 	if err != nil {
@@ -44,7 +44,6 @@ func TestProgressFile(t *testing.T) {
 	}
 }
 
-// A cancelled fetch is "cancelled", not "download_failed", and leaves the row's media_state at 1: a tap fetches it again.
 func TestMediaGetCancelled(t *testing.T) {
 	ts := newTestServer(t)
 	db, err := openChats(filepath.Join(t.TempDir(), "chats.db"))
@@ -73,7 +72,6 @@ func TestMediaGetCancelled(t *testing.T) {
 		t.Errorf("media_state %d after a cancel, want 1", row.MediaState)
 	}
 
-	// Any other failure is download_failed, and the row is marked failed.
 	_, err = st.mediaGet(dir, r, func(row msgRow) (string, error) {
 		return st.fetchMedia(dir, row, func(f *os.File) (string, error) { return "", errors.New("lost") })
 	})
