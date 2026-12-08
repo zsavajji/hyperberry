@@ -31,7 +31,7 @@ Container {
         textFormat: TextFormat.Plain
         textStyle.base: tile.ListItem.view.emojiStyle
         textStyle.textAlign: TextAlign.Center
-        textStyle.color: Color.create(tile.story.fg)
+        textStyle.color: tile.story.fg ? Color.create(tile.story.fg) : Color.White // only a text story has fg
         textStyle.fontSize: FontSize.PercentageValue
         textStyle.fontSizeValue: tile.ListItem.view.smallSize
     }
