@@ -33,6 +33,7 @@ public:
 private slots:
     void onChoose();
     void onWho();
+    void settle();
 
 private:
     struct Row {
@@ -57,6 +58,9 @@ private:
     QVariantMap m_msg;
     // False until the first show, which makes the rows whatever msg holds.
     bool m_built;
+    // The tap being settled: the option a row tap chose, and whether it landed on a count.
+    int m_vote;
+    bool m_who;
     QList<Row> m_rows;
 };
 

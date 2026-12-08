@@ -11,6 +11,8 @@
 #include <bb/cascades/UIPalette>
 #include <bb/cascades/VerticalAlignment>
 
+#include <QTimer>
+
 #include "CardStyle.h"
 
 using namespace bb::cascades;
@@ -19,6 +21,8 @@ PollBubble::PollBubble(ListView *list)
     : m_list(list)
     , m_ui(list->ui())
     , m_built(false)
+    , m_vote(-1)
+    , m_who(false)
 {
     setTopMargin(0);
     setBottomMargin(0);
@@ -69,15 +73,16 @@ void PollBubble::makeRow(int index, const QVariantMap &option)
     Container *line = new Container();
     line->setLayout(Card::across());
 
-    // The mark and the name vote; the count beside them, not inside, has its own tap:
-    // nested, a tap on the count could reach both handlers.
+    // The whole row votes, the bar too (the mark and the name alone were too small to hit; Tengram
+    // 4540f83). A tap on the count reaches this handler too: settle() leaves it to the count's.
+    TapHandler *vote = new TapHandler(r.row);
+    vote->setProperty("index", index);
+    r.row->addGestureHandler(vote);
+    connect(vote, SIGNAL(tapped(bb::cascades::TapEvent *)), this, SLOT(onChoose()));
+
     Container *choice = new Container();
     Card::quota(choice, 1);
     choice->setLayout(Card::across());
-    TapHandler *vote = new TapHandler(choice);
-    vote->setProperty("index", index);
-    choice->addGestureHandler(vote);
-    connect(vote, SIGNAL(tapped(bb::cascades::TapEvent *)), this, SLOT(onChoose()));
 
     // From the phone's fallback font (DejaVu Sans), as ✕ ▲ ▼ are, so not the emoji style:
     // its font has ☑ as a colour emoji.
@@ -160,7 +165,8 @@ void PollBubble::restyle()
     const UIPalette *palette = m_ui->palette();
     for (int i = 0; i < m_rows.size(); i++) {
         const Row &r = m_rows.at(i);
-        r.row->setTopPadding(Card::du(m_ui, 1 * scale));
+        r.row->setTopPadding(Card::du(m_ui, 1.5 * scale));
+        r.row->setBottomPadding(Card::du(m_ui, 1 * scale));
 
         TextStyleDefinition *mark = r.mark->textStyle();
         mark->setBase(SystemDefaults::TextStyles::bodyText());
@@ -219,13 +225,26 @@ void PollBubble::choose(int i)
     Card::call(m_list, "vote", m_msg.value("id"), next);
 }
 
+// A tap on a count reaches its handler and the row's, in no documented order and with no target to
+// tell them apart: both note the tap and settle() decides once both have run.
 void PollBubble::onChoose()
 {
-    choose(sender()->property("index").toInt());
+    m_vote = sender()->property("index").toInt();
+    QTimer::singleShot(0, this, SLOT(settle()));
+}
+
+void PollBubble::settle()
+{
+    if (m_vote >= 0 && !m_who)
+        choose(m_vote);
+    m_vote = -1;
+    m_who = false;
 }
 
 void PollBubble::onWho()
 {
+    m_who = true;
+    QTimer::singleShot(0, this, SLOT(settle()));
     const QVariantList options = m_msg.value("options").toList();
     const int i = sender()->property("index").toInt();
     if (i < 0 || i >= options.size())
