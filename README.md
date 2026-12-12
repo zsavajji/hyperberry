@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-25D366">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.1-25D366">
   <img alt="Platform" src="https://img.shields.io/badge/platform-BlackBerry%2010.3-222222">
   <img alt="UI" src="https://img.shields.io/badge/UI-Cascades%20%2F%20Qt%204.8-41CD52">
   <img alt="Engine" src="https://img.shields.io/badge/engine-Go-00ADD8">
@@ -62,6 +62,7 @@ an Active Frame, the action bar, keyboard shortcuts.
 
 **BlackBerry 10 integration**
 - A Hub account, with one item per chat
+- A tap on a chat in the Hub opens it inside the Hub, with the whole chat: no switch to the app
 - Messages keep arriving after you close the app, and the engine starts at boot
 - Active Frame with the unread chats
 - Light and dark themes, text size, "Enter sends", notification preview

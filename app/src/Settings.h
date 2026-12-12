@@ -104,6 +104,8 @@ public:
     static int stickerPlayMode() { return s_stickerPlay; }
     // main.qml: true while a page other than a chat is on top, so the animated stickers stop drawing.
     Q_INVOKABLE void coverStickers(bool covered);
+    // The Hub card: a pooled process outlives changes made in the app, so each open reads the file again.
+    Q_INVOKABLE void reload();
     Q_INVOKABLE QString cacheSize();
     Q_INVOKABLE QString clearCache();
 

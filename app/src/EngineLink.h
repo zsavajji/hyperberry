@@ -52,11 +52,16 @@ public:
     // As last read from engine.json (0 and "" before); the call links say hello with them.
     int port() const { return m_port; }
     QString token() const { return m_token; }
-    // Whether the app is on screen full size; thumbnail and invisible both mean false.
+    // Whether the app is on screen full size; thumbnail and invisible both mean false. A Hub card counts only while shown.
     bool fullscreen() const;
     QString openChat() const;
     // The chat page on screen, "" for none. Sends ui.state.
     void setOpenChat(const QString &jid);
+
+    // This process is the Hub card, not the app (before start()): it is on screen only once invoked, and ui.state says ui "card".
+    void setHubCard();
+    // The Hub card was invoked (true) or pooled (false).
+    void setHubCardShown(bool on);
 
     // Call once, from main().
     void start();
@@ -118,6 +123,7 @@ private:
     void setLink(const QVariantMap &link);
     void setConn(const QString &conn);
     void setFullscreen(bool on);
+    void applyFullscreen();
     void sendUiState();
 
     QTcpSocket m_socket;
@@ -138,7 +144,11 @@ private:
     bool m_linked;
     QVariantMap m_failure;
     QVariantMap m_call;
+    // m_window: what Application's fullscreen, thumbnail and invisible last said; m_fullscreen is the effective value.
     bool m_fullscreen;
+    bool m_window;
+    bool m_hubCard;
+    bool m_shown;
     QString m_openChat;
 };
 

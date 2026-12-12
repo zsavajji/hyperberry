@@ -2,6 +2,7 @@
 #include <bb/cascades/Application>
 #include <bb/cascades/QmlDocument>
 #include <bb/platform/NotificationDefaultApplicationSettings>
+#include <bb/system/ApplicationStartupMode>
 #include <bb/system/LocaleHandler>
 #include <QDir>
 #include <QFile>
@@ -35,6 +36,7 @@
 #include "ContactPicker.h"
 #include "EmojiModel.h"
 #include "EngineLink.h"
+#include "HubCard.h"
 #include "Invites.h"
 #include "MapChooser.h"
 #include "MediaOpener.h"
@@ -142,28 +144,40 @@ Q_DECL_EXPORT int main(int argc, char **argv)
         app.installTranslator(&translator);
     EngineLink engine(&app);
     engine.setLanguage(language); // before engine.start(): the hello sends it
+    // The Hub's chat card is this UI's entry point started a second time, beside or instead of the app.
+    const bool asHubCard = engine.invoker()->startupMode() == bb::system::ApplicationStartupMode::InvokeCard;
+    qDebug("started as %s", asHubCard ? "a card" : "an app");
+    if (asHubCard)
+        engine.setHubCard();
+    app.setMenuEnabled(!asHubCard); // a card has no application menu
     // Nothing else starts the engine. First of all, so it comes up while the models and the QML load.
     engine.start();
-    Outbox outbox(&engine, &app);
-    ContactBook book(&engine, &app);
+    Outbox outbox(&engine, &app, !asHubCard);
+    // The address book is the app's to read and send.
+    ContactBook *book = asHubCard ? 0 : new ContactBook(&engine, &app);
     ChatListModel chats(&engine, &outbox, ChatListModel::Chats, &app);
     ChatListModel archivedChats(&engine, &outbox, ChatListModel::Archived, &app);
     ChatListModel channelChats(&engine, &outbox, ChatListModel::Channels, &app);
     CallsModel callList(&engine, &app);
     StoriesModel storyList(&engine, &outbox, &app);
-    CallAudio callAudio(&engine, &app);
-    CallVideo callVideo(&engine, &app);
+    // A call's audio and video links have one owner, the app.
+    CallAudio *callAudio = 0;
+    CallVideo *callVideo = 0;
     Proximity proximity(&app);
     // One for the run: the picker's table is built once, not per chat.
     EmojiModel emojis(&app);
     QrImage qr(&app);
     Settings settings(&engine, &app);
     MemoryPatch memPatch(&app);
-    // The camera's size and aspect follow the settings, also during a call.
-    callVideo.setQuality(settings.videoQuality());
-    QObject::connect(&settings, SIGNAL(videoQualityChanged(int)), &callVideo, SLOT(setQuality(int)));
-    callVideo.setCrop(settings.cameraCrop());
-    QObject::connect(&settings, SIGNAL(cameraCropChanged(bool)), &callVideo, SLOT(setCrop(bool)));
+    if (!asHubCard) {
+        callAudio = new CallAudio(&engine, &app);
+        callVideo = new CallVideo(&engine, &app);
+        // The camera's size and aspect follow the settings, also during a call.
+        callVideo->setQuality(settings.videoQuality());
+        QObject::connect(&settings, SIGNAL(videoQualityChanged(int)), callVideo, SLOT(setQuality(int)));
+        callVideo->setCrop(settings.cameraCrop());
+        QObject::connect(&settings, SIGNAL(cameraCropChanged(bool)), callVideo, SLOT(setCrop(bool)));
+    }
     // BB10 starts instant previews and the LED off: both on by default. apply() leaves alone what was
     // changed in Settings -> Notifications.
     bb::platform::NotificationDefaultApplicationSettings notifyDefaults;
@@ -171,6 +185,8 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     notifyDefaults.setLed(bb::platform::NotificationPolicy::Allow);
     if (notifyDefaults.apply() != bb::platform::NotificationSettingsError::None)
         qWarning() << "notification defaults refused";
+    // Before OpenRequests, so an invocation shows the card (ui.state) before it opens the chat, as the app is fullscreen before its page.
+    HubCard *hubCard = asHubCard ? new HubCard(&engine, &app) : 0;
     OpenRequests openRequests(engine.invoker(), &app);
     Invites invites(&engine, &app);
 
@@ -185,8 +201,9 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     qmlRegisterType<MessageCards>("hyperberry", 1, 0, "MessageCards");
     qmlRegisterType<Profile>("hyperberry", 1, 0, "Profile");
     qmlRegisterType<StickerGrid>("hyperberry", 1, 0, "StickerGrid");
-    QmlDocument *document = QmlDocument::create("asset:///main.qml").parent(&app);
-    if (!loaded(document, "main.qml"))
+    const char *rootQml = asHubCard ? "HubChat.qml" : "main.qml";
+    QmlDocument *document = QmlDocument::create(QString("asset:///") + rootQml).parent(&app);
+    if (!loaded(document, rootQml))
         return 1;
     document->setContextProperty("engine", &engine);
     document->setContextProperty("outbox", &outbox);
@@ -195,10 +212,14 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     document->setContextProperty("channelChats", &channelChats);
     document->setContextProperty("callList", &callList);
     document->setContextProperty("storyList", &storyList);
-    document->setContextProperty("callAudio", &callAudio);
+    if (asHubCard)
+        document->setContextProperty("hubCard", hubCard);
+    else {
+        document->setContextProperty("callAudio", callAudio);
+        document->setContextProperty("callVideo", callVideo);
+    }
     // About shows it where a profile shows the number: versionNumber.buildId, from the .bar.
     document->documentContext()->setContextProperty("appVersion", bb::ApplicationInfo().version());
-    document->setContextProperty("callVideo", &callVideo);
     // The call screen's px(): its 720 px stage scaled to the screen's width.
     document->documentContext()->setContextProperty("screenWidth", bb::device::DisplayInfo().pixelSize().width());
     // How far a tall screen (the Z10's 1280) runs above that stage: the caller's picture fills it.
@@ -230,6 +251,13 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     const bool slow = sceneAt > SlowStartMs;
     if (slow)
         qDebug("ui: a slow start, the contact book waits %d s", SlowBookWaitMs / 1000);
-    book.readAfter(slow ? SlowBookWaitMs : 2000);
-    return Application::exec();
+    if (book)
+        book->readAfter(slow ? SlowBookWaitMs : 2000);
+    const int status = Application::exec();
+    // As the stack objects they were: gone before the engine link they use.
+    delete hubCard;
+    delete callVideo;
+    delete callAudio;
+    delete book;
+    return status;
 }

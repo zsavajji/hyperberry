@@ -12,7 +12,7 @@ TitleBar {
     property int members: 0
     // A call button for a person's chat, not our own, and for a group of 3 or more (a group of two has no call). The user part of our JID
     // (before ':' and '@') against the chat's.
-    property bool canCall: !!bar.chat && engine.linked
+    property bool canCall: !nav.inHub && !!bar.chat && engine.linked
         && ((bar.chat.kind == 0 && String(engine.link.me || "").split("@")[0].split(":")[0] != bar.chat.jid.split("@")[0])
             || (bar.chat.kind == 1 && bar.members >= 3))
     signal tapped

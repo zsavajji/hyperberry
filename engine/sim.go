@@ -324,8 +324,9 @@ func (s *Sim) handleUIState(req json.RawMessage) (any, error) {
 	var r struct {
 		Fullscreen bool
 		OpenChat   string
+		UI         string
 	}
 	json.Unmarshal(req, &r)
-	s.store.ui.set(r.Fullscreen, r.OpenChat)
+	s.store.ui.set(r.UI, r.Fullscreen, r.OpenChat)
 	return s.handleLogged(req)
 }

@@ -12,6 +12,7 @@ package main
 #include <bb/pim/unified/unified_data_source.h>
 
 #define HB_MIME "application/vnd.zsavajji.hyperberry.chat"
+#define HB_CALL_MIME "application/vnd.zsavajji.hyperberry.call"
 
 // The connection to the Hub. Every hb_uds_* call is synchronous and comes from the notifier's
 // one thread.
@@ -106,7 +107,8 @@ static int hb_uds_item(long long account, int add, const char *source, const cha
 	uds_inbox_item_data_set_description(i, desc);
 	// The Hub is light, so a white glyph vanishes, and it tints nothing: yellow unread, grey read.
 	uds_inbox_item_data_set_icon(i, unread > 0 ? "hub_unread.png" : "hub_read.png");
-	uds_inbox_item_data_set_mime_type(i, HB_MIME);
+	// A chat item opens the Hub card, a call item opens the app (the call screen): bar-descriptor.xml has a target per type.
+	uds_inbox_item_data_set_mime_type(i, strncmp(source, "call_", 5) == 0 ? HB_CALL_MIME : HB_MIME);
 	uds_inbox_item_data_set_unread_count(i, unread);
 	uds_inbox_item_data_set_total_count(i, 1);
 	uds_inbox_item_data_set_timestamp(i, ts);

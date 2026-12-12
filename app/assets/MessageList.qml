@@ -8,6 +8,7 @@ ListView {
     property string jid
     property variant opener
     property variant voice
+    property alias scrollHandler: scrollState
     signal replyRequested()
     signal editRequested(variant msg)
     signal translateRequested(variant msg)
@@ -156,7 +157,11 @@ ListView {
     // 0 until bytes arrive; the text reads "1.2 MB / 23 MB".
     property real mediaProgress: list.opener ? list.opener.progress : 0
     property string mediaProgressText: list.opener ? list.opener.progressText : ""
-    property variant joiner: invites // for the cards, which see no context objects
+    // For the cards, which see no context objects. In the Hub card an invite opens the app instead (openApp).
+    property variant joiner: nav.inHub ? null : invites
+    function openApp() {
+        nav.openInApp()
+    }
     function openMedia(msg) {
         if (msg.media == "location") {
             maps.choose(msg.lat, msg.lon, msg.place)

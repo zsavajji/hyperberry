@@ -25,35 +25,58 @@ var (
 	hubRemoveFn  = udsRemove
 )
 
-// uiState is what the UI last said with ui.state: the chat on screen while fullscreen doesn't alert.
+// uiState is what each UI last said with ui.state ("" is the app, "card" the Hub card): a chat on
+// screen in any fullscreen UI doesn't alert.
 type uiState struct {
-	mu         sync.Mutex
+	mu    sync.Mutex
+	slots map[string]uiSlot
+}
+
+type uiSlot struct {
 	fullscreen bool
 	open       string
 }
 
-func (u *uiState) set(fullscreen bool, open string) {
+func (u *uiState) set(ui string, fullscreen bool, open string) {
 	u.mu.Lock()
-	u.fullscreen, u.open = fullscreen, open
+	if u.slots == nil {
+		u.slots = map[string]uiSlot{}
+	}
+	u.slots[ui] = uiSlot{fullscreen, open}
 	u.mu.Unlock()
 }
 
 func (u *uiState) seen(chat string) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.fullscreen && u.open == chat
+	for _, v := range u.slots {
+		if v.fullscreen && v.open == chat {
+			return true
+		}
+	}
+	return false
 }
 
 func (u *uiState) shown() bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.fullscreen
+	for _, v := range u.slots {
+		if v.fullscreen {
+			return true
+		}
+	}
+	return false
 }
 
 func (u *uiState) openChat() string {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	return u.open
+	for _, v := range u.slots {
+		if v.fullscreen && v.open != "" {
+			return v.open
+		}
+	}
+	return ""
 }
 
 // note: add lets the item be created, else only an existing one changes; gone removes the item and

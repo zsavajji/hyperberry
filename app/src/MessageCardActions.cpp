@@ -211,6 +211,8 @@ void MessageCard::onJoin()
     Invites *invites = joiner();
     if (invites)
         invites->openCard(str("invite"), str("id"), str("text").split("\n").first());
+    else
+        Card::call(m_list, "openApp"); // the Hub card has no invites: the app joins
 }
 
 void MessageCard::onLink(ActiveTextTriggeredEvent *event)

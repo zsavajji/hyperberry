@@ -17,7 +17,9 @@ class Outbox : public QObject
 {
     Q_OBJECT
 public:
-    Outbox(EngineLink *engine, QObject *parent = 0);
+    // persist false: memory only. The Hub card is a second UI process; outbox.json and the outbox/ folder are the app's.
+    // ponytail: a file the card copies to outbox/<id>/ while the engine is down can be swept by an app that starts meanwhile; give the card its own folder if that ever bites.
+    Outbox(EngineLink *engine, QObject *parent = 0, bool persist = true);
 
     // The messages.kind and text the engine's row will have. A forward's are its source's (kind 0 and "" when not in chats.db).
     static void row(const QVariantMap &entry, int *kind, QString *text);
@@ -52,6 +54,7 @@ private:
     void startCopy(const QString &id, const QString &from);
 
     EngineLink *m_engine;
+    bool m_persist;
     QVariantList m_entries;
     QHash<QString, QString> m_sent; // request id -> entry id
     QHash<QString, QString> m_copying; // entry id -> the copy's path

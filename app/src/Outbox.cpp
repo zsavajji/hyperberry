@@ -21,9 +21,10 @@ using namespace bb::data;
 static QString outboxFile() { return QDir::homePath() + "/outbox.json"; }
 static void sweepOrphans(QStringList entries, QDateTime started);
 
-Outbox::Outbox(EngineLink *engine, QObject *parent)
+Outbox::Outbox(EngineLink *engine, QObject *parent, bool persist)
     : QObject(parent)
     , m_engine(engine)
+    , m_persist(persist)
 {
     connect(engine, SIGNAL(connectedChanged()), this, SLOT(flush()));
     connect(engine, SIGNAL(replied(QString, QString, QVariant)), this, SLOT(onReplied(QString, QString, QVariant)));
@@ -31,7 +32,7 @@ Outbox::Outbox(EngineLink *engine, QObject *parent)
     connect(engine, SIGNAL(linkedChanged()), this, SLOT(onLinked()));
     const QDateTime started = QDateTime::currentDateTime();
     QFile file(outboxFile());
-    if (file.open(QIODevice::ReadOnly)) {
+    if (persist && file.open(QIODevice::ReadOnly)) {
         JsonDataAccess json;
         const QVariant doc = json.loadFromBuffer(file.readAll());
         if (!json.hasError() && doc.type() == QVariant::List)
@@ -48,7 +49,8 @@ Outbox::Outbox(EngineLink *engine, QObject *parent)
             && !from.startsWith(QDir::homePath() + "/outbox/"))
             startCopy(entry["id"].toString(), from);
     }
-    QtConcurrent::run(sweepOrphans, ids, started);
+    if (persist)
+        QtConcurrent::run(sweepOrphans, ids, started);
 }
 
 // Must match the engine's sendKind: photo 1, video 2, audio file 8, document 4; `file` makes a document of any.
@@ -299,6 +301,8 @@ QVariantList Outbox::entries(const QString &chat) const
 // Written whole to outbox.json.tmp and renamed over the file, so a kill in the middle leaves the old one.
 void Outbox::save() const
 {
+    if (!m_persist)
+        return;
     QByteArray buf;
     JsonDataAccess json;
     json.saveToBuffer(wholeNumbers(m_entries), &buf);
