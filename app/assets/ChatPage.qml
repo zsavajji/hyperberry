@@ -405,6 +405,14 @@ Page {
                     model: ctl.messages
                     placing: list.listHidden
                 }
+                // Entry 0 is the newest, and the first visible item is the lowest on screen. Not while the list is out of sight.
+                // ponytail: two screens are counted in entries (about 6 a square screen, 12 a tall one), not pixels; measure
+                // pixels if a run of tall photos shows the button too soon.
+                JumpButton {
+                    visible: !list.listHidden && list.scrollHandler.firstVisibleItem.length > 0
+                             && list.scrollHandler.firstVisibleItem[0] > (screenHeight > screenWidth ? 24 : 12)
+                    onTapped: list.scrollToPosition(ScrollPosition.Beginning, ScrollAnimation.Default)
+                }
             }
             Container {
                 id: reactSlot

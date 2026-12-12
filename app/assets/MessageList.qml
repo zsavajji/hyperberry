@@ -8,6 +8,7 @@ ListView {
     property string jid
     property variant opener
     property variant voice
+    property alias scrollHandler: scrollState
     signal replyRequested()
     signal editRequested(variant msg)
     signal translateRequested(variant msg)
