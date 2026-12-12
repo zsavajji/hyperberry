@@ -7,6 +7,9 @@
 
 // At the ear the call screen goes black and takes no touch. Holders are counted; while held the screen
 // also stays awake, as an idle lock would minimise the app and drop the audio. UI thread, where BPS delivers.
+// The black cover the pages draw at the ear blocks touches inside the page only. guard() turns on the system's Screen Input
+// Guard, which switches the display and the touchscreen off when a face is near, and not when the phone lies face up. The
+// cover stays for when the guard doesn't act.
 class Proximity : public QObject, public bb::AbstractBpsEventHandler
 {
     Q_OBJECT
@@ -21,9 +24,13 @@ public:
     // Twice by one holder counts once. No default argument: moc's per-arity clones are a Qt 4 trap.
     Q_INVOKABLE void acquire(QObject *holder);
     Q_INVOKABLE void release(QObject *holder);
-    // An audio_manager handle routed to the handset, kept for the app's run, for a MediaPlayer's
-    // audioManagerHandle; 0 if audio_manager refused.
+    // The Screen Input Guard, on while any holder asks: a page asks while the ear is where its sound goes (a voice note
+    // playing, a call not on the speaker, Settings' ear sensor on). A destroyed holder stops asking.
+    Q_INVOKABLE void guard(QObject *holder, bool on);
+    // An audio_manager handle routed to the handset, for a MediaPlayer's audioManagerHandle at the ear; 0 if audio_manager
+    // refused. While it exists the phone's sound goes to the handset: dropEar() frees it once the player is back on its own.
     Q_INVOKABLE unsigned int earHandle();
+    Q_INVOKABLE void dropEar();
 
     void event(bps_event_t *event);
 
@@ -32,6 +39,7 @@ signals:
 
 private slots:
     void holderGone(QObject *holder);
+    void guardGone(QObject *holder);
 
 private:
     void setNear(bool on);
@@ -39,7 +47,10 @@ private:
 
     int m_users;
     QSet<QObject *> m_holders;
-    bool m_near;
+    QSet<QObject *> m_guards;
+    bool m_near; // the sensor reads close, or the Screen Input Guard says a face is at the screen
+    bool m_sensorNear;
+    bool m_guardNear;
     unsigned int m_ear;
 };
 

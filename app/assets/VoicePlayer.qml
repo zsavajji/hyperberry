@@ -15,13 +15,37 @@ MediaPlayer {
     property bool paused: mediaState == MediaState.Paused
     property int posMs: Number(position) || 0
     property int durMs: Number(duration) || 0
-    // Playing now: the sensor's acquire/release follow this one flag, so they stay paired.
+    // Playing now.
     property bool held: playingId != "" && !paused
     // The handle may change while playing ("seamlessly", MediaPlayer.hpp); 0 is the default output.
     property bool atEar: held && proximity.near && settings.earSensor // off in Settings for a sensor that misreads
-    // Held by the player itself, so its destruction with the chat page releases it (Proximity).
-    onHeldChanged: held ? proximity.acquire(player) : proximity.release(player)
-    onAtEarChanged: audioManagerHandle = atEar ? proximity.earHandle() : 0
+    // The sensor is held while a note plays and, after it ends, for as long as the phone stays at the ear: let go at once, the
+    // screen came back under the cheek. The acquire and the release follow this one flag, so they stay paired; held by the
+    // player itself, so its destruction with the chat page releases it (Proximity).
+    property bool watching: false
+    property bool near: proximity.near
+    function watch() {
+        var want = held || (watching && proximity.near)
+        if (want != watching) {
+            watching = want
+            want ? proximity.acquire(player) : proximity.release(player)
+        }
+    }
+    onHeldChanged: watch()
+    onNearChanged: watch()
+    // At the ear, a note playing or just ended: the page covers itself in black (ChatPage).
+    property bool covered: watching && proximity.near && settings.earSensor
+    // The system's Screen Input Guard is on meanwhile: at the ear the display and the touchscreen go off, where the page's
+    // black cover stops only the touches inside the page.
+    property bool guarded: watching && settings.earSensor
+    onGuardedChanged: proximity.guard(player, guarded)
+    onAtEarChanged: {
+        audioManagerHandle = atEar ? proximity.earHandle() : 0
+        if (!atEar) {
+            proximity.dropEar()
+        }
+        console.log("voice: at the ear " + atEar + ", audio handle " + audioManagerHandle)
+    }
     // Anything but a failed download, which the bubble shows as retry.
     signal failed
     signal offline

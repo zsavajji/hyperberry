@@ -218,7 +218,8 @@ Page {
         onKeyPressed: page.typeKey(event)
     }
     property variant playerObj
-    property bool atEar: page.playerObj ? page.playerObj.atEar : false
+    // The phone is at the ear with a voice note playing, or just ended there (VoicePlayer.covered).
+    property bool atEar: page.playerObj ? page.playerObj.covered : false
     property variant searchObj
     property variant reactObj
     property variant translateObj
