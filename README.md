@@ -62,6 +62,7 @@ an Active Frame, the action bar, keyboard shortcuts.
 
 **BlackBerry 10 integration**
 - A Hub account, with one item per chat
+- A tap on a chat in the Hub opens it inside the Hub, with the whole chat: no switch to the app
 - Messages keep arriving after you close the app, and the engine starts at boot
 - Active Frame with the unread chats
 - Light and dark themes, text size, "Enter sends", notification preview

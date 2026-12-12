@@ -330,6 +330,22 @@ void Settings::setStickerPlay(int mode)
     emit stickerPlayChanged();
 }
 
+void Settings::reload()
+{
+    const int was = theme();
+    m_file.sync();
+    s_stickerPlay = stickerPlay();
+    if (theme() != was)
+        applyTheme(); // Dark too: the descriptor's default is only the start's
+    emit themeChanged();
+    emit enterSendsChanged();
+    emit textSizeChanged();
+    emit compactChanged();
+    emit darkGreyChanged();
+    emit earSensorChanged();
+    emit stickerPlayChanged();
+}
+
 void Settings::coverStickers(bool covered)
 {
     StickerPlayer::setCovered(covered);

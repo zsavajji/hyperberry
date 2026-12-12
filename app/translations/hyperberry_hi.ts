@@ -427,6 +427,10 @@
         <source>This service can&apos;t translate into this language</source>
         <translation>यह सेवा इस भाषा में अनुवाद नहीं कर सकती</translation>
     </message>
+    <message>
+        <source>Open in HyperBerry</source>
+        <translation>HyperBerry में खोलें</translation>
+    </message>
 </context>
 <context>
     <name>ChatRow</name>

@@ -25,7 +25,9 @@ void OpenRequests::invoked(const InvokeRequest &request)
             emit shared(path, text);
         return;
     }
-    if (request.action() != "bb.action.OPEN" && request.action() != "bb.action.VIEW")
+    // CHAT is the Hub card's "Open in HyperBerry".
+    if (request.action() != "bb.action.OPEN" && request.action() != "bb.action.VIEW"
+        && request.action() != "com.zsavajji.hyperberry.CHAT")
         return;
     const QString scheme = request.uri().scheme();
     if (scheme == "http" || scheme == "https" || scheme == "whatsapp") {

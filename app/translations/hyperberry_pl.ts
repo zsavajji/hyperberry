@@ -428,6 +428,10 @@
         <source>This service can&apos;t translate into this language</source>
         <translation>Ta usługa nie tłumaczy na ten język</translation>
     </message>
+    <message>
+        <source>Open in HyperBerry</source>
+        <translation>Otwórz w HyperBerry</translation>
+    </message>
 </context>
 <context>
     <name>ChatRow</name>

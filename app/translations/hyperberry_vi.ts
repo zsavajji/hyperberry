@@ -426,6 +426,10 @@
         <source>This service can&apos;t translate into this language</source>
         <translation>Dịch vụ này không dịch được sang ngôn ngữ này</translation>
     </message>
+    <message>
+        <source>Open in HyperBerry</source>
+        <translation>Mở trong HyperBerry</translation>
+    </message>
 </context>
 <context>
     <name>ChatRow</name>

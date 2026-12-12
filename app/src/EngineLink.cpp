@@ -26,6 +26,9 @@ EngineLink::EngineLink(QObject *parent)
     , m_connected(false)
     , m_conn("offline")
     , m_fullscreen(true) // the app opens fullscreen
+    , m_window(true)
+    , m_hubCard(false)
+    , m_shown(true)
 {
     // Qt 4.8's QElapsedTimer has no constructor: its garbage can read as "a START just went out" forever.
     m_invokedAt.invalidate();
@@ -56,6 +59,22 @@ QVariantMap EngineLink::call() const { return m_call; }
 bool EngineLink::fullscreen() const { return m_fullscreen; }
 QString EngineLink::openChat() const { return m_openChat; }
 
+void EngineLink::setHubCard()
+{
+    m_hubCard = true;
+    m_shown = false;
+    m_fullscreen = false;
+}
+
+// Whether a card's window gets the Application signals is undocumented: invoking it is what puts it on screen.
+void EngineLink::setHubCardShown(bool on)
+{
+    m_shown = on;
+    if (on)
+        m_window = true;
+    applyFullscreen();
+}
+
 void EngineLink::start()
 {
     // Each of these can fire twice for one change; setFullscreen acts only on a change.
@@ -80,6 +99,13 @@ void EngineLink::onNotFullscreen() { setFullscreen(false); }
 
 void EngineLink::setFullscreen(bool on)
 {
+    m_window = on;
+    applyFullscreen();
+}
+
+void EngineLink::applyFullscreen()
+{
+    const bool on = m_window && (!m_hubCard || m_shown);
     if (on == m_fullscreen)
         return;
     m_fullscreen = on;
@@ -103,6 +129,8 @@ void EngineLink::sendUiState()
         return;
     QVariantMap args;
     args["fullscreen"] = m_fullscreen;
+    if (m_hubCard)
+        args["ui"] = "card"; // the engine keeps one state per UI
     args["openChat"] = m_fullscreen ? m_openChat : QString();
     request("ui.state", args);
 }

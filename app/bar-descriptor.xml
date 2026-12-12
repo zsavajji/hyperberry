@@ -78,15 +78,33 @@
             <property var="uris" value="data://,pim:"/>
         </filter>
     </invoke-target>
-    <!-- The UI, opened by a tap on a chat's item in the Hub. Without the pim: uri a tap matches nothing. -->
-    <invoke-target id="com.zsavajji.hyperberry">
-        <invoke-target-type>application</invoke-target-type>
+    <!-- A tap on a chat's item in the Hub opens the chat as a card inside the Hub (HubCard.cpp, HubChat.qml): the UI's entry point in a
+         second process, as stock BBM's sys.bbm.chathandler. Without the pim: uri a tap matches nothing. -->
+    <invoke-target id="com.zsavajji.hyperberry.card">
+        <invoke-target-type>card.previewer</invoke-target-type>
         <entry-point-id>HyperBerry</entry-point-id>
         <filter>
             <action>bb.action.OPEN</action>
             <action>bb.action.VIEW</action>
             <mime-type>application/vnd.zsavajji.hyperberry.chat</mime-type>
             <property var="uris" value="pim:"/>
+        </filter>
+    </invoke-target>
+    <invoke-target id="com.zsavajji.hyperberry">
+        <invoke-target-type>application</invoke-target-type>
+        <entry-point-id>HyperBerry</entry-point-id>
+        <!-- A ringing call's item in the Hub opens the app, where the call screen is. -->
+        <filter>
+            <action>bb.action.OPEN</action>
+            <action>bb.action.VIEW</action>
+            <mime-type>application/vnd.zsavajji.hyperberry.call</mime-type>
+            <property var="uris" value="pim:"/>
+        </filter>
+        <!-- The Hub card's "Open in HyperBerry": a bound invoke, the item id as data. -->
+        <filter>
+            <action>com.zsavajji.hyperberry.CHAT</action>
+            <mime-type>application/vnd.zsavajji.hyperberry.chat</mime-type>
+            <property var="uris" value="data://local"/>
         </filter>
         <!-- The phone's Share menu: a file of any type, or a text. -->
         <filter>

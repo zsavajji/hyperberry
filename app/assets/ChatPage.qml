@@ -48,7 +48,8 @@ Page {
     onChatChanged: {
         ctl.open(chat)
         list.opened()
-        if (chat.kind != 2) addAction(infoAction, ActionBarPlacement.InOverflow)
+        if (nav.inHub) addAction(appAction, ActionBarPlacement.InOverflow)
+        else if (chat.kind != 2) addAction(infoAction, ActionBarPlacement.InOverflow)
         if (chat.kind <= 1) addAction(pollAction, ActionBarPlacement.InOverflow)
         ctl.messages.itemAdded.connect(list.added)
         ctl.messages.newestComing.connect(list.coming)
@@ -75,6 +76,13 @@ Page {
             title: !page.chat ? "" : page.chat.kind == 0 ? qsTr("Contact info") : page.chat.kind == 3 ? qsTr("Channel info") : qsTr("Group info")
             chat: page.chat
             chatCtl: ctl
+        },
+        // The Hub card's way to the full app; added from JS like infoAction, which it replaces there.
+        ActionItem {
+            id: appAction
+            title: qsTr("Open in HyperBerry")
+            imageSource: "asset:///images/message.png"
+            onTriggered: nav.openInApp()
         },
         ComponentDefinition {
             id: pickerDef
@@ -323,11 +331,16 @@ Page {
         chat: page.chat
         status: ctl.messages && ctl.messages.translating ? qsTr("Translating…") : ctl.status
         members: ctl.groupInfo.participants ? ctl.groupInfo.participants.length : 0
-        onTapped: infoAction.showInfo()
+        onTapped: nav.inHub ? nav.openInApp() : infoAction.showInfo()
         // Only while this page is on top: a second tap during the slide out popped the chat list too, the last page, and left the app black.
         onBack: {
             if (nav.top == page) {
-                nav.pop()
+                // In the Hub card the chat is the pane's only page: Back closes the card.
+                if (nav.inHub && nav.count() == 1) {
+                    nav.closeHubCard()
+                } else {
+                    nav.pop()
+                }
             }
         }
         onGroupCall: page.pickGroupCall()
@@ -389,7 +402,13 @@ Page {
                             page.translateDialog().ask(msg)
                         }
                     }
-                    onPersonRequested: infoAction.showPerson(person, name)
+                    onPersonRequested: {
+                        if (nav.inHub) {
+                            nav.openInApp()
+                        } else {
+                            infoAction.showPerson(person, name)
+                        }
+                    }
                     onReactRequested: page.reactBar().open(msg)
                     onReactionsRequested: page.reactBar().who(id)
                     onVotersRequested: page.reactBar().say(text)
