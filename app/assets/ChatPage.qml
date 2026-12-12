@@ -9,6 +9,19 @@ Page {
     property variant composer: input.composer
     // openActionMenu() still opens the menu with the action bar hidden.
     actionBarVisibility: ChromeVisibility.Hidden
+    paneProperties: NavigationPaneProperties {
+        // The Classic's Back key, as Tengram's e3620bb: what the title bar's arrow does, and an open emoji picker closes first. In the
+        // Hub card a cold open puts this page over the light one and then removes that, and the pane's own back would pop it to black.
+        backButton: ActionItem {
+            onTriggered: {
+                if (input.picking) {
+                    input.picking = false
+                } else {
+                    nav.backFrom(page)
+                }
+            }
+        }
+    }
     property string failedCmd: engine.failure.cmd || ""
     onFailedCmdChanged: {
         if (failedCmd == "msg.delete") {
@@ -333,17 +346,7 @@ Page {
         status: ctl.messages && ctl.messages.translating ? qsTr("Translating…") : ctl.status
         members: ctl.groupInfo.participants ? ctl.groupInfo.participants.length : 0
         onTapped: nav.inHub ? nav.openInApp() : infoAction.showInfo()
-        // Only while this page is on top: a second tap during the slide out popped the chat list too, the last page, and left the app black.
-        onBack: {
-            if (nav.top == page) {
-                // In the Hub card the chat is the pane's only page: Back closes the card.
-                if (nav.inHub && nav.count() == 1) {
-                    nav.closeHubCard()
-                } else {
-                    nav.pop()
-                }
-            }
-        }
+        onBack: nav.backFrom(page)
         onGroupCall: page.pickGroupCall()
     }
     function pickGroupCall() {

@@ -68,6 +68,19 @@ NavigationPane {
         }
     }
 
+    // A page's back, only while that page is on top: a second tap during the slide out popped the chat list too, the last page, and
+    // left the app black. In the Hub card the first page has nothing under it: Back closes the card.
+    function backFrom(page) {
+        if (nav.top != page) {
+            return
+        }
+        if (nav.inHub && nav.count() == 1) {
+            nav.closeHubCard()
+        } else {
+            nav.pop()
+        }
+    }
+
     function sharePicker() {
         return shareDef.createObject()
     }
