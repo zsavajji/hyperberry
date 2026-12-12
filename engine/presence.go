@@ -115,14 +115,15 @@ func (s *Session) handleUIState(req json.RawMessage) (any, error) {
 	var r struct {
 		Fullscreen bool
 		OpenChat   string
+		UI         string
 	}
 	json.Unmarshal(req, &r)
 	cli := s.client()
 	if cli.Store.ID == nil {
 		return nil, &Error{"unlinked", "link this device first"}
 	}
-	s.store.ui.set(r.Fullscreen, r.OpenChat)
-	return nil, sendPresence(cli, r.Fullscreen)
+	s.store.ui.set(r.UI, r.Fullscreen, r.OpenChat)
+	return nil, sendPresence(cli, s.store.ui.shown())
 }
 
 // A new connection starts with none, so Connected sends it again: ui.state fails with no network,

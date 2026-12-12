@@ -12,7 +12,7 @@ import (
 	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
-// The item MIME and the actions are repeated in hub_qnx.go's C and in bar-descriptor.xml: keep them in step.
+// The item MIMEs (chat and call) and the actions are repeated in hub_qnx.go's C and in bar-descriptor.xml: keep them in step.
 const (
 	hubAccount    = 1212305497 // "HBRY"
 	hubMarkRead   = "com.zsavajji.hyperberry.MARKREAD"
