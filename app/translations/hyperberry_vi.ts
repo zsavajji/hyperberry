@@ -3127,4 +3127,27 @@ Sau khi cài, HyperBerry sẽ đóng một lần: hãy mở lại.</translation>
         <translation>Gần đây</translation>
     </message>
 </context>
+<context>
+    <name>TextMenu</name>
+    <message>
+        <source>Bold</source>
+        <translation>Đậm</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Nghiêng</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Định dạng</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Gạch ngang</translation>
+    </message>
+    <message>
+        <source>Monospace</source>
+        <translation>Đơn cách</translation>
+    </message>
+</context>
 </TS>

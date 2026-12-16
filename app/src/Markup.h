@@ -2,8 +2,9 @@
 #define MARKUP_H
 
 #include <QString>
+#include <QStringList>
 
-// WhatsApp's text styles as the rich text a Label shows: *bold*, _italic_, ~strike~, `mono` and ```block```. Only QString,
+// WhatsApp's text styles as the rich text a Label shows: *bold*, _italic_, ~strike~, `mono` and ```block```. Only QtCore,
 // so a host-side test builds it.
 namespace Markup {
 inline QString escaped(QString s)
@@ -67,6 +68,20 @@ inline QString html(const QString &s)
     bool styled = false;
     const QString out = span(s, 0, s.size(), styled);
     return styled ? out : QString();
+}
+
+// The text in a style's marks, as the composer sends it: a pair a line, a span not crossing one, with the spaces at its ends left
+// outside (closing()'s rule). A ``` block takes the whole text in one pair.
+inline QString marked(const QString &s, const QString &mark)
+{
+    const QStringList lines = mark.size() == 3 ? QStringList(s) : s.split('\n');
+    QStringList out;
+    for (int i = 0; i < lines.size(); ++i) {
+        const QString line = lines.at(i), core = line.trimmed();
+        const int at = line.indexOf(core);
+        out << (core.isEmpty() ? line : line.left(at) + mark + core + mark + line.mid(at + core.size()));
+    }
+    return out.join("\n");
 }
 
 } // namespace Markup

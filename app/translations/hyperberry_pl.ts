@@ -3133,4 +3133,27 @@ Po instalacji HyperBerry zamknie się raz: otwórz go ponownie.</translation>
         <translation>Ostatnie</translation>
     </message>
 </context>
+<context>
+    <name>TextMenu</name>
+    <message>
+        <source>Bold</source>
+        <translation>Pogrubienie</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Kursywa</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Formatowanie</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Przekreślenie</translation>
+    </message>
+    <message>
+        <source>Monospace</source>
+        <translation>Stała szerokość</translation>
+    </message>
+</context>
 </TS>

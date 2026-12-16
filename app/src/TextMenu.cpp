@@ -1,10 +1,12 @@
 #include "TextMenu.h"
 
-#include <bb/PpsObject>
+#include "Markup.h"
+
 #include <bb/cascades/TextEditor>
 #include <QDir>
 #include <QFileInfo>
 #include <QMetaObject>
+#include <QStringList>
 #include <QtDebug>
 
 #include <cerrno>
@@ -15,6 +17,22 @@
 #include <sys/mman.h>
 
 using namespace bb::cascades;
+
+struct Style {
+    const char *icon;
+    const char *label;
+    const char *mark;
+};
+// Cascades' popup gets the first three, the Format popup the rest.
+static const int Format = 2;
+static const int Styles = 5;
+static const Style styles[Styles] = {
+    { "text_bold", QT_TRANSLATE_NOOP("TextMenu", "Bold"), "*" },
+    { "text_italic", QT_TRANSLATE_NOOP("TextMenu", "Italic"), "_" },
+    { "text_format", QT_TRANSLATE_NOOP("TextMenu", "Format"), "" },
+    { "text_strike", QT_TRANSLATE_NOOP("TextMenu", "Strikethrough"), "~" },
+    { "text_mono", QT_TRANSLATE_NOOP("TextMenu", "Monospace"), "```" },
+};
 
 static TextMenu *menu = 0;
 
@@ -85,9 +103,44 @@ static int hookLibrary(const ::dl_phdr_info *object, size_t, void *data)
     return 1;
 }
 
-TextMenu::TextMenu(QObject *parent)
-    : QObject(parent), m_index(-1)
+// styles[from, to) as the popup's items. The dialog service draws the icons: the real path under /apps, not the one through our sandbox.
+static QByteArray itemsJson(int from, int to)
 {
+    const QString images = QFileInfo(QDir::currentPath() + "/app/native/assets/images").canonicalFilePath();
+    QStringList items;
+    for (int i = from; i < to; ++i)
+        items << QString("{\"icon\":\"file://%1/%2.png\",\"label\":\"%3\"}").arg(images, styles[i].icon, TextMenu::tr(styles[i].label));
+    return items.join(",").toUtf8();
+}
+
+// Where the items of a request start and end, between the brackets: msg::show\nid::cascadestsm1\ndat:json:{"className":
+// "TextSelectionMenu","desc_obj":{"items":["cut","copy"], "areaX":1, ...
+static bool findItems(const QByteArray &message, int &start, int &end)
+{
+    start = message.indexOf("\"items\":[");
+    if (start < 0)
+        return false;
+    start += 9;
+    end = message.indexOf(']', start);
+    return end >= 0;
+}
+
+// The tapped item's index in a popup's reply, -1 for none (a tap outside).
+static int chosen(const QVariantMap &answer)
+{
+    const QVariantList indices = answer.value("selectedIndices").toList();
+    return indices.size() == 1 ? indices.first().toInt() : -1;
+}
+
+static QVariantMap answerIn(const QVariantMap &message)
+{
+    return message.value("@control").toMap().value("dat").toMap().value("resp_obj").toMap();
+}
+
+TextMenu::TextMenu(QObject *parent)
+    : QObject(parent), m_first(-1), m_dialog("/pps/services/dialog/control"), m_formatOpen(false)
+{
+    connect(&m_dialog, SIGNAL(readyRead()), this, SLOT(formatReply()));
 }
 
 void TextMenu::hook()
@@ -100,54 +153,90 @@ void TextMenu::hook()
 
 void TextMenu::watch(QObject *field)
 {
-    m_field = qobject_cast<TextArea *>(field);
+    TextArea *area = qobject_cast<TextArea *>(field);
+    if (area == m_field)
+        return;
+    if (m_field)
+        disconnect(m_field->editor(), 0, this, 0);
+    m_field = area;
+    if (area) // typing, or another selection
+        connect(area->editor(), SIGNAL(selectedTextChanged(QString)), this, SLOT(closeFormat()));
 }
 
-// msg::show\nid::tsm4\ndat:json:{"className":"TextSelectionMenu","desc_obj":{"items":["cut","copy"], "areaX":1, ...
 QByteArray TextMenu::request(const QByteArray &message)
 {
-    if (!message.contains("\"className\":\"TextSelectionMenu\""))
+    int start, end;
+    if (!message.contains("\"className\":\"TextSelectionMenu\"") || !findItems(message, start, end))
         return message;
-    m_index = -1;
-    qDebug() << "text menu: asked" << message;
-    const int start = message.indexOf("\"items\":[") + 9;
-    const int end = message.indexOf(']', start);
+    closeFormat();
+    m_first = -1;
     const QByteArray items = message.mid(start, end - start);
     // Without Cut nothing is selected: the popup of a tap in the text, Select and Paste.
-    if (start < 9 || end < 0 || !items.contains("\"cut\"") || !m_field || !m_field->isFocused())
+    if (!items.contains("\"cut\"") || !m_field || !m_field->isFocused())
         return message;
-    m_index = items.count('"') / 2;
-    // The dialog service draws it: the real path under /apps, not the one through our sandbox.
-    const QString icon = "file://" + QFileInfo(QDir::currentPath() + "/app/native/assets/images/text_bold.png").canonicalFilePath();
+    m_first = items.count('"') / 2;
+    m_request = message;
     QByteArray out = message;
-    out.insert(end, ",{\"icon\":\"" + icon.toUtf8() + "\",\"label\":\"" + tr("Bold").toUtf8() + "\"}");
-    qDebug() << "text menu: sent" << out;
-    return out;
+    return out.insert(end, "," + itemsJson(0, Format + 1));
 }
 
 void TextMenu::reply(const QVariantMap &message)
 {
-    const QVariantMap answer = message.value("@control").toMap().value("dat").toMap().value("resp_obj").toMap();
+    const QVariantMap answer = answerIn(message);
     if (!answer.contains("selectedIndices"))
         return;
-    qDebug() << "text menu: answered" << message;
-    const QVariantList chosen = answer.value("selectedIndices").toList();
-    if (m_index >= 0 && chosen.size() == 1 && chosen.first().toInt() == m_index)
-        QMetaObject::invokeMethod(this, "embolden", Qt::QueuedConnection); // after Cascades is done with the reply
-    m_index = -1;
+    const int style = chosen(answer) - m_first;
+    if (m_first >= 0 && style >= 0 && style <= Format)
+        QMetaObject::invokeMethod(this, "apply", Qt::QueuedConnection, Q_ARG(int, style)); // after Cascades is done with the reply
+    m_first = -1;
 }
 
-// ponytail: one pair of stars over the whole selection; WhatsApp styles a line at a time, so a selection over several needs one pair a line.
-void TextMenu::embolden()
+void TextMenu::apply(int style)
 {
+    qDebug("text menu: %s", styles[style].label);
+    if (style == Format) {
+        openFormat();
+        return;
+    }
     if (!m_field)
         return;
-    TextEditor *editor = m_field->editor();
-    const QString selected = editor->selectedText();
-    qDebug("text menu: bold, %d characters selected", selected.size());
-    const QString core = selected.trimmed(); // a space inside the stars stops the style
-    if (core.isEmpty())
+    const QString selected = m_field->editor()->selectedText();
+    const QString marked = Markup::marked(selected, styles[style].mark);
+    if (marked != selected)
+        m_field->editor()->insertPlainText(marked);
+}
+
+void TextMenu::openFormat()
+{
+    int start, end;
+    if (!findItems(m_request, start, end))
         return;
-    const int at = selected.indexOf(core);
-    editor->insertPlainText(selected.left(at) + "*" + core + "*" + selected.mid(at + core.size()));
+    if (!m_dialog.isOpen() && !m_dialog.open()) {
+        qWarning() << "text menu: no dialog service:" << m_dialog.errorString();
+        return;
+    }
+    QByteArray message = m_request;
+    message.replace(start, end - start, itemsJson(Format + 1, Styles));
+    const int id = message.indexOf("id::");
+    message.replace(id, message.indexOf('\n', id) - id, "id::hyperberryformat");
+    m_formatOpen = m_dialog.write(message);
+}
+
+void TextMenu::formatReply()
+{
+    const QVariantMap answer = answerIn(bb::PpsObject::decode(m_dialog.read()));
+    if (answer.isEmpty() || !m_formatOpen)
+        return;
+    m_formatOpen = false;
+    const int style = chosen(answer) + Format + 1;
+    if (style > Format && style < Styles)
+        apply(style);
+}
+
+void TextMenu::closeFormat()
+{
+    if (!m_formatOpen)
+        return;
+    m_formatOpen = false;
+    m_dialog.write("msg::cancel\ndat:json:{\"id\":\"hyperberryformat\"}");
 }

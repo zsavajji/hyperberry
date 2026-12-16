@@ -3130,4 +3130,27 @@ Tras la instalación, HyperBerry se cierra una vez: ábrelo de nuevo.</translati
         <translation>Recientes</translation>
     </message>
 </context>
+<context>
+    <name>TextMenu</name>
+    <message>
+        <source>Bold</source>
+        <translation>Negrita</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Cursiva</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Formato</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Tachado</translation>
+    </message>
+    <message>
+        <source>Monospace</source>
+        <translation>Monoespaciado</translation>
+    </message>
+</context>
 </TS>

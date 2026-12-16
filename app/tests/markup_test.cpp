@@ -34,6 +34,13 @@ int main()
     check("no marks at all", "");
     // A mention (a private-use char) is one word to the styles.
     check("*\xEE\x80\x80*", "<b>\xEE\x80\x80</b>");
+    // The composer's side: what marked() makes, html() styles.
+    assert(Markup::marked("word", "*") == "*word*");
+    assert(Markup::marked(" word ", "*") == " *word* ");
+    assert(Markup::marked("two\n\n lines", "_") == "_two_\n\n _lines_");
+    assert(Markup::marked("x\ny", "```") == "```x\ny```");
+    assert(Markup::marked(" \n", "~") == " \n");
+    assert(Markup::html(Markup::marked("two\n lines ", "~")) == "<s>two</s><br/> <s>lines</s> ");
     puts("ok");
     return 0;
 }
