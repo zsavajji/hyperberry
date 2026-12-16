@@ -106,7 +106,12 @@ Container {
                     submitKeyFocusBehavior: SubmitKeyFocusBehavior.Keep
                     onSubmitted: bar.submitted()
                 }
-                onTextChanging: bar.changing(text)
+                onTextChanging: {
+                    typingProbe.changing(text.length)
+                    bar.changing(text)
+                    typingProbe.handled()
+                }
+                onFocusedChanged: if (focused) textMenu.watch(field)
             }
             Container {
                 id: attachBtn

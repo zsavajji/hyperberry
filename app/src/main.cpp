@@ -49,6 +49,8 @@
 #include "MemoryPatch.h"
 #include "Settings.h"
 #include "StickerGrid.h"
+#include "TextMenu.h"
+#include "TypingProbe.h"
 
 using namespace bb::cascades;
 
@@ -170,6 +172,9 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     QrImage qr(&app);
     Settings settings(&engine, &app);
     MemoryPatch memPatch(&app);
+    TextMenu textMenu(&app);
+    textMenu.hook();
+    TypingProbe typingProbe(&app);
     if (!asHubCard) {
         callAudio = new CallAudio(&engine, &app);
         callVideo = new CallVideo(&engine, &app);
@@ -234,6 +239,8 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     document->setContextProperty("qr", &qr);
     document->setContextProperty("settings", &settings);
     document->setContextProperty("memPatch", &memPatch);
+    document->setContextProperty("textMenu", &textMenu);
+    document->setContextProperty("typingProbe", &typingProbe);
     document->setContextProperty("openRequests", &openRequests);
     document->setContextProperty("invites", &invites);
     // The phone's region and language ("IT", "it"): the linking page's first country, and the
