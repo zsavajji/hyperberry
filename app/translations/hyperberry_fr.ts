@@ -3130,4 +3130,31 @@ Après l&apos;installation, HyperBerry se ferme une fois : rouvrez-le.</translat
         <translation>Récents</translation>
     </message>
 </context>
+<context>
+    <name>TextMenu</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Gras</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Italique</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Format</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Barré</translation>
+    </message>
+    <message>
+        <source>Monospace</source>
+        <translation>Monospace</translation>
+    </message>
+</context>
 </TS>

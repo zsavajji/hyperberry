@@ -3133,4 +3133,31 @@ After the install, HyperBerry closes once: open it again.</source>
         <translation>Недавние</translation>
     </message>
 </context>
+<context>
+    <name>TextMenu</name>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Жирный</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Курсив</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Формат</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Зачёркнутый</translation>
+    </message>
+    <message>
+        <source>Monospace</source>
+        <translation>Моноширинный</translation>
+    </message>
+</context>
 </TS>

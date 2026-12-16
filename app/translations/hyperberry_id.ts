@@ -3127,4 +3127,31 @@ Setelah pemasangan, HyperBerry menutup sekali: buka lagi.</translation>
         <translation>Terbaru</translation>
     </message>
 </context>
+<context>
+    <name>TextMenu</name>
+    <message>
+        <source>Back</source>
+        <translation>Kembali</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Tebal</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Miring</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>Format</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>Coret</translation>
+    </message>
+    <message>
+        <source>Monospace</source>
+        <translation>Monospace</translation>
+    </message>
+</context>
 </TS>

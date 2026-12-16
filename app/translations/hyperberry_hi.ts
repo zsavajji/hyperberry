@@ -3130,4 +3130,31 @@ After the install, HyperBerry closes once: open it again.</source>
         <translation>हाल के</translation>
     </message>
 </context>
+<context>
+    <name>TextMenu</name>
+    <message>
+        <source>Back</source>
+        <translation>वापस</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>बोल्ड</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>इटैलिक</translation>
+    </message>
+    <message>
+        <source>Format</source>
+        <translation>फ़ॉर्मैट</translation>
+    </message>
+    <message>
+        <source>Strikethrough</source>
+        <translation>स्ट्राइकथ्रू</translation>
+    </message>
+    <message>
+        <source>Monospace</source>
+        <translation>मोनोस्पेस</translation>
+    </message>
+</context>
 </TS>

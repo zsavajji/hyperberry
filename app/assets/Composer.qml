@@ -107,6 +107,11 @@ Container {
                     onSubmitted: bar.submitted()
                 }
                 onTextChanging: bar.changing(text)
+                // The selection popup carries the text styles (TextMenu), so the long press on a word brings no side menu.
+                onFocusedChanged: if (focused) textMenu.watch(field)
+                contextMenuHandler: ContextMenuHandler {
+                    onPopulating: event.abort()
+                }
             }
             Container {
                 id: attachBtn
