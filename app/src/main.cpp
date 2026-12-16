@@ -157,6 +157,7 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     ContactBook *book = asHubCard ? 0 : new ContactBook(&engine, &app);
     ChatListModel chats(&engine, &outbox, ChatListModel::Chats, &app);
     ChatListModel archivedChats(&engine, &outbox, ChatListModel::Archived, &app);
+    ChatListModel allChats(&engine, &outbox, ChatListModel::All, &app);
     ChatListModel channelChats(&engine, &outbox, ChatListModel::Channels, &app);
     CallsModel callList(&engine, &app);
     StoriesModel storyList(&engine, &outbox, &app);
@@ -209,6 +210,7 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     document->setContextProperty("outbox", &outbox);
     document->setContextProperty("chats", &chats);
     document->setContextProperty("archivedChats", &archivedChats);
+    document->setContextProperty("allChats", &allChats);
     document->setContextProperty("channelChats", &channelChats);
     document->setContextProperty("callList", &callList);
     document->setContextProperty("storyList", &storyList);

@@ -7,6 +7,10 @@ Page {
     property variant share
     // A message to forward, {chat, id}, instead of a share: a tap sends it to the chat.
     property variant forward
+    // The list has the archived chats too; it is read again whenever the chat list is, while this page is open.
+    property int chatsRevision: chats.revision
+    onChatsRevisionChanged: allChats.reload()
+    onCreationCompleted: allChats.reload()
     titleBar: TitleBar {
         title: page.forward ? qsTr("Forward to") : qsTr("Send to")
         scrollBehavior: TitleBarScrollBehavior.Sticky
@@ -16,7 +20,7 @@ Page {
         horizontalAlignment: HorizontalAlignment.Fill
         verticalAlignment: VerticalAlignment.Fill
         ChatList {
-            dataModel: chats
+            dataModel: allChats
             emojiStyle: nav.emojiStyle
             bodySize: nav.bodySize
             smallSize: nav.smallSize

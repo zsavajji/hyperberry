@@ -43,7 +43,7 @@ static QString placeholder(const QString &jid, int kind)
 }
 
 static const char *const kRowColumns =
-    "jid, kind, name, last_ts, last_preview, last_out, last_state, unread, muted_until, pinned, photo, translate";
+    "jid, kind, name, last_ts, last_preview, last_out, last_state, unread, muted_until, pinned, photo, translate, archived";
 
 static QVariantMap baseRow(const QSqlQuery &q, qint64 now)
 {
@@ -64,6 +64,7 @@ static QVariantMap baseRow(const QSqlQuery &q, qint64 now)
     row["pinned"] = q.value(9).toInt() != 0;
     row["photo"] = q.value(10).toString();
     row["translate"] = q.value(11).toString();
+    row["archived"] = q.value(12).toInt() != 0;
     return row;
 }
 
@@ -146,7 +147,7 @@ ChatListModel::ChatListModel(EngineLink *engine, Outbox *outbox, Mode mode, QObj
     , m_engine(engine)
     , m_outbox(outbox)
     , m_mode(mode)
-    , m_dbName(mode == Archived ? "chats-archived" : mode == Channels ? "chats-channels" : kDb)
+    , m_dbName(mode == Archived ? "chats-archived" : mode == Channels ? "chats-channels" : mode == All ? "chats-all" : kDb)
     , m_unreadTotal(0)
     , m_revision(0)
     , m_region(bb::system::LocaleType::Region)
@@ -163,9 +164,11 @@ ChatListModel::ChatListModel(EngineLink *engine, Outbox *outbox, Mode mode, QObj
     m_soon.setSingleShot(true);
     m_soon.setInterval(250);
     connect(&m_soon, SIGNAL(timeout()), this, SLOT(reload()));
-    connect(engine, SIGNAL(chatsChanged(QStringList)), this, SLOT(reloadSoon()));
-    connect(engine, SIGNAL(connectedChanged()), this, SLOT(reloadSoon()));
-    connect(outbox, SIGNAL(changed(QString)), this, SLOT(onOutbox()));
+    if (m_mode != All) {
+        connect(engine, SIGNAL(chatsChanged(QStringList)), this, SLOT(reloadSoon()));
+        connect(engine, SIGNAL(connectedChanged()), this, SLOT(reloadSoon()));
+        connect(outbox, SIGNAL(changed(QString)), this, SLOT(onOutbox()));
+    }
     if (m_mode == Chats)
         connect(engine, SIGNAL(fullscreenChanged()), this, SLOT(updateFrame()));
     qRegisterMetaType<ChatListRequest>("ChatListRequest");
@@ -175,7 +178,8 @@ ChatListModel::ChatListModel(EngineLink *engine, Outbox *outbox, Mode mode, QObj
     connect(this, SIGNAL(readWanted(ChatListRequest)), reader, SLOT(read(ChatListRequest)));
     connect(reader, SIGNAL(done(ChatListRead)), this, SLOT(onRead(ChatListRead)));
     m_thread->start();
-    reload();
+    if (m_mode != All)
+        reload();
 }
 
 ChatListModel::~ChatListModel()
@@ -361,8 +365,9 @@ void ChatListModel::reload()
     m_reading = true;
     m_again = false;
     ChatListRequest request;
-    request.where = m_mode == Channels ? QString("kind = 3")
-                                       : QString("kind != 3 AND archived = %1").arg(m_mode == Archived ? 1 : 0);
+    request.where = m_mode == Channels ? "kind = 3"
+                  : m_mode == All ? "kind != 3"
+                  : m_mode == Archived ? "kind != 3 AND archived = 1" : "kind != 3 AND archived = 0";
     request.filter = m_filter;
     request.clock = RowClock(m_region.locale());
     emit readWanted(request);

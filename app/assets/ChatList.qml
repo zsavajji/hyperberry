@@ -26,7 +26,6 @@ ListView {
     property bool compact: settings.compact
     property bool bright: settings.theme == 1
     property string pressColor: nav.pressColor
-    property bool archivedList: false
     // True on the Channels page: the row's menu has Unfollow for Archive, and no pin or mute.
     property bool channelList: false
     // The rows' Call reads it here: a list item can't see the engine context property.
@@ -54,7 +53,7 @@ ListView {
             unfollowDialog.show()
             return
         }
-        set(chat.jid, {"archive": !archivedList})
+        set(chat.jid, {"archive": !chat.archived})
     }
     function toggleMute(chat) {
         if (chat.muted) {

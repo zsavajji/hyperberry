@@ -25,7 +25,6 @@ Page {
         verticalAlignment: VerticalAlignment.Fill
         ChatList {
             dataModel: archivedChats
-            archivedList: true
             emojiStyle: nav.emojiStyle
             bodySize: nav.bodySize
             smallSize: nav.smallSize

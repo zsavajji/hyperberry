@@ -76,10 +76,11 @@ private:
     QString m_dbName;
 };
 
-// chats.db's chats that aren't archived or channels (or, for the Archived and Channels pages, only those), pinned first, then
-// newest first. Headers are the top level ([g]) and the chats their children ([g, i]): a map of jid, kind, name, initials,
-// color, preview, time, out, state, unread, muted, pinned and photo (a file path, or ""), and ts, the last message's time
-// (null for none) that the rows are sorted by. A chat with sends waiting in the outbox shows the newest as its last line.
+// chats.db's chats that aren't archived or channels (or, for the Archived and Channels pages, only those; All, the Send to
+// page's, has the archived ones too), pinned first, then newest first. Headers are the top level ([g]) and the chats their
+// children ([g, i]): a map of jid, kind, name, initials, color, preview, time, out, state, unread, muted, pinned, archived
+// and photo (a file path, or ""), and ts, the last message's time (null for none) that the rows are sorted by. A chat with
+// sends waiting in the outbox shows the newest as its last line.
 class ChatListModel : public bb::cascades::DataModel
 {
     Q_OBJECT
@@ -92,7 +93,7 @@ class ChatListModel : public bb::cascades::DataModel
     // Bumped after each reload, so a QML binding that calls chat() is evaluated again.
     Q_PROPERTY(int revision READ revision NOTIFY revisionChanged)
 public:
-    enum Mode { Chats, Archived, Channels };
+    enum Mode { Chats, Archived, Channels, All };
     ChatListModel(EngineLink *engine, Outbox *outbox, Mode mode = Chats, QObject *parent = 0);
     ~ChatListModel();
 
@@ -113,6 +114,8 @@ public:
     Q_INVOKABLE QString reactionsText(const QString &jid, const QString &id);
     // Shows only the chats whose name has a word starting with text; "" shows all.
     Q_INVOKABLE void setFilter(const QString &text);
+    // An All model reads only when asked: the Send to page asks while it is open.
+    Q_INVOKABLE void reload();
 
 signals:
     void emptyChanged();
@@ -122,7 +125,6 @@ signals:
 
 private slots:
     void reloadSoon();
-    void reload();
     void updateFrame();
     void onRead(const ChatListRead &read);
     void onOutbox();

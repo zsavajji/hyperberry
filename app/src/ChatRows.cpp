@@ -354,7 +354,6 @@ void ChatRow::onPopulating()
     if (m_calls)
         return;
     const bool channels = m_list->property("channelList").toBool();
-    const bool archived = m_list->property("archivedList").toBool();
     const bool unread = m_chat.value("unread").toInt() != 0;
 
     m_callItem->setEnabled(m_chat.value("kind").toInt() == 0 && m_list->property("linked").toBool());
@@ -369,7 +368,7 @@ void ChatRow::onPopulating()
     if (channels)
         setItem(m_archiveItem, "Unfollow", "file:///usr/share/icons/bb_action_delete.png");
     else
-        setItem(m_archiveItem, archived ? "Unarchive" : "Archive",
+        setItem(m_archiveItem, flag("archived") ? "Unarchive" : "Archive",
                 "file:///usr/share/icons/bb_action_archive.png");
     m_deleteItem->setEnabled(!channels); // a channel goes by Unfollow
 }
