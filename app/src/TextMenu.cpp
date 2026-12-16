@@ -23,15 +23,15 @@ struct Style {
     const char *label;
     const char *mark;
 };
-// Cascades' popup gets the first three, the Format popup the rest.
-static const int Format = 2;
-static const int Styles = 5;
-static const Style styles[Styles] = {
+// The submenu's item indices match this table up to Format.
+enum Action { Back, Bold, Italic, Strike, Mono, Format };
+static const Style styles[] = {
+    { "text_back", QT_TRANSLATE_NOOP("TextMenu", "Back"), "" },
     { "text_bold", QT_TRANSLATE_NOOP("TextMenu", "Bold"), "*" },
     { "text_italic", QT_TRANSLATE_NOOP("TextMenu", "Italic"), "_" },
-    { "text_format", QT_TRANSLATE_NOOP("TextMenu", "Format"), "" },
     { "text_strike", QT_TRANSLATE_NOOP("TextMenu", "Strikethrough"), "~" },
     { "text_mono", QT_TRANSLATE_NOOP("TextMenu", "Monospace"), "```" },
+    { "text_format", QT_TRANSLATE_NOOP("TextMenu", "Format"), "" },
 };
 
 static TextMenu *menu = 0;
@@ -40,7 +40,7 @@ static TextMenu *menu = 0;
 // Our own calls still reach libbb's: only libbbcascades.so's table is changed.
 static bool hookedWrite(bb::PpsObject *pps, const QByteArray &data)
 {
-    return pps->write(menu->request(data));
+    return pps->write(menu->request(pps, data));
 }
 
 static QVariantMap hookedDecode(const QByteArray &raw, bool *ok)
@@ -132,13 +132,16 @@ static int chosen(const QVariantMap &answer)
     return indices.size() == 1 ? indices.first().toInt() : -1;
 }
 
-static QVariantMap answerIn(const QVariantMap &message)
+static QVariantMap answerIn(const QVariantMap &message, const QByteArray &id)
 {
-    return message.value("@control").toMap().value("dat").toMap().value("resp_obj").toMap();
+    const QVariantMap control = message.value("@control").toMap();
+    if (control.value("res").toString() != "show" || control.value("id").toByteArray() != id)
+        return QVariantMap();
+    return control.value("dat").toMap().value("resp_obj").toMap();
 }
 
 TextMenu::TextMenu(QObject *parent)
-    : QObject(parent), m_first(-1), m_dialog("/pps/services/dialog/control"), m_formatOpen(false)
+    : QObject(parent), m_formatIndex(-1), m_dialog("/pps/services/dialog/control")
 {
     connect(&m_dialog, SIGNAL(readyRead()), this, SLOT(formatReply()));
 }
@@ -156,87 +159,106 @@ void TextMenu::watch(QObject *field)
     TextArea *area = qobject_cast<TextArea *>(field);
     if (area == m_field)
         return;
+    closeMenu();
     if (m_field)
         disconnect(m_field->editor(), 0, this, 0);
     m_field = area;
-    if (area) // typing, or another selection
-        connect(area->editor(), SIGNAL(selectedTextChanged(QString)), this, SLOT(closeFormat()));
+    if (area)
+        connect(area->editor(), SIGNAL(selectedTextChanged(QString)), this, SLOT(closeMenu()));
 }
 
-QByteArray TextMenu::request(const QByteArray &message)
+QByteArray TextMenu::request(bb::PpsObject *dialog, const QByteArray &message)
 {
     int start, end;
     if (!message.contains("\"className\":\"TextSelectionMenu\"") || !findItems(message, start, end))
         return message;
-    closeFormat();
-    m_first = -1;
+    closeMenu();
     const QByteArray items = message.mid(start, end - start);
     // Without Cut nothing is selected: the popup of a tap in the text, Select and Paste.
     if (!items.contains("\"cut\"") || !m_field || !m_field->isFocused())
         return message;
-    m_first = items.count('"') / 2;
-    m_request = message;
-    QByteArray out = message;
-    return out.insert(end, "," + itemsJson(0, Format + 1));
+    const int idLine = message.indexOf("\nid::");
+    const int idStart = idLine + 5;
+    const int idEnd = message.indexOf('\n', idStart);
+    if (idLine < 0 || idEnd <= idStart)
+        return message;
+
+    m_mainDialog = dialog;
+    m_mainId = message.mid(idStart, idEnd - idStart);
+    m_formatIndex = items.count('"') / 2;
+    m_mainRequest = message;
+    m_mainRequest.insert(end, "," + itemsJson(Format, Format + 1));
+    return m_mainRequest;
 }
 
 void TextMenu::reply(const QVariantMap &message)
 {
-    const QVariantMap answer = answerIn(message);
+    if (m_mainId.isEmpty() || !m_submenuId.isEmpty())
+        return;
+    const QVariantMap answer = answerIn(message, m_mainId);
     if (!answer.contains("selectedIndices"))
         return;
-    const int style = chosen(answer) - m_first;
-    if (m_first >= 0 && style >= 0 && style <= Format)
-        QMetaObject::invokeMethod(this, "apply", Qt::QueuedConnection, Q_ARG(int, style)); // after Cascades is done with the reply
-    m_first = -1;
+    if (chosen(answer) == m_formatIndex)
+        QMetaObject::invokeMethod(this, "openFormat", Qt::QueuedConnection, Q_ARG(QByteArray, m_mainId));
+    else
+        closeMenu();
 }
 
 void TextMenu::apply(int style)
 {
     qDebug("text menu: %s", styles[style].label);
-    if (style == Format) {
-        openFormat();
-        return;
-    }
-    if (!m_field)
-        return;
     const QString selected = m_field->editor()->selectedText();
     const QString marked = Markup::marked(selected, styles[style].mark);
     if (marked != selected)
         m_field->editor()->insertPlainText(marked);
 }
 
-void TextMenu::openFormat()
+// Run after Cascades handles the reply, if the same selection menu is still current.
+void TextMenu::openFormat(const QByteArray &id)
 {
+    if (id != m_mainId || !m_mainDialog || !m_field || !m_field->isFocused() || !m_submenuId.isEmpty())
+        return;
     int start, end;
-    if (!findItems(m_request, start, end))
+    if (!findItems(m_mainRequest, start, end))
         return;
     if (!m_dialog.isOpen() && !m_dialog.open()) {
         qWarning() << "text menu: no dialog service:" << m_dialog.errorString();
         return;
     }
-    QByteArray message = m_request;
-    message.replace(start, end - start, itemsJson(Format + 1, Styles));
-    const int id = message.indexOf("id::");
-    message.replace(id, message.indexOf('\n', id) - id, "id::hyperberryformat");
-    m_formatOpen = m_dialog.write(message);
+    QByteArray message = m_mainRequest;
+    message.replace(start, end - start, itemsJson(Back, Format));
+    const QByteArray submenuId = "hyperberryformat-" + m_mainId;
+    message.replace(message.indexOf("\nid::") + 5, m_mainId.size(), submenuId);
+    if (m_dialog.write(message))
+        m_submenuId = submenuId;
 }
 
 void TextMenu::formatReply()
 {
-    const QVariantMap answer = answerIn(bb::PpsObject::decode(m_dialog.read()));
-    if (answer.isEmpty() || !m_formatOpen)
+    const QVariantMap answer = answerIn(bb::PpsObject::decode(m_dialog.read()), m_submenuId);
+    if (answer.isEmpty() || m_submenuId.isEmpty())
         return;
-    m_formatOpen = false;
-    const int style = chosen(answer) + Format + 1;
-    if (style > Format && style < Styles)
-        apply(style);
+    m_submenuId.clear();
+    const int style = chosen(answer);
+    if (m_field && m_field->isFocused()) {
+        // Cascades keeps its handler after the Format tap. Use its dialog again so the editing actions still go to Cascades.
+        if (style == Back && m_mainDialog && m_mainDialog->write(m_mainRequest))
+            return;
+        if (style >= Bold && style <= Mono)
+            apply(style);
+    }
+    closeMenu();
 }
 
-void TextMenu::closeFormat()
+void TextMenu::closeMenu()
 {
-    if (!m_formatOpen)
-        return;
-    m_formatOpen = false;
-    m_dialog.write("msg::cancel\ndat:json:{\"id\":\"hyperberryformat\"}");
+    m_mainDialog = 0;
+    m_mainId.clear();
+    m_mainRequest.clear();
+    m_formatIndex = -1;
+    if (!m_submenuId.isEmpty()) {
+        const QByteArray id = m_submenuId;
+        m_submenuId.clear();
+        m_dialog.write("msg::cancel\ndat:json:{\"id\":\"" + id + "\"}");
+    }
 }

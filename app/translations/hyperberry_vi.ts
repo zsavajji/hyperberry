@@ -3130,6 +3130,10 @@ Sau khi cài, HyperBerry sẽ đóng một lần: hãy mở lại.</translation>
 <context>
     <name>TextMenu</name>
     <message>
+        <source>Back</source>
+        <translation>Quay lại</translation>
+    </message>
+    <message>
         <source>Bold</source>
         <translation>Đậm</translation>
     </message>

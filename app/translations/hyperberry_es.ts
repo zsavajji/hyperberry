@@ -3133,6 +3133,10 @@ Tras la instalación, HyperBerry se cierra una vez: ábrelo de nuevo.</translati
 <context>
     <name>TextMenu</name>
     <message>
+        <source>Back</source>
+        <translation>Atrás</translation>
+    </message>
+    <message>
         <source>Bold</source>
         <translation>Negrita</translation>
     </message>

@@ -3133,6 +3133,10 @@ Dopo l&apos;installazione HyperBerry si chiude una volta: riaprilo.</translation
 <context>
     <name>TextMenu</name>
     <message>
+        <source>Back</source>
+        <translation>Indietro</translation>
+    </message>
+    <message>
         <source>Bold</source>
         <translation>Grassetto</translation>
     </message>

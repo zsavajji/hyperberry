@@ -3133,6 +3133,10 @@ After the install, HyperBerry closes once: open it again.</source>
 <context>
     <name>TextMenu</name>
     <message>
+        <source>Back</source>
+        <translation>वापस</translation>
+    </message>
+    <message>
         <source>Bold</source>
         <translation>बोल्ड</translation>
     </message>

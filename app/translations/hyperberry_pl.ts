@@ -3136,6 +3136,10 @@ Po instalacji HyperBerry zamknie się raz: otwórz go ponownie.</translation>
 <context>
     <name>TextMenu</name>
     <message>
+        <source>Back</source>
+        <translation>Wstecz</translation>
+    </message>
+    <message>
         <source>Bold</source>
         <translation>Pogrubienie</translation>
     </message>

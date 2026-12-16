@@ -3130,6 +3130,10 @@ Setelah pemasangan, HyperBerry menutup sekali: buka lagi.</translation>
 <context>
     <name>TextMenu</name>
     <message>
+        <source>Back</source>
+        <translation>Kembali</translation>
+    </message>
+    <message>
         <source>Bold</source>
         <translation>Tebal</translation>
     </message>

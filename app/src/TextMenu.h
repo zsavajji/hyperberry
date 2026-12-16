@@ -8,8 +8,8 @@
 #include <QPointer>
 #include <QVariantMap>
 
-// WhatsApp's text styles in the system's text selection popup: Bold, Italic and Format after Cut, Copy, Paste, Select all and Share;
-// Format opens a second popup with the rest. Eight items fill a 720 px screen: each takes 10 du and the popup doesn't scroll.
+// The system's text selection popup adds Format after the native actions.
+// Format opens a submenu for the WhatsApp styles, and Back restores the native popup.
 // Cascades asks for the popup from inside this process, by a PpsObject::write() to /pps/services/dialog/control with a list of items,
 // and reads the tapped one's index through PpsObject::decode(). Both go through libbbcascades.so's import table, where hook() puts ours
 // in front. An index past Cascades' own list is one it skips itself ("wrong selected-index"), so ours only has to be read.
@@ -26,23 +26,25 @@ public:
     Q_INVOKABLE void watch(QObject *field);
 
     // The popup's request, with our items added when it is the watched field's and something is selected.
-    QByteArray request(const QByteArray &message);
+    QByteArray request(bb::PpsObject *dialog, const QByteArray &message);
     // Any PPS reply Cascades decodes.
     void reply(const QVariantMap &message);
 
 private slots:
-    void apply(int style);
+    void openFormat(const QByteArray &id);
     void formatReply();
-    void closeFormat();
+    void closeMenu();
 
 private:
-    void openFormat();
+    void apply(int style);
 
     QPointer<bb::cascades::TextArea> m_field;
-    int m_first; // the index of our first item in Cascades' popup, -1 without ours
-    QByteArray m_request; // Cascades' last request: the Format popup takes its place on the screen
-    bb::PpsObject m_dialog; // the Format popup's own
-    bool m_formatOpen;
+    QPointer<bb::PpsObject> m_mainDialog;
+    QByteArray m_mainId;
+    QByteArray m_mainRequest;
+    int m_formatIndex;
+    bb::PpsObject m_dialog;
+    QByteArray m_submenuId;
 };
 
 #endif /* TEXTMENU_H */
