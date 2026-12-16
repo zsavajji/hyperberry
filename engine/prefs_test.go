@@ -25,16 +25,19 @@ func TestPrefsMerge(t *testing.T) {
 	t.Cleanup(func() { setLanguage("") })
 	dir := t.TempDir()
 	n := newNotifier(dir, waLog.Noop)
-	if ch, err := n.setPrefs([]byte(`{"language":"it_IT","notifyPreview":false}`)); err != nil || !ch {
+	if ch, _, err := n.setPrefs([]byte(`{"language":"it_IT","notifyPreview":false}`)); err != nil || !ch {
 		t.Fatalf("first language: %v %v", ch, err)
 	}
-	if ch, err := n.setPrefs([]byte(`{"language":"it_IT"}`)); err != nil || ch {
+	if ch, _, err := n.setPrefs([]byte(`{"language":"it_IT"}`)); err != nil || ch {
 		t.Errorf("same language: %v %v", ch, err)
 	}
-	if ch, err := n.setPrefs([]byte(`{"mediaOnMobile":false}`)); err != nil || ch {
+	if _, changed, err := n.setPrefs([]byte(`{"language":"it_IT"}`)); err != nil || changed {
+		t.Errorf("unchanged prefs: changed %v, %v", changed, err)
+	}
+	if ch, _, err := n.setPrefs([]byte(`{"mediaOnMobile":false}`)); err != nil || ch {
 		t.Errorf("another field: %v %v", ch, err)
 	}
-	if ch, err := n.setPrefs([]byte(`{"language":"en_US"}`)); err != nil || !ch {
+	if ch, _, err := n.setPrefs([]byte(`{"language":"en_US"}`)); err != nil || !ch {
 		t.Errorf("a new language: %v %v", ch, err)
 	}
 	n.close()
@@ -63,15 +66,15 @@ func TestPrefsAutoDownload(t *testing.T) {
 		}
 	}
 	check("defaults", true, true, true, false, false, true, false, false)
-	if _, err := n.setPrefs([]byte(`{"autoVideo":true,"autoDoc":true}`)); err != nil {
+	if _, _, err := n.setPrefs([]byte(`{"autoVideo":true,"autoDoc":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	check("video and doc on", true, true, true, true, true, true, false, false)
-	if _, err := n.setPrefs([]byte(`{"autoPhoto":false,"autoAudio":false,"autoVideo":false}`)); err != nil {
+	if _, _, err := n.setPrefs([]byte(`{"autoPhoto":false,"autoAudio":false,"autoVideo":false}`)); err != nil {
 		t.Fatal(err)
 	}
 	check("photo, audio and video off", false, false, false, false, true, true, false, false)
-	if _, err := n.setPrefs([]byte(`{"autoPhoto":true}`)); err != nil {
+	if _, _, err := n.setPrefs([]byte(`{"autoPhoto":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	check("photo on again", true, false, false, false, true, true, false, false)
@@ -81,7 +84,7 @@ func TestPrefsAutoDownload(t *testing.T) {
 	if !again.autoDownload(msgPhoto) || again.autoDownload(msgVoice) || !again.autoDownload(msgDoc) {
 		t.Errorf("after a restart: %+v", again.prefs)
 	}
-	if _, err := again.setPrefs([]byte(`{}`)); err == nil {
+	if _, _, err := again.setPrefs([]byte(`{}`)); err == nil {
 		t.Error("an empty prefs.set: no error")
 	}
 }
@@ -113,11 +116,11 @@ func TestPrefsCacheLimit(t *testing.T) {
 	if got := n.cacheLimit(); got != 64<<20 {
 		t.Errorf("default: %d", got)
 	}
-	if _, err := n.setPrefs([]byte(`{"cacheMB":512}`)); err != nil {
+	if _, _, err := n.setPrefs([]byte(`{"cacheMB":512}`)); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{"63", "513", "0", "-1"} {
-		if _, err := n.setPrefs([]byte(`{"cacheMB":` + bad + `}`)); err == nil {
+		if _, _, err := n.setPrefs([]byte(`{"cacheMB":` + bad + `}`)); err == nil {
 			t.Errorf("cacheMB %s: no error", bad)
 		}
 	}

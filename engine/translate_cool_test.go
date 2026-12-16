@@ -153,13 +153,13 @@ func TestPrefsGoogleKey(t *testing.T) {
 	if ts, _ := n.translateSettings(); ts.googleKey != "" {
 		t.Error("a key out of nothing")
 	}
-	if _, err := n.setPrefs([]byte(`{"googleKey":"abc"}`)); err != nil {
+	if _, _, err := n.setPrefs([]byte(`{"googleKey":"abc"}`)); err != nil {
 		t.Fatal(err)
 	}
 	if ts, _ := n.translateSettings(); ts.googleKey != "abc" || ts.variant() != "google+key" {
 		t.Errorf("%+v", ts)
 	}
-	if _, err := n.setPrefs([]byte(`{"googleKey":""}`)); err != nil {
+	if _, _, err := n.setPrefs([]byte(`{"googleKey":""}`)); err != nil {
 		t.Fatal(err)
 	}
 	if ts, _ := n.translateSettings(); ts.variant() != "google" {

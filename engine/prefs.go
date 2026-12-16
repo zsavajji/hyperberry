@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"os"
 	"time"
 )
 
@@ -98,19 +100,19 @@ func (n *Notifier) translateSettings() (ts transSettings, lang string) {
 }
 
 // langChanged is true when the language differs from the stored one, so the previews need wording
-// again.
-func (n *Notifier) setPrefs(req json.RawMessage) (langChanged bool, err error) {
+// again. changed is false when prefs.json already holds what the request leaves: nothing is written.
+func (n *Notifier) setPrefs(req json.RawMessage) (langChanged, changed bool, err error) {
 	var r prefs
 	if json.Unmarshal(req, &r) != nil || r.NotifyPreview == nil && r.MediaOnMobile == nil && r.AutoPhoto == nil && r.AutoAudio == nil &&
 		r.AutoVideo == nil && r.AutoDoc == nil && r.Language == nil && r.CacheMB == nil && r.CloudflareDNS == nil && r.HubDeleteChat == nil &&
 		r.TranslateProvider == nil && r.DeeplKey == nil && r.GoogleKey == nil && r.LibreURL == nil && r.LibreKey == nil {
-		return false, &Error{"bad_request", "prefs.set needs notifyPreview, mediaOnMobile, autoPhoto, autoAudio, autoVideo, autoDoc, language, cacheMB, cloudflareDNS, hubDeleteChat, translateProvider, deeplKey, googleKey, libreURL or libreKey"}
+		return false, false, &Error{"bad_request", "prefs.set needs notifyPreview, mediaOnMobile, autoPhoto, autoAudio, autoVideo, autoDoc, language, cacheMB, cloudflareDNS, hubDeleteChat, translateProvider, deeplKey, googleKey, libreURL or libreKey"}
 	}
 	if r.CacheMB != nil && (*r.CacheMB < cacheDefaultMB || *r.CacheMB > cacheMaxMB) {
-		return false, &Error{"bad_request", "cacheMB is 64 to 512"}
+		return false, false, &Error{"bad_request", "cacheMB is 64 to 512"}
 	}
 	if p := r.TranslateProvider; p != nil && *p != "google" && *p != "deepl" && *p != "libre" {
-		return false, &Error{"bad_request", "translateProvider is google, deepl or libre"}
+		return false, false, &Error{"bad_request", "translateProvider is google, deepl or libre"}
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -163,17 +165,20 @@ func (n *Notifier) setPrefs(req json.RawMessage) (langChanged bool, err error) {
 		n.prefs.LibreKey = r.LibreKey
 	}
 	b, _ := json.Marshal(n.prefs)
-	return langChanged, writeAtomic(n.path, b)
+	if old, rerr := os.ReadFile(n.path); rerr == nil && bytes.Equal(old, b) {
+		return langChanged, false, nil
+	}
+	return langChanged, true, writeAtomic(n.path, b)
 }
 
-// Pruning at every prefs.set is only a walk of the folder, so a limit that came down takes effect
-// at once.
+// Pruning at a prefs.set that changed something is only a walk of the folder, so a limit that came
+// down takes effect at once (that is a change).
 func (st *Store) handlePrefs(req json.RawMessage) (any, error) {
-	langChanged, err := st.nt.setPrefs(req)
+	langChanged, changed, err := st.nt.setPrefs(req)
 	if err == nil && langChanged {
 		st.ops <- func(t *storeTx) { t.rewritePreviews() }
 	}
-	if err == nil {
+	if err == nil && changed {
 		go pruneCache(st.srv.dir, st.nt.cacheLimit(), "", time.Now(), st.log)
 	}
 	return nil, err

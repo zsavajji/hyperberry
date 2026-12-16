@@ -138,7 +138,7 @@ func TestHubReadAndSend(t *testing.T) {
 
 func TestHubPreviewOff(t *testing.T) {
 	s, st, _, h := hubSim(t)
-	if _, err := st.nt.setPrefs([]byte(`{"notifyPreview":false}`)); err != nil {
+	if _, _, err := st.nt.setPrefs([]byte(`{"notifyPreview":false}`)); err != nil {
 		t.Fatal(err)
 	}
 	msg(s, 3, "secret")
@@ -339,7 +339,7 @@ func TestPrefsPersist(t *testing.T) {
 	if !n.notifyPreview() {
 		t.Error("default: want previews on")
 	}
-	if _, err := n.setPrefs([]byte(`{}`)); err == nil {
+	if _, _, err := n.setPrefs([]byte(`{}`)); err == nil {
 		t.Error("prefs.set with nothing: want an error")
 	}
 	n.setPrefs([]byte(`{"notifyPreview":false}`))

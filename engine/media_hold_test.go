@@ -22,7 +22,7 @@ func TestHoldLive(t *testing.T) {
 		{true, false, false, false},
 	} {
 		onCellular = func() bool { return c.cell }
-		if _, err := n.setPrefs([]byte(`{"mediaOnMobile":` + map[bool]string{true: "true", false: "false"}[c.mobile] + `}`)); err != nil {
+		if _, _, err := n.setPrefs([]byte(`{"mediaOnMobile":` + map[bool]string{true: "true", false: "false"}[c.mobile] + `}`)); err != nil {
 			t.Fatal(err)
 		}
 		if got := st.holdLive(photo); got != c.photo {

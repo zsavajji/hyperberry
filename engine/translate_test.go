@@ -388,10 +388,10 @@ func TestPrefsTranslate(t *testing.T) {
 	if ts, _ := n.translateSettings(); ts.provider != "google" {
 		t.Errorf("default provider %q", ts.provider)
 	}
-	if _, err := n.setPrefs([]byte(`{"translateProvider":"deepl","deeplKey":"k:fx","googleKey":"g","libreURL":"http://l","libreKey":"lk"}`)); err != nil {
+	if _, _, err := n.setPrefs([]byte(`{"translateProvider":"deepl","deeplKey":"k:fx","googleKey":"g","libreURL":"http://l","libreKey":"lk"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := n.setPrefs([]byte(`{"translateProvider":"bing"}`)); code(err) != "bad_request" {
+	if _, _, err := n.setPrefs([]byte(`{"translateProvider":"bing"}`)); code(err) != "bad_request" {
 		t.Errorf("bad provider: %v", err)
 	}
 	n.close()
@@ -400,7 +400,7 @@ func TestPrefsTranslate(t *testing.T) {
 	if ts, _ := n.translateSettings(); ts != (transSettings{provider: "deepl", deeplKey: "k:fx", libreURL: "http://l", libreKey: "lk", googleKey: "g"}) {
 		t.Errorf("reloaded %+v", ts)
 	}
-	if _, err := n.setPrefs([]byte(`{"libreKey":""}`)); err != nil {
+	if _, _, err := n.setPrefs([]byte(`{"libreKey":""}`)); err != nil {
 		t.Errorf("a key cleared: %v", err)
 	}
 }

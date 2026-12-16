@@ -40,7 +40,7 @@ func TestHubDelete(t *testing.T) {
 		invocation{action: hubDelete, uri: "pim:nothing"})
 	flush(t, st)
 	only(t, h.take(), "remove")
-	if _, err := st.nt.setPrefs([]byte(`{"hubDeleteChat":true}`)); err != nil {
+	if _, _, err := st.nt.setPrefs([]byte(`{"hubDeleteChat":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	runHub(st, invocation{action: hubDelete, uri: "pim:" + hubItemID(chat)})
