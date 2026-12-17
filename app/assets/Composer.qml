@@ -1,4 +1,5 @@
 import bb.cascades 1.4
+import bb.system 1.2
 
 // The chat's own composer row: Emoji | field | Attach | Send | ⋮. The system TextInputActionItem has no layout control and takes no text
 // style, so emoji past Unicode 6 were boxes while typing.
@@ -27,6 +28,13 @@ Container {
     // ponytail: the 72 and 81 px icons are scaled up on the Passport; draw them at 2x if they look soft.
     property real big: screenWidth == 720 && screenHeight == 720 && ui.du(1) < 9 ? 1.2 : 1
     horizontalAlignment: HorizontalAlignment.Fill
+    attachedObjects: SystemToast {
+        id: longPressToast
+        function showAction(label) {
+            body = qsTr("Test action: %1").arg(label)
+            show()
+        }
+    }
     Container {
         horizontalAlignment: HorizontalAlignment.Fill
         preferredHeight: ui.px(1)
@@ -107,11 +115,24 @@ Container {
                     onSubmitted: bar.submitted()
                 }
                 onTextChanging: bar.changing(text)
-                // The selection popup carries the text styles (TextMenu), so the long press on a word brings no side menu.
                 onFocusedChanged: if (focused) textMenu.watch(field)
-                contextMenuHandler: ContextMenuHandler {
-                    onPopulating: event.abort()
-                }
+                // Try the native long-press side menu alongside the floating selection menu.
+                contextActions: [
+                    ActionSet {
+                        ActionItem {
+                            id: testAttach
+                            title: qsTr("Attach")
+                            imageSource: "asset:///images/attach_action.png"
+                            onTriggered: longPressToast.showAction(testAttach.title)
+                        }
+                        ActionItem {
+                            id: testDeleteAll
+                            title: qsTr("Delete all text")
+                            imageSource: "file:///usr/share/icons/bb_action_delete.png"
+                            onTriggered: longPressToast.showAction(testDeleteAll.title)
+                        }
+                    }
+                ]
             }
             Container {
                 id: attachBtn
