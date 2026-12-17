@@ -1,5 +1,5 @@
-"""Draws the text selection popup's own icons into app/assets/images/: text_bold, text_italic, text_format (an A over a line),
-text_strike, text_mono ("</>") and text_back. 72 x 72, the 6 du of the Passport, the largest; the dialog service scales them down. In the stock
+"""Draws the text selection popup's icons into app/assets/images/ and tints the composer icons for the long-press popup.
+72 x 72, the 6 du of the Passport, the largest; the dialog service scales them down. In the stock
 icons' dark grey (tsm_select.png's), since the service tints nothing. Drawn at 8x and scaled down.
 
     python3 -I scripts/gen-text-icons.py app/assets/images
@@ -72,6 +72,12 @@ def main(out):
     p.line((30, 13), (13, 30), (30, 47))
     p.line((13, 30), (47, 30))
     p.save(out + "/text_back.png")
+    for action in ("attach", "delete"):
+        with Image.open(out + "/" + action + "_action.png") as source:
+            mask = source.getchannel("A").resize((SIDE, SIDE), Image.LANCZOS)
+        icon = Image.new("RGBA", (SIDE, SIDE), GREY + (0,))
+        icon.putalpha(mask)
+        icon.save(out + "/text_" + action + ".png")
 
 
 main(sys.argv[1])

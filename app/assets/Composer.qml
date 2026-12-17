@@ -1,5 +1,4 @@
 import bb.cascades 1.4
-import bb.system 1.2
 
 // The chat's own composer row: Emoji | field | Attach | Send | ⋮. The system TextInputActionItem has no layout control and takes no text
 // style, so emoji past Unicode 6 were boxes while typing.
@@ -28,13 +27,6 @@ Container {
     // ponytail: the 72 and 81 px icons are scaled up on the Passport; draw them at 2x if they look soft.
     property real big: screenWidth == 720 && screenHeight == 720 && ui.du(1) < 9 ? 1.2 : 1
     horizontalAlignment: HorizontalAlignment.Fill
-    attachedObjects: SystemToast {
-        id: longPressToast
-        function showAction(label) {
-            body = qsTr("Test action: %1").arg(label)
-            show()
-        }
-    }
     Container {
         horizontalAlignment: HorizontalAlignment.Fill
         preferredHeight: ui.px(1)
@@ -78,6 +70,8 @@ Container {
             }
         }
         Container {
+            id: fieldHolder
+            property point pressedAt: Qt.point(-1, -1)
             layoutProperties: StackLayoutProperties {
                 spaceQuota: 1
             }
@@ -88,6 +82,7 @@ Container {
             layout: StackLayout {
                 orientation: LayoutOrientation.LeftToRight
             }
+            onTouchCapture: if (event.isDown()) pressedAt = textMenu.screenPosition(event)
             TextArea {
                 id: field
                 layoutProperties: StackLayoutProperties {
@@ -116,23 +111,19 @@ Container {
                 }
                 onTextChanging: bar.changing(text)
                 onFocusedChanged: if (focused) textMenu.watch(field)
-                // Try the native long-press side menu alongside the floating selection menu.
+                // An action set sends a hold through the context-menu handler before Cascades selects a word.
                 contextActions: [
                     ActionSet {
-                        ActionItem {
-                            id: testAttach
-                            title: qsTr("Attach")
-                            imageSource: "asset:///images/attach_action.png"
-                            onTriggered: longPressToast.showAction(testAttach.title)
-                        }
-                        ActionItem {
-                            id: testDeleteAll
-                            title: qsTr("Delete all text")
-                            imageSource: "file:///usr/share/icons/bb_action_delete.png"
-                            onTriggered: longPressToast.showAction(testDeleteAll.title)
-                        }
+                        ActionItem { title: field.hintText }
                     }
                 ]
+                contextMenuHandler: ContextMenuHandler {
+                    onPopulating: {
+                        event.abort()
+                        textMenu.showLongPress(field, fieldHolder.pressedAt)
+                        fieldHolder.pressedAt = Qt.point(-1, -1)
+                    }
+                }
             }
             Container {
                 id: attachBtn
