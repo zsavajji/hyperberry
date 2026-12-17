@@ -178,22 +178,26 @@ void TextMenu::watch(QObject *field)
         connect(area->editor(), SIGNAL(selectedTextChanged(QString)), this, SLOT(closeMenu()));
 }
 
-QPointF TextMenu::screenPosition(QObject *event) const
+void TextMenu::rememberTouch(QObject *field, QObject *event)
 {
     const TouchEvent *touch = qobject_cast<TouchEvent *>(event);
-    return touch ? QPointF(touch->screenX(), touch->screenY()) : QPointF(-1, -1);
+    if (!touch)
+        return;
+    m_touchedField = qobject_cast<TextArea *>(field);
+    m_touchPosition = QPointF(touch->screenX(), touch->screenY());
 }
 
-void TextMenu::showLongPress(QObject *field, const QPointF &position)
+void TextMenu::showLongPress(QObject *field)
 {
     TextArea *area = qobject_cast<TextArea *>(field);
-    if (!area || !area->isEnabled() || position.x() < 0 || position.y() < 0)
+    if (!area || area != m_touchedField || !area->isEnabled())
         return;
+    m_touchedField = 0;
     watch(area);
     closeMenu();
     m_longPressField = area;
     // Let Cascades finish aborting the side menu before asking the dialog service to show the toolbar.
-    QMetaObject::invokeMethod(this, "openLongPress", Qt::QueuedConnection, Q_ARG(QPointF, position));
+    QMetaObject::invokeMethod(this, "openLongPress", Qt::QueuedConnection, Q_ARG(QPointF, m_touchPosition));
 }
 
 QByteArray TextMenu::request(bb::PpsObject *dialog, const QByteArray &message)

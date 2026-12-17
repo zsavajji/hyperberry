@@ -70,8 +70,6 @@ Container {
             }
         }
         Container {
-            id: fieldHolder
-            property point pressedAt: Qt.point(-1, -1)
             layoutProperties: StackLayoutProperties {
                 spaceQuota: 1
             }
@@ -82,7 +80,7 @@ Container {
             layout: StackLayout {
                 orientation: LayoutOrientation.LeftToRight
             }
-            onTouchCapture: if (event.isDown()) pressedAt = textMenu.screenPosition(event)
+            onTouchCapture: if (event.isDown()) textMenu.rememberTouch(field, event)
             TextArea {
                 id: field
                 layoutProperties: StackLayoutProperties {
@@ -120,8 +118,7 @@ Container {
                 contextMenuHandler: ContextMenuHandler {
                     onPopulating: {
                         event.abort()
-                        textMenu.showLongPress(field, fieldHolder.pressedAt)
-                        fieldHolder.pressedAt = Qt.point(-1, -1)
+                        textMenu.showLongPress(field)
                     }
                 }
             }

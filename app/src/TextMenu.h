@@ -26,8 +26,8 @@ public:
     void hook();
     // The TextArea (the composer's) whose popup gets the items, while it has the focus.
     Q_INVOKABLE void watch(QObject *field);
-    Q_INVOKABLE QPointF screenPosition(QObject *event) const;
-    Q_INVOKABLE void showLongPress(QObject *field, const QPointF &position);
+    Q_INVOKABLE void rememberTouch(QObject *field, QObject *event);
+    Q_INVOKABLE void showLongPress(QObject *field);
 
     // The popup's request, with our items added when it is the watched field's and something is selected.
     QByteArray request(bb::PpsObject *dialog, const QByteArray &message);
@@ -53,6 +53,8 @@ private:
     int m_formatIndex;
     bb::PpsObject m_dialog;
     QByteArray m_submenuId;
+    QPointer<bb::cascades::TextArea> m_touchedField;
+    QPointF m_touchPosition;
     QPointer<bb::cascades::TextArea> m_longPressField;
     QByteArray m_longPressId;
     unsigned int m_longPressSequence;
