@@ -1,28 +1,12 @@
 #include "MessageModel.h"
 
-#include "Albums.h"
 #include "EngineLink.h"
-#include "Moves.h"
+#include "MessageReader.h"
 #include "Outbox.h"
-#include "dates.h"
-
-#include <bb/utility/i18n/Formatting>
-#include <QDateTime>
-#include <QDebug>
-#include <QTimer>
-#include <QHash>
-#include <QLocale>
-#include <QSet>
 
 using namespace bb::cascades;
-using namespace bb::utility::i18n;
 
-static const int kPage = 50;
-// What a page holds at least when it stops at a day's end: more than the 13 cards the list makes.
-static const int kPageMin = 20;
-// Not much more than a screen: at 25 the next page was asked for with no scroll at all, holding the UI thread 1.4 s.
-static const int kNearTop = 8;
-// Long enough for the page's push to reach the system before the first page takes the UI thread.
+// Start reading immediately, but let the push reach the system before publishing.
 static const int kFirstLoadMs = 50;
 
 bool MessageModel::lessThan(const Msg &a, const Msg &b)
@@ -38,7 +22,8 @@ MessageModel::MessageModel(EngineLink *engine, Outbox *outbox, const QString &ch
     , m_group(group)
     , m_atStart(false)
     , m_loading(true)
-    , m_translate(readTranslate())
+    , m_openRun(false)
+    , m_firstVisible(0)
     , m_retries(0)
     , m_region(bb::system::LocaleType::Region)
     , m_now(0)
@@ -47,6 +32,7 @@ MessageModel::MessageModel(EngineLink *engine, Outbox *outbox, const QString &ch
     connect(engine, SIGNAL(msgsChanged(QString, QStringList)), this,
             SLOT(onMsgs(QString, QStringList)));
     connect(engine, SIGNAL(connectedChanged()), this, SLOT(onConnected()));
+    connect(engine, SIGNAL(linkedChanged()), this, SLOT(accountChanged()));
     connect(engine, SIGNAL(chatsChanged(QStringList)), this, SLOT(onChats(QStringList)));
     connect(outbox, SIGNAL(changed(QString)), this, SLOT(onOutbox(QString)));
     connect(engine, SIGNAL(replied(QString, QString, QVariant)), this, SLOT(onReplied(QString, QString, QVariant)));
@@ -55,15 +41,25 @@ MessageModel::MessageModel(EngineLink *engine, Outbox *outbox, const QString &ch
     connect(&m_retry, SIGNAL(timeout()), this, SLOT(retryTranslate()));
     m_trSoon.setSingleShot(true);
     connect(&m_trSoon, SIGNAL(timeout()), this, SLOT(askTranslate()));
-    QTimer::singleShot(kFirstLoadMs, this, SLOT(loadFirst()));
-}
-
-// The page goes first, with a spinner: the first page's cards hold the UI thread for most of a second.
-void MessageModel::loadFirst()
-{
-    loadPage();
-    m_loading = false;
-    emit loadingChanged();
+    m_older.setSingleShot(true);
+    m_older.setInterval(20); // let the list lay out the last inserts before checking the edge again
+    connect(&m_older, SIGNAL(timeout()), this, SLOT(loadOlder()));
+    m_dispatch.setSingleShot(true);
+    connect(&m_dispatch, SIGNAL(timeout()), this, SLOT(dispatch()));
+    m_backoff.setSingleShot(true);
+    connect(&m_backoff, SIGNAL(timeout()), this, SLOT(dispatch()));
+    m_delay.setSingleShot(true);
+    connect(&m_delay, SIGNAL(timeout()), this, SLOT(applyRows()));
+    MessageReader *reader = MessageReader::instance();
+    // Both endpoints outlive individual pages. Drop the open database even
+    // when the account changes with no chat on the navigation stack.
+    connect(engine, SIGNAL(linkedChanged()), reader, SLOT(reset()), Qt::UniqueConnection);
+    connect(engine, SIGNAL(connectedChanged()), reader, SLOT(reset()), Qt::UniqueConnection);
+    connect(this, SIGNAL(readWanted(MessageRequest)), reader, SLOT(read(MessageRequest)), Qt::QueuedConnection);
+    connect(reader, SIGNAL(done(MessageRead)), this, SLOT(onRead(MessageRead)), Qt::QueuedConnection);
+    m_delay.start(kFirstLoadMs);
+    onOutbox(m_chat);
+    dispatch();
 }
 
 int MessageModel::childCount(const QVariantList &indexPath)
@@ -81,15 +77,7 @@ QString MessageModel::itemType(const QVariantList &indexPath)
     const Entry e = m_entries.value(indexPath.value(0).toInt());
     if (e.msg < 0)
         return "header";
-    const Msg &m = m_all[e.msg];
-    if (m.service)
-        return "service";
-    // A row's type never changes: its kind, media, link preview and a location's map picture don't.
-    const QString media = m.data["media"].toString();
-    if (e.members.isEmpty() && (media == "photo" || media == "video"
-                                || (media == "location" && m.data["hasThumb"].toBool())))
-        return "picture";
-    return e.members.isEmpty() && m.kind == 0 && m.data["linkTitle"].toString().isEmpty() ? "text" : "msg";
+    return MessageIndex::itemType(m_all.at(e.msg), !e.members.isEmpty());
 }
 
 QVariant MessageModel::data(const QVariantList &indexPath)
@@ -97,6 +85,13 @@ QVariant MessageModel::data(const QVariantList &indexPath)
     const Entry e = m_entries.value(indexPath.value(0).toInt());
     if (e.msg < 0)
         return e.title;
+    if (e.members.isEmpty())
+        requestPreview(e.msg);
+    else {
+        // The album grid asks for the other members as its cells are recycled.
+        for (int i = 0; i < e.members.size() && i < 4; ++i)
+            requestPreview(e.members.at(i));
+    }
     if (!m_translate.isEmpty()) {
         wantTranslation(m_all[e.msg]);
         foreach (int member, e.members)
@@ -123,69 +118,36 @@ QVariantMap MessageModel::albumData(const Entry &e) const
 
 int MessageModel::entryOf(const QString &id) const
 {
-    for (int i = 0; i < m_entries.size(); ++i) {
-        if (m_entries[i].key == id)
-            return i;
-        foreach (int j, m_entries[i].members) {
-            if (m_all[j].id == id)
-                return i;
-        }
-    }
-    return -1;
-}
-
-// A row costs about 3 ms to read, so a page stops at the first day's end with kPageMin rows in it, found from the
-// rows' times alone; with none in kPage rows it takes the rest of its oldest row's day. The loaded set holds whole days.
-void MessageModel::loadPage()
-{
-    QString where;
-    QVariantList args;
-    if (const Msg *o = oldest()) {
-        where = "AND (ts < ? OR (ts = ? AND rowid < ?))";
-        args << o->ts << o->ts << o->rowid;
-    }
-    const QList<qint64> times = pageTimes(where, args, kPage);
-    int cut = -1;
-    for (int i = kPageMin; i < times.size() && cut < 0; ++i) {
-        if (QDateTime::fromTime_t(times[i]).date() != QDateTime::fromTime_t(times[i - 1]).date())
-            cut = i;
-    }
-    m_atStart = cut < 0 && times.size() < kPage;
-    QList<Msg> rows = select(where, args, cut >= 0 ? cut : kPage);
-    if (cut < 0 && !m_atStart && !rows.isEmpty()) {
-        const Msg o = rows.first();
-        const uint midnight =
-            QDateTime(QDateTime::fromTime_t(o.ts).date(), QTime(0, 0)).toTime_t();
-        rows = select("AND ts >= ? AND (ts < ? OR (ts = ? AND rowid < ?))",
-                      QVariantList() << midnight << o.ts << o.ts << o.rowid, -1) + rows;
-    }
-    merge(QStringList(), rows, true);
+    return m_index.entryOf(id);
 }
 
 void MessageModel::nearTop(const QVariantList &firstVisible)
 {
-    if (m_atStart || firstVisible.isEmpty())
+    if (m_atStart || firstVisible.isEmpty() || m_stopped)
         return;
-    if (firstVisible.value(0).toInt() >= m_entries.size() - kNearTop)
-        loadPage();
+    m_firstVisible = firstVisible.first().toInt();
+    if (!m_loading && !m_page && !m_older.isActive() && m_firstVisible >= m_entries.size() - kNearTop)
+        m_older.start();
 }
 
-// ponytail: a match far back loads every message in between, one itemAdded each; a window around
-// the match if that is slow.
+void MessageModel::loadOlder()
+{
+    if (!m_stopped && !m_atStart && m_firstVisible >= m_entries.size() - kNearTop) {
+        m_page = true;
+        schedule();
+    }
+}
+
 int MessageModel::reveal(const QString &id)
 {
+    m_jump.clear();
+    m_targetKnown = false;
     const int at = entryOf(id);
-    if (at >= 0 || m_atStart || !oldest())
+    if (at >= 0 || m_stopped || m_atStart || id.isEmpty())
         return at;
-    const QList<Msg> target = select("AND id = ?", QVariantList() << id, 1);
-    if (target.isEmpty())
-        return -1;
-    const Msg o = *oldest();
-    const uint midnight =
-        QDateTime(QDateTime::fromTime_t(target.first().ts).date(), QTime(0, 0)).toTime_t();
-    merge(QStringList(), select("AND ts >= ? AND (ts < ? OR (ts = ? AND rowid < ?))",
-                                QVariantList() << midnight << o.ts << o.ts << o.rowid, -1), true);
-    return entryOf(id);
+    m_jump = id;
+    schedule();
+    return -2;
 }
 
 void MessageModel::unspoil(const QString &id)
@@ -196,50 +158,12 @@ void MessageModel::unspoil(const QString &id)
 
 void MessageModel::onMsgs(const QString &chat, const QStringList &ids)
 {
-    if (chat != m_chat || m_loading) // the first page reads it anyway
-        return;
-    // SQLite binds 999 values at most.
-    QList<Msg> fresh;
-    for (int from = 0; from < ids.size(); from += 500) {
-        const QStringList part = ids.mid(from, 500);
-        QVariantList args;
-        QStringList marks;
-        foreach (const QString &id, part) {
-            args << id;
-            marks << "?";
-        }
-        fresh += select(QString("AND id IN (%1)").arg(marks.join(",")), args, part.size());
-    }
-    merge(ids, fresh, false);
+    if (chat == m_chat && !m_stopped)
+        queueIds(ids);
 }
 
-// Events sent while the link was down are lost: read everything from the oldest loaded message
-// on again (not the newest N: messages that came meanwhile would push loaded ones out).
-void MessageModel::onConnected()
+void MessageModel::clearTranslations()
 {
-    if (!m_engine || !m_engine->connected() || m_loading)
-        return;
-    m_asked.clear(); // a fetch the engine lost with its restart is asked again
-    m_askedTr.clear(); // and a translation
-    m_toTranslate.clear();
-    if (!m_translating.isEmpty()) {
-        m_translating.clear();
-        emit translatingChanged();
-    }
-    m_retries = 0;
-    m_retry.stop();
-    reload();
-}
-
-void MessageModel::onChats(const QStringList &jids)
-{
-    if (m_loading || !jids.contains(m_chat))
-        return;
-    const QString now = readTranslate();
-    if (now == m_translate)
-        return;
-    m_translate = now;
-    emit translateChanged();
     m_askedTr.clear();
     m_toTranslate.clear();
     m_trSoon.stop();
@@ -249,25 +173,25 @@ void MessageModel::onChats(const QStringList &jids)
     }
     m_retries = 0;
     m_retry.stop();
+}
+
+void MessageModel::onConnected()
+{
+    if (!m_engine || !m_engine->connected() || m_stopped)
+        return;
+    m_asked.clear();
+    clearTranslations();
+    m_backoff.stop();
+    m_meta = true;
     reload();
 }
 
-// What left the outbox is the engine's now, and its row is in chats.db before the answer that took it, so it
-// is read at once: the msgs event may be behind, and the bubble must not vanish meanwhile. A taken-back send
-// has no row, and goes.
-void MessageModel::onOutbox(const QString &chat)
+void MessageModel::onChats(const QStringList &jids)
 {
-    if (chat != m_chat || m_loading || !m_outbox)
-        return;
-    QStringList gone;
-    foreach (const Msg &m, m_all) {
-        if (m.pending && !m_outbox->has(m.id))
-            gone << m.id;
+    if (!m_stopped && jids.contains(m_chat)) {
+        m_meta = true;
+        schedule();
     }
-    if (gone.isEmpty())
-        merge(QStringList(), QList<Msg>(), false);
-    else
-        onMsgs(m_chat, gone);
 }
 
 const MessageModel::Msg *MessageModel::oldest() const
@@ -302,7 +226,7 @@ void MessageModel::onFailed(const QString &id, const QString &cmd, const QString
 
 void MessageModel::retryTranslate()
 {
-    if (m_loading || !m_engine || !m_engine->connected())
+    if (m_stopped || !m_engine || !m_engine->connected())
         return;
     ++m_retries;
     reload();
@@ -310,19 +234,8 @@ void MessageModel::retryTranslate()
 
 void MessageModel::reload()
 {
-    if (!oldest()) {
-        loadPage();
-        return;
-    }
-    const Msg o = *oldest();
-    QStringList asked;
-    foreach (const Msg &m, m_all)
-        asked << m.id; // one that isn't read again is gone
-    const QList<Msg> fresh = select("AND (ts > ? OR (ts = ? AND rowid >= ?))",
-                                    QVariantList() << o.ts << o.ts << o.rowid, -1);
-    foreach (const Msg &m, fresh)
-        asked << m.id;
-    merge(asked, fresh, false);
+    m_refresh = true;
+    schedule();
 }
 
 QStringList MessageModel::keys() const

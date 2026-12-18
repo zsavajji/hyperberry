@@ -1,4 +1,5 @@
 import bb.cascades 1.4
+import hyperberry 1.0
 
 // The pane chat pages live in: what they and the pages they push ask of `nav`. main.qml's Chats tab and the Hub card's root (HubChat.qml) are each one.
 NavigationPane {
@@ -10,6 +11,10 @@ NavigationPane {
     property bool noPeek: false
     property bool peekWas: true
     property bool inHub: false
+    property bool chatTabActive: inHub
+    property bool movingPages: false
+    property variant previousTop
+    property variant visibleTop
     onNoPeekChanged: {
         if (nav.noPeek) {
             nav.peekWas = nav.peekEnabled
@@ -30,6 +35,12 @@ NavigationPane {
     property bool pageGrey: settings.theme == 0 && settings.darkGrey
     property variant pageBackground: pageGrey ? Color.create("#181818") : ui.palette.background
     attachedObjects: [
+        Timer {
+            id: topSettled
+            interval: 1
+            singleShot: true
+            onTimeout: nav.confirmTop()
+        },
         ComponentDefinition {
             id: chatDef
             source: "ChatPage.qml"
@@ -62,9 +73,45 @@ NavigationPane {
 
     // Called from each pane's own onTopChanged.
     function topMoved() {
+        nav.visibleTop = null
+        topSettled.stop()
+        topSettled.start()
+        var old = nav.previousTop
+        nav.previousTop = nav.top
+        if (old && old.stopReading && !containsPage(old)) {
+            old.stopReading()
+        }
         nav.noPeek = !!nav.top && !!nav.top.noPeek
         if (nav.top && nav.top.uncovered) {
             nav.top.uncovered()
+        }
+    }
+
+    function confirmTop() {
+        if (!nav.top) {
+            return
+        }
+        // topChanged can arrive before the pane updates its stack.
+        var n = nav.count()
+        if (n > 0 && nav.at(n - 1) == nav.top) {
+            nav.visibleTop = nav.top
+        } else {
+            topSettled.start()
+        }
+    }
+
+    function containsPage(page) {
+        for (var i = 0; i < nav.count(); i++) {
+            if (nav.at(i) == page) {
+                return true
+            }
+        }
+        return false
+    }
+
+    function stopPageReading(page) {
+        if (page && page.stopReading) {
+            page.stopReading()
         }
     }
 
@@ -74,6 +121,7 @@ NavigationPane {
         if (nav.top != page) {
             return
         }
+        stopPageReading(page)
         if (nav.inHub && nav.count() == 1) {
             nav.closeHubCard()
         } else {

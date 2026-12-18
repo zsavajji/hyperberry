@@ -92,6 +92,13 @@ public:
             m_plus->setText(more);
     }
 
+    void clear()
+    {
+        m_thumb->setImage(Image());
+        m_id.clear();
+        m_spin->setRunning(false);
+    }
+
     void load(const QString &loadingId)
     {
         m_spin->setRunning(loadingId == m_id);
@@ -162,6 +169,15 @@ void AlbumBubble::show(const QVariantMap &msg)
     for (int i = 0; i < 4; ++i)
         m_tiles[i]->show(memberAt(i), i == 3 && count > 4 ? "+" + QString::number(count - 3) : QString());
     refresh();
+}
+
+void AlbumBubble::clear()
+{
+    if (m_msg.isEmpty())
+        return;
+    m_msg.clear();
+    for (int i = 0; i < 4; ++i)
+        m_tiles[i]->clear();
 }
 
 void AlbumBubble::refresh()

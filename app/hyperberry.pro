@@ -4,6 +4,15 @@ TEMPLATE = lib
 TARGET = hyperberry
 CONFIG += qt warn_on release plugin
 QT += declarative network sql gui
+HEADERS += src/MessagePage.h
+HEADERS += src/MessageIndex.h src/OutboxIndex.h
+SOURCES += src/MessageIndex.cpp
+contains(CONFIG, live_timings): DEFINES += HB_LIVE_TIMINGS
+HEADERS += src/MessageRead.h src/MessageReader.h
+SOURCES += src/MessageReader.cpp src/MessagePrepare.cpp src/MessageLoading.cpp
+SOURCES += src/MediaPreview.cpp src/MediaTask.cpp src/MessagePreviews.cpp
+HEADERS += src/MediaPreview.h src/MediaTask.h
+contains(CONFIG, page_timings): DEFINES += HB_PAGE_TIMINGS
 # QtGui links anyway (QtDeclarative needs it); QImage and QImageReader make the photo previews and sent
 # thumbnails, since the engine decodes no picture.
 LIBS += -lbbcascades -lbbdevice -lbbdata -lbbsystem -lbbplatform -lbb -lbbutilityi18n -lslog2 -lbbpim -lbps -lasound -laudio_manager -lscreen -lcamapi

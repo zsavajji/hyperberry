@@ -1,77 +1,14 @@
 #include "MediaData.h"
-#include "Sticker.h"
 #include "sizes.h"
 
 #include <bb/cascades/Image>
 #include <QBuffer>
 #include <QCoreApplication>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QHash>
-#include <QImage>
 #include <QImageReader>
-#include <QUrl>
 
 QString MediaData::clock(int seconds)
 {
     return QString("%1:%2").arg(seconds / 60).arg(seconds % 60, 2, 10, QChar('0'));
-}
-
-// A JPEG whose short side is at most 640 px (long side 1280), made the first time from the file and kept in
-// data/cache/previews/ as <id>-640.jpg (the engine wipes data/cache/ on unlink). Qt's reader decodes straight to the smaller
-// size. Fills width and height from the file when the row has none. Returns the preview's path, "" when the photo can't be
-// read: the bubble's Image is made from the path, so Cascades decodes the file off the UI thread and the model holds no bytes.
-// ponytail: made on the UI thread; a worker thread if scrolling stutters.
-static const int PreviewSide = 640;
-static QString preview(const QString &id, const QString &path, int &width, int &height)
-{
-    const QString file = QDir::homePath() + "/cache/previews/" + id + "-640.jpg";
-    const bool have = QFile::exists(file);
-    if (!have || width <= 0 || height <= 0) {
-        QImageReader reader(path);
-        const QSize size = reader.size();
-        if (width <= 0 || height <= 0) {
-            width = size.width();
-            height = size.height();
-        }
-        if (!have) {
-            if (!size.isValid())
-                return QString();
-            QSize to = size;
-            // The card is ~640 px wide and crops to a square: the short side sets the sharpness. A panorama's long side is
-            // capped so its decoded image stays a few MB.
-            if (qMin(to.width(), to.height()) > PreviewSide)
-                to.scale(PreviewSide, PreviewSide, Qt::KeepAspectRatioByExpanding);
-            if (qMax(to.width(), to.height()) > 2 * PreviewSide)
-                to.scale(2 * PreviewSide, 2 * PreviewSide, Qt::KeepAspectRatio);
-            reader.setScaledSize(to);
-            const QImage image = reader.read();
-            if (image.isNull() || !QDir().mkpath(QFileInfo(file).path()))
-                return QString();
-            if (!image.save(file, "JPEG", 80)) {
-                QFile::remove(file); // no half-written preview left to be taken for a good one
-                return QString();
-            }
-        }
-    }
-    return file;
-}
-
-// A spoiler's picture under its cover: down to 12 px and up again, Qt's smooth scaling twice. Empty when it can't be read: the
-// bubble then shows its plain box, never the sharp picture.
-// ponytail: blurred again each time its row is read; keep the bytes if a chat of many spoilers stutters.
-static QByteArray blurred(const QByteArray &picture)
-{
-    const QImage in = QImage::fromData(picture);
-    if (in.isNull())
-        return QByteArray();
-    const QImage out = in.scaled(12, 12, Qt::KeepAspectRatio, Qt::SmoothTransformation)
-                           .scaled(160, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    QByteArray bytes;
-    QBuffer buffer(&bytes);
-    buffer.open(QIODevice::WriteOnly);
-    return out.save(&buffer, "JPEG", 70) ? bytes : QByteArray();
 }
 
 QString MediaData::kindName(int kind)
@@ -86,7 +23,7 @@ QString MediaData::kindName(int kind)
     return QCoreApplication::translate("MediaData", names[kind]);
 }
 
-bool MediaData::fill(QVariantMap &data, const QString &id, int kind, const QString &text,
+bool MediaData::fill(QVariantMap &data, int kind, const QString &text,
                      const QByteArray &thumb, int width, int height, qint64 size, int duration,
                      int mediaState, const QString &path, const QLocale &locale, bool blur)
 {
@@ -110,24 +47,9 @@ bool MediaData::fill(QVariantMap &data, const QString &id, int kind, const QStri
     }
     if (media.isEmpty())
         return false;
-    // The inline thumbnail stands in when there is no readable photo or sticker. A photo's preview is
-    // shown from its file; only a spoiler's is read here, to blur it.
-    QByteArray shown = thumb;
-    QString file;
-    if (kind == 1 && mediaState == 2 && !path.isEmpty()) {
-        file = preview(id, path, width, height);
-    } else if (kind == 5 && mediaState == 2 && !path.isEmpty()) {
-        const QByteArray p = Sticker::picture(id, path);
-        if (!p.isEmpty())
-            shown = p;
-    }
-    if (blur) {
-        QFile f(file);
-        if (!file.isEmpty() && f.open(QIODevice::ReadOnly))
-            shown = f.readAll();
-        file.clear();
-        shown = blurred(shown);
-    }
+    // Never hand the raw bytes of a covered picture to Cascades. The worker
+    // returns only a blur, leaving a plain box here until then or on failure.
+    const QByteArray shown = blur ? QByteArray() : thumb;
     // A location has no width or height columns: its map picture is a JPEG, sized by its own header.
     if (kind == 9 && !thumb.isEmpty()) {
         QBuffer buffer;
@@ -139,24 +61,12 @@ bool MediaData::fill(QVariantMap &data, const QString &id, int kind, const QStri
     }
     // Always an Image, an empty one without a thumbnail: a recycled card assigned undefined would
     // keep the picture of the row it showed before.
-    data["thumb"] = QVariant::fromValue(!file.isEmpty() ? bb::cascades::Image(QUrl::fromLocalFile(file))
-                                        : shown.isEmpty() ? bb::cascades::Image()
-                                                          : bb::cascades::Image(shown));
-    data["hasThumb"] = !file.isEmpty() || !shown.isEmpty();
+    data["thumb"] = QVariant::fromValue(shown.isEmpty() ? bb::cascades::Image() : bb::cascades::Image(shown));
+    data["hasThumb"] = !shown.isEmpty();
     data["ratio"] = width > 0 && height > 0 ? double(height) / width : 0.75;
     data["mediaState"] = mediaState;
     data["path"] = path;
-    // A downloaded sticker that moves (Sticker::animated); always set, so a recycled card never reads another row's. A
-    // sticker's file never changes, so its first bytes are read once: one entry per sticker seen (fill() runs on the UI thread only).
-    bool animated = false;
-    if (kind == 5 && mediaState == 2 && !path.isEmpty()) {
-        static QHash<QString, bool> sniffed;
-        QHash<QString, bool>::const_iterator it = sniffed.constFind(id);
-        if (it == sniffed.constEnd())
-            it = sniffed.insert(id, Sticker::animated(path));
-        animated = it.value();
-    }
-    data["animated"] = animated;
+    data["animated"] = false; // set with the sticker's first frame
     data["sizeText"] = sizeText(size, locale);
     data["durationText"] = (kind == 2 || kind == 8) && duration > 0 ? clock(duration) : QString();
     data["fileName"] = kind == 4 ? text : QString();

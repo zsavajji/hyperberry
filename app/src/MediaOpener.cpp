@@ -1,6 +1,7 @@
 #include "MediaOpener.h"
 
 #include "EngineLink.h"
+#include "MediaTask.h"
 #include "sizes.h"
 
 #include <bb/cascades/Image>
@@ -17,6 +18,7 @@
 #include <QImageReader>
 #include <QPainter>
 #include <QPolygonF>
+#include <QTemporaryFile>
 #include <QUrl>
 
 using namespace bb::system;
@@ -31,6 +33,11 @@ MediaOpener::MediaOpener(QObject *parent)
             SLOT(onCardDone(bb::system::CardDoneMessage)));
 }
 
+MediaOpener::~MediaOpener()
+{
+    cancelAttachment();
+}
+
 QObject *MediaOpener::link() const
 {
     return m_engine;
@@ -38,8 +45,14 @@ QObject *MediaOpener::link() const
 
 void MediaOpener::setLink(QObject *link)
 {
+    if (m_engine.data() != link) {
+        cancelAttachment();
+        if (m_engine)
+            disconnect(m_engine, SIGNAL(linkedChanged()), this, SLOT(onLinkedChanged()));
+    }
     m_engine = qobject_cast<EngineLink *>(link);
     if (m_engine) {
+        connect(m_engine, SIGNAL(linkedChanged()), this, SLOT(onLinkedChanged()), Qt::UniqueConnection);
         connect(m_engine, SIGNAL(replied(QString, QString, QVariant)), this,
                 SLOT(onReplied(QString, QString, QVariant)));
         connect(m_engine, SIGNAL(failureChanged()), this, SLOT(onFailure()));
@@ -169,9 +182,11 @@ void MediaOpener::editPicture(const QString &path)
     if (!reply) {
         qWarning() << "media: no reply from the system to EDIT" << path;
         emit openFailed();
+        emit pictureEditFinished();
         return;
     }
     m_editing = true;
+    reply->setProperty("attachmentEdit", true);
     connect(reply, SIGNAL(finished()), this, SLOT(onInvoked()));
 }
 
@@ -203,6 +218,10 @@ void MediaOpener::onInvoked()
     if (reply->error() != InvokeReplyError::None) {
         qWarning() << "media: OPEN failed, error" << reply->error();
         emit openFailed();
+        if (reply->property("attachmentEdit").toBool() && m_editing) {
+            m_editing = false;
+            emit pictureEditFinished();
+        }
     }
     reply->deleteLater();
 }
@@ -216,8 +235,10 @@ void MediaOpener::onCardDone(const CardDoneMessage &done)
         return;
     m_editing = false;
     const QString reason = done.reason().toLower();
-    if (done.data().isEmpty() || reason == "cancel" || reason == "closed")
+    if (done.data().isEmpty() || reason == "cancel" || reason == "closed") {
+        emit pictureEditFinished();
         return;
+    }
     QString path = done.data();
     if (path.startsWith("[")) {
         bb::data::JsonDataAccess json;
@@ -230,6 +251,7 @@ void MediaOpener::onCardDone(const CardDoneMessage &done)
         emit pictureEdited(path);
     else
         qWarning() << "media: the editor returned no file" << done.data();
+    emit pictureEditFinished();
 }
 
 // A received photo lives in the sandbox, where neither Pictures nor File Manager looks: Save puts a copy where both do. A copy
@@ -246,8 +268,8 @@ QString MediaOpener::saveToPictures(const QString &path)
 }
 
 // ponytail: EXIF orientation isn't applied (Qt 4.8's reader ignores it): a portrait camera photo's
-// thumbnail may lie on its side. Decoded on the UI thread, at reduced size.
-QVariantMap MediaOpener::photoInfo(const QString &path)
+// thumbnail may lie on its side. Decode at reduced size.
+static QVariantMap readPhotoInfo(const QString &path)
 {
     QVariantMap info;
     const QString ext = QFileInfo(path).suffix().toLower();
@@ -279,6 +301,34 @@ QVariantMap MediaOpener::photoInfo(const QString &path)
     return info;
 }
 
+QVariantMap MediaOpener::photoInfo(const QString &path)
+{
+    return readPhotoInfo(path);
+}
+
+static QImage readPngForJpeg(const QString &path)
+{
+    QImageReader reader(path);
+    QSize to = reader.size();
+    if (!to.isValid())
+        return QImage();
+    // WhatsApp shrinks a picture to about 1600 px anyway, and a big PNG decoded whole is tens of MB.
+    if (qMax(to.width(), to.height()) > 2048) {
+        to.scale(2048, 2048, Qt::KeepAspectRatio);
+        reader.setScaledSize(to);
+    }
+    const QImage image = reader.read();
+    if (image.isNull())
+        return QImage();
+    // A PNG can be transparent, a JPEG can't be: it goes on black.
+    QImage flat(image.size(), QImage::Format_RGB32);
+    flat.fill(0xFF000000);
+    QPainter painter(&flat);
+    painter.drawImage(0, 0, image);
+    painter.end();
+    return flat;
+}
+
 QString MediaOpener::asJpeg(const QString &path)
 {
     const QFileInfo file(path);
@@ -287,24 +337,9 @@ QString MediaOpener::asJpeg(const QString &path)
         return path;
     if (ext != "png")
         return QString();
-    QImageReader reader(path);
-    QSize to = reader.size();
-    if (!to.isValid())
+    const QImage flat = readPngForJpeg(path);
+    if (flat.isNull())
         return QString();
-    // WhatsApp shrinks a picture to about 1600 px anyway, and a big PNG decoded whole is tens of MB.
-    if (qMax(to.width(), to.height()) > 2048) {
-        to.scale(2048, 2048, Qt::KeepAspectRatio);
-        reader.setScaledSize(to);
-    }
-    const QImage image = reader.read();
-    if (image.isNull())
-        return QString();
-    // A PNG can be transparent, a JPEG can't be: it goes on black.
-    QImage flat(image.size(), QImage::Format_RGB32);
-    flat.fill(0xFF000000);
-    QPainter painter(&flat);
-    painter.drawImage(0, 0, image);
-    painter.end();
     const QString dir = QDir::homePath() + "/cache/convert/";
     const QString out = dir + file.completeBaseName() + ".jpg";
     if (!QDir().mkpath(dir) || !flat.save(out, "JPEG", 90)) {
@@ -359,7 +394,7 @@ QString MediaOpener::videoPoster()
     return QString::fromLatin1(jpeg.toBase64().constData());
 }
 
-QVariantMap MediaOpener::fileInfo(const QString &path)
+QVariantMap MediaOpener::attachmentFileInfo(const QString &path) const
 {
     QVariantMap info;
     const QFileInfo file(path);
@@ -369,8 +404,136 @@ QVariantMap MediaOpener::fileInfo(const QString &path)
     info["sizeText"] = sizeText(file.size(), m_region.locale());
     const QString ext = file.suffix().toLower();
     info["picture"] = ext == "jpg" || ext == "jpeg" || ext == "mp4" || ext == "3gp" || ext == "mov";
-    const QByteArray thumb = QByteArray::fromBase64(photoInfo(path)["thumb"].toString().toLatin1());
+    return info;
+}
+
+static void addAttachmentThumbnail(QVariantMap &info, const QVariantMap &photo)
+{
+    const QByteArray thumb = QByteArray::fromBase64(photo.value("thumb").toString().toLatin1());
     if (!thumb.isEmpty())
         info["image"] = QVariant::fromValue(bb::cascades::Image(thumb));
+}
+
+QVariantMap MediaOpener::fileInfo(const QString &path)
+{
+    QVariantMap info = attachmentFileInfo(path);
+    if (!info.isEmpty())
+        addAttachmentThumbnail(info, readPhotoInfo(path));
     return info;
+}
+
+static QString convertAttachmentPng(const QString &path)
+{
+    const QImage image = readPngForJpeg(path);
+    if (image.isNull())
+        return QString();
+    // The engine protects active uploads from ordinary preview-cache eviction.
+    const QString dir = QDir::homePath() + "/cache/upload/";
+    if (!QDir().mkpath(dir))
+        return QString();
+    QTemporaryFile jpeg(dir + "attachment-XXXXXX");
+    if (!jpeg.open() || !image.save(&jpeg, "JPEG", 90) || !jpeg.flush())
+        return QString();
+    const QString target = jpeg.fileName() + ".jpg";
+    jpeg.close();
+    if (!QFile::rename(jpeg.fileName(), target))
+        return QString();
+    jpeg.setAutoRemove(false);
+    return target;
+}
+
+class AttachmentTask : public MediaTask
+{
+public:
+    AttachmentTask(MediaOpener *owner, const QSharedPointer<int> &generation, const QString &path)
+        : m_owner(owner), m_generation(generation), m_path(path)
+    {
+    }
+
+    ~AttachmentTask()
+    {
+        if (!m_converted.isEmpty())
+            QFile::remove(m_converted);
+    }
+
+    bool wanted() const
+    {
+        return m_owner && !m_generation.isNull();
+    }
+
+    void run()
+    {
+        if (QFileInfo(m_path).suffix().toLower() == "png")
+            m_converted = convertAttachmentPng(m_path);
+        m_photo = readPhotoInfo(m_converted.isEmpty() ? m_path : m_converted);
+    }
+
+    void finish()
+    {
+        if (!wanted())
+            return;
+        const QString converted = m_converted;
+        m_converted.clear();
+        m_owner->finishAttachment(m_path, converted, m_photo);
+    }
+
+private:
+    QPointer<MediaOpener> m_owner;
+    QWeakPointer<int> m_generation;
+    QString m_path;
+    QString m_converted;
+    QVariantMap m_photo;
+};
+
+QVariantMap MediaOpener::stageAttachment(const QString &path)
+{
+    cancelAttachment();
+    if (!QFileInfo(path).isReadable())
+        return QVariantMap();
+    QVariantMap info = attachmentFileInfo(path);
+    if (info.isEmpty())
+        return info;
+
+    const QString ext = QFileInfo(path).suffix().toLower();
+    info["preparing"] = ext == "png" || ext == "jpg" || ext == "jpeg";
+    if (info.value("preparing").toBool()) {
+        m_attachmentGeneration = QSharedPointer<int>(new int(0));
+        MediaTask::submit(new AttachmentTask(this, m_attachmentGeneration, path), true);
+    }
+    return info;
+}
+
+void MediaOpener::finishAttachment(const QString &path, const QString &converted, const QVariantMap &photo)
+{
+    m_attachmentConverted = converted;
+    const QString prepared = converted.isEmpty() ? path : converted;
+    QVariantMap info = QFileInfo(prepared).isReadable() ? attachmentFileInfo(prepared) : QVariantMap();
+    if (!info.isEmpty()) {
+        if (!converted.isEmpty())
+            info["name"] = QFileInfo(path).completeBaseName() + ".jpg";
+        addAttachmentThumbnail(info, photo);
+        info["photo"] = photo;
+    }
+    emit attachmentPrepared(prepared, info);
+}
+
+void MediaOpener::cancelAttachment()
+{
+    m_editing = false;
+    m_attachmentGeneration.clear();
+    if (!m_attachmentConverted.isEmpty())
+        QFile::remove(m_attachmentConverted);
+    m_attachmentConverted.clear();
+}
+
+void MediaOpener::keepAttachment(const QString &path)
+{
+    if (m_attachmentConverted == path)
+        m_attachmentConverted.clear();
+}
+
+void MediaOpener::onLinkedChanged()
+{
+    if (!m_engine || !m_engine->linked())
+        cancelAttachment();
 }

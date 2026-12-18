@@ -14,11 +14,11 @@ QVariantMap parse(const QString &json);
 // for the others (shown starts as text). data gets, always set so QML never reads undefined: poll, and a
 // text's linkTitle, linkDesc, linkUrl ("" without a preview). A location (9) adds lat, lon and place; a
 // contact (10) has no label and an empty shown (MediaBubble draws it) and adds vcard (every card's vCard
-// joined by "\r\n") and contactInfo; a poll (11) keeps the question as shown and adds Polls::fill's keys.
+// joined by "\r\n") and contactInfo; a poll (11) keeps the question as shown.
 // Returns true for a service line (kinds 6 and 13): then shown is the whole line and label is not used.
-bool fill(int kind, const QString &chat, const QString &id, const QString &text,
+bool fill(int kind, const QString &chat, const QString &text,
           const QVariantMap &extra, bool out, const QString &sender, const QString &time,
-          const QLocale &locale, QVariantMap &data, QString &label, QString &shown);
+          const QLocale &locale, const QString &clock, QVariantMap &data, QString &label, QString &shown);
 
 // The bubble's text as HTML, when `extra` has mentions with a page to open whose "@name" is in `shown`, or
 // when `shown` has WhatsApp's styles (see Markup.h): escaped, a newline a <br/>, U+20E3 dropped as the

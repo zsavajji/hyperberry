@@ -8,10 +8,7 @@
 #include <QSqlQuery>
 #include <QStringList>
 
-// MessageModel's read-only connection, opened by the select that is reading the row.
-static const char *const kDb = "chats";
-
-void Polls::fill(const QString &chat, const QString &id, const QVariantList &names, int max,
+bool Polls::fill(QSqlDatabase &db, bool pending, const QString &chat, const QString &id, const QVariantList &names, int max,
                  QVariantMap &data)
 {
     const int n = names.size();
@@ -24,15 +21,16 @@ void Polls::fill(const QString &chat, const QString &id, const QVariantList &nam
     QVariantList mine;
     int voted = 0;
 
-    QSqlDatabase db = QSqlDatabase::database(kDb, false);
-    if (db.isOpen()) {
+    if (!pending) {
         QSqlQuery q(db);
         q.prepare("SELECT sender, sender_name, options FROM poll_votes WHERE chat = ? AND msg = ? "
                   "ORDER BY ts, sender");
         q.addBindValue(chat);
         q.addBindValue(id);
-        if (!q.exec())
+        if (!q.exec()) {
             qWarning() << "poll_votes:" << q.lastError().text();
+            return false;
+        }
         while (q.next()) {
             const QString sender = q.value(0).toString();
             QString who = q.value(1).toString();
@@ -54,6 +52,8 @@ void Polls::fill(const QString &chat, const QString &id, const QVariantList &nam
                     mine << i;
             }
         }
+        if (q.lastError().isValid())
+            return false;
     }
 
     QVariantList options;
@@ -72,4 +72,5 @@ void Polls::fill(const QString &chat, const QString &id, const QVariantList &nam
     data["mine"] = mine;
     data["voted"] = voted;
     data["options"] = options;
+    return true;
 }

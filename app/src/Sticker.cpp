@@ -11,8 +11,6 @@
 #include <webp/demux.h>
 #include <zlib.h>
 
-using Sticker::kStickerPx;
-
 const int kJsonMax = 4 * 1024 * 1024; // the largest Lottie JSON (and .was) taken: a sticker's is ~100 KB
 
 static QImage firstFrame(const QString &path)
@@ -144,7 +142,7 @@ static QImage lottieFirstFrame(const QString &path, int side)
     return image;
 }
 
-static QImage still(const QString &path, int side)
+QImage Sticker::still(const QString &path, int side)
 {
     QImage image = Sticker::isLottie(path) ? lottieFirstFrame(path, side) : firstFrame(path);
     if (!image.isNull() && (image.width() > side || image.height() > side))
@@ -156,7 +154,7 @@ static bool cached(const QString &file, const QString &path, int side)
 {
     if (QFile::exists(file))
         return true;
-    const QImage image = still(path, side);
+    const QImage image = Sticker::still(path, side);
     if (image.isNull() || !QDir().mkpath(QFileInfo(file).path()))
         return false;
     if (!image.save(file, "PNG")) {
@@ -164,17 +162,6 @@ static bool cached(const QString &file, const QString &path, int side)
         return false;
     }
     return true;
-}
-
-// ponytail: made on the UI thread, as the photo previews are; a worker thread if scrolling stutters. A file
-// that doesn't decode is tried again at every read of its row.
-QByteArray Sticker::picture(const QString &id, const QString &path)
-{
-    const QString file = QDir::homePath() + "/cache/previews/" + id + ".png";
-    if (!cached(file, path, kStickerPx))
-        return QByteArray();
-    QFile f(file);
-    return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
 }
 
 // Named by the sticker's hash (hex, as the engine names its copy of the file) and the side, so the 128 px of

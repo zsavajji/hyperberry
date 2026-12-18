@@ -72,11 +72,15 @@ void MessageCard::fillBubbles()
         m_media->setVisible(on[1]);
         if (on[1])
             m_media->show(m_msg);
+        else
+            m_media->clear();
     }
     if (m_album) {
         m_album->setVisible(on[2]);
         if (on[2])
             m_album->show(m_msg);
+        else
+            m_album->clear();
     }
     if (m_link) {
         m_link->setVisible(on[3]);

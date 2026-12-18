@@ -1,18 +1,21 @@
 import bb.cascades 1.4
 import bb.system 1.2
 
-// ⋮ → Pinned message: the chat's pins come from ChatController.pins(), newest first. None says so in a toast, one is jumped to, several are
-// listed by their previews to pick from. Always in the menu: ActionItem has no visible.
+// The chat's pins are newest first. Show a toast if there are none, jump to a single pin, or list several by preview.
 ActionItem {
     id: action
     // The chat page's ChatController. Not named ctl: in `ctl: ctl` QML would read this property.
     property variant chatCtl
+    property bool chatActive: false
     signal jump(string id)
     title: qsTr("Pinned message")
     imageSource: "file:///usr/share/icons/bb_action_flag.png"
     ActionBar.placement: ActionBarPlacement.InOverflow
-    onTriggered: {
-        var pins = chatCtl.pins()
+    onTriggered: chatCtl.messages.requestPins()
+    function showPins(pins) {
+        if (!action.chatActive) {
+            return
+        }
         if (pins.length == 0) {
             noPins.show()
         } else if (pins.length == 1) {
@@ -27,12 +30,19 @@ ActionItem {
             chooser.show()
         }
     }
-    // The preview is "" when chats.db doesn't hold the message; reveal is -1 when it can't be shown.
     function go(pin) {
-        if (pin.preview == "" || chatCtl.messages.reveal(pin.id) < 0) {
-            notHere.show()
+        if (!action.chatActive) {
+            return
+        }
+        if (pin.preview == "") {
+            action.showMissing()
         } else {
             jump(pin.id)
+        }
+    }
+    function showMissing() {
+        if (action.chatActive) {
+            notHere.show()
         }
     }
     attachedObjects: [

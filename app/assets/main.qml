@@ -165,6 +165,7 @@ TabbedPane {
         imageSource: "asset:///images/message.png"
         content: ChatPane {
             id: nav
+            chatTabActive: root.activeTab == chatsTab && nav.linked
             // A new link stays on the linking page while the engine is syncing its recent chats, so the chat list opens full, or empty for an account with none.
             property bool linked: engine.linked && !engine.link.syncing
             // The chat a notification tap asked for, until the chat list is up to open it.
@@ -179,6 +180,7 @@ TabbedPane {
             }
             onPopTransitionEnded: {
                 if (page) {
+                    nav.stopPageReading(page)
                     page.destroy()
                 }
                 // The popped page may have kept the focus till now (the Passport's chat list takes it back).
@@ -268,12 +270,15 @@ TabbedPane {
                     push(page)
                     return
                 }
+                movingPages = true
                 insert(0, page)
                 while (count() > 1) {
                     var old = at(1)
+                    stopPageReading(old)
                     remove(old)
                     old.destroy()
                 }
+                movingPages = false
                 openPending()
             }
 
@@ -367,11 +372,14 @@ TabbedPane {
             }
 
             function backToList() {
+                movingPages = true
                 while (count() > 1) {
                     var old = at(count() - 1)
+                    stopPageReading(old)
                     remove(old)
                     old.destroy()
                 }
+                movingPages = false
             }
         }
     }

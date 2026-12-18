@@ -479,9 +479,8 @@ ChatListRead ChatListModel::withOutbox(const ChatListRead &read)
     bool found = false;
     foreach (const Group &g, read.groups) {
         foreach (QVariantMap row, g.rows) {
-            const QVariantList sends = m_outbox->entries(row["jid"].toString());
-            if (!sends.isEmpty()) {
-                const QVariantMap send = sends.last().toMap();
+            const QVariantMap send = m_outbox->latest(row["jid"].toString());
+            if (!send.isEmpty()) {
                 int kind;
                 QString text;
                 Outbox::row(send, &kind, &text);

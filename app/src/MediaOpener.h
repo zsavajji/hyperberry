@@ -6,6 +6,7 @@
 #include <bb/system/LocaleHandler>
 #include <QObject>
 #include <QPointer>
+#include <QSharedPointer>
 #include <QString>
 #include <QVariantMap>
 
@@ -23,6 +24,7 @@ class MediaOpener : public QObject
     Q_PROPERTY(QString progressText READ progressText NOTIFY progressChanged)
 public:
     explicit MediaOpener(QObject *parent = 0);
+    ~MediaOpener();
 
     QObject *link() const;
     void setLink(QObject *link);
@@ -47,7 +49,7 @@ public:
     // enough. Empty for any other file or on failure.
     Q_INVOKABLE QVariantMap photoInfo(const QString &path);
     // A picture as a JPEG the engine can send as a photo (it decodes nothing): a .jpg or .jpeg is itself; a .png
-    // is read by Qt, put on white where it is transparent, its long side held to 2048 px, and saved in
+    // is read by Qt, put on black where it is transparent, its long side held to 2048 px, and saved in
     // data/cache/convert/ at quality 90: that path. "" for anything else or on failure.
     Q_INVOKABLE QString asJpeg(const QString &path);
     // A picture to look at on the new-story screen: the file scaled down to fit 720 x 720 (Qt reads a JPEG straight
@@ -60,6 +62,9 @@ public:
     // What the staged bar shows for a file picked to send: {name, sizeText, picture (a photo or a video: its caption rides in the
     // message), image (a .jpg's thumbnail, as an Image; missing for the rest)}. Empty when the file can't be read.
     Q_INVOKABLE QVariantMap fileInfo(const QString &path);
+    Q_INVOKABLE QVariantMap stageAttachment(const QString &path);
+    Q_INVOKABLE void cancelAttachment();
+    Q_INVOKABLE void keepAttachment(const QString &path);
 
 signals:
     void loadingIdChanged();
@@ -67,9 +72,12 @@ signals:
     void ready(const QString &id, const QString &kind, const QString &path);
     // The system found no app to open a file, or the app refused it.
     void openFailed();
+    void attachmentPrepared(const QString &path, const QVariantMap &info);
+    void pictureEditFinished();
     void pictureEdited(const QString &path);
 
 private slots:
+    void onLinkedChanged();
     void onReplied(const QString &id, const QString &cmd, const QVariant &result);
     void onFailure();
     void onProgress(const QString &chat, const QString &id, qint64 done, qint64 size);
@@ -77,6 +85,11 @@ private slots:
     void onCardDone(const bb::system::CardDoneMessage &done);
 
 private:
+    friend class AttachmentTask;
+    QVariantMap attachmentFileInfo(const QString &path) const;
+    void finishAttachment(const QString &path, const QString &converted, const QVariantMap &photo);
+    QSharedPointer<int> m_attachmentGeneration;
+    QString m_attachmentConverted;
     void setLoadingId(const QString &id);
 
     QPointer<EngineLink> m_engine;

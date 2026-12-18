@@ -1,8 +1,6 @@
 #ifndef CHATCONTROLLER_H
 #define CHATCONTROLLER_H
 
-#include "Pins.h"
-
 #include <bb/cascades/DataModel>
 #include <bb/system/LocaleHandler>
 #include <QObject>
@@ -73,7 +71,6 @@ public:
     Q_INVOKABLE void cancelReply();
     Q_INVOKABLE QString quoteId() const { return m_quoteId; }
     Q_INVOKABLE void copy(const QString &text);
-    Q_INVOKABLE QVariantList pins() const { return Pins::current(m_jid); }
     // Delete for me waits for the Undo toast: the card hides at once, the request goes with commitDelete.
     Q_INVOKABLE void deleteForMe(const QString &id);
     Q_INVOKABLE void undoDelete();

@@ -25,6 +25,7 @@ public:
     explicit AlbumBubble(bb::cascades::ListView *list);
 
     void show(const QVariantMap &msg);
+    void clear();
 
 private slots:
     void refresh();

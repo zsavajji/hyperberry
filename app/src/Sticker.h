@@ -2,6 +2,7 @@
 #define STICKER_H
 
 #include <QByteArray>
+#include <QImage>
 #include <QSet>
 #include <QString>
 
@@ -12,9 +13,8 @@ class EngineLink;
 namespace Sticker {
 const int kStickerPx = 180;
 
-// The PNG, at most kStickerPx square, of the first frame of the WebP or Lottie file at path, kept in
-// data/cache/previews/<id>.png; "" when the file can't be read or decoded.
-QByteArray picture(const QString &id, const QString &path);
+// The first frame of a WebP or Lottie sticker, at most side square.
+QImage still(const QString &path, int side);
 
 // The picker's picture: the PNG, at most side square, kept in data/cache/previews/st-<side>-<hex of hash>.png;
 // its path, "" when the file can't be read or decoded. Touches only QImage, QFile, libwebp and rlottie, so a

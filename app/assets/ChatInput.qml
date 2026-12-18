@@ -17,9 +17,17 @@ Container {
     property bool picking: false
     property string staged: ""
     property variant stagedInfo: ({})
-    // The PNG a staged JPEG was made from ("" for none): Send as file sends it instead.
-    property string stagedPng: ""
-    property bool stagedJpeg: stagedPng == "" && /\.jpe?g$/i.test(staged)
+    property string originalPath: ""
+    property bool stagedPng: /\.png$/i.test(originalPath)
+    property bool stagedJpeg: /\.jpe?g$/i.test(originalPath)
+    property bool preparing: false
+    property bool editingAttachment: false
+    property variant pendingSend: null
+    onChatChanged: {
+        if (staged != "") {
+            unstage()
+        }
+    }
     attachedObjects: [
         FilePicker {
             id: attachPicker
@@ -56,9 +64,11 @@ Container {
             id: stagedDef
             StagedBar {
                 info: input.stagedInfo
-                canFile: input.stagedPng != "" || input.stagedJpeg
-                canEdit: input.stagedPng != "" || /\.(jpe?g|png|gif|bmp|mp4|3gp|mov)$/i.test(input.staged)
-                onEdit: input.opener.editPicture(input.stagedPng != "" ? input.stagedPng : input.staged)
+                reserveThumb: input.preparing && (input.stagedPng || input.stagedJpeg)
+                canFile: input.stagedJpeg || (input.stagedPng && (input.preparing || input.staged != input.originalPath))
+                canEdit: /\.(jpe?g|png|gif|bmp|mp4|3gp|mov)$/i.test(input.originalPath)
+                onEdit: input.editAttachment()
+                onAsFileChanged: input.stopAttachmentSend()
                 onCancelled: input.unstage()
             }
         }
@@ -104,12 +114,50 @@ Container {
     property bool mic: !recording && staged == "" && !typed
     property string sendingText
     property variant sendingMentions: []
+    property string sendingPath
+    property string sendingQuote
+    property bool sendingAsFile: false
+
+    function stopAttachmentSend() {
+        pendingSend = null
+        if (!sendLater.active || sendingPath == "") {
+            return
+        }
+        sendLater.stop()
+        var next = composer.text
+        composer.text = sendingText && next ? sendingText + "\n" + next : sendingText + next
+        mentionBar.mentioned = sendingMentions.concat(mentionBar.mentioned)
+        sendingPath = ""
+    }
+    function replyChanged() {
+        if (pendingSend && (pendingSend.quote != chatCtl.quoteId() || chatCtl.editing)) {
+            pendingSend = null
+        }
+        if (sendLater.active && sendingPath != "" && (sendingQuote != chatCtl.quoteId() || chatCtl.editing)) {
+            stopAttachmentSend()
+        }
+    }
+    function linkedChanged() {
+        if (!engine.linked) {
+            unstage()
+        }
+    }
     // The field is cleared first and the send goes a moment later: the keyboard types into the input server's copy of the text, and a
     // clear made after the send's work conflicted with what was typed meanwhile, which was dropped ("ClientDocument::Merge dropped due to conflict").
     function send() {
-        if (sendLater.running || (staged == "" && composer.text.trim() == "")) {
+        if (sendLater.active || (staged == "" && composer.text.trim() == "")) {
             return
         }
+        if (staged != "" && (editingAttachment || chatCtl.editing)) {
+            return
+        }
+        if (preparing) {
+            pendingSend = { "text": composer.text, "quote": chatCtl.quoteId() }
+            return
+        }
+        sendingPath = staged
+        sendingQuote = chatCtl.quoteId()
+        sendingAsFile = staged != "" && input.stagedBar().asFile
         sendingText = composer.text
         sendingMentions = mentionBar.take(sendingText)
         composer.text = ""
@@ -121,7 +169,7 @@ Container {
         var editing = chatCtl.editing
         // Set before the send: the outbox puts the row in at once, inside it, and a flag set after it stayed up for the next row.
         messages.followOwn = !editing
-        if (staged != "") {
+        if (sendingPath != "") {
             input.sendStaged(text)
         } else if (!chatCtl.send(sendingText, sendingMentions)) {
             messages.followOwn = false
@@ -130,28 +178,29 @@ Container {
             input.offline()
             return
         }
+        sendingPath = ""
         input.unstage()
         chatCtl.cancelReply()
     }
     // A photo's or a video's caption rides in the message; the other kinds' text follows as a message.
     function sendStaged(text) {
         // As file: the PNG itself (the engine sends it as a document by its extension), or the JPEG with `file`; the text follows it.
-        var asFile = input.stagedBar().asFile && (stagedPng != "" || stagedJpeg)
+        var asFile = sendingAsFile && (stagedPng || stagedJpeg)
         var picture = stagedInfo.picture && !asFile
-        var args = {"chat": chat.jid, "path": asFile && stagedPng != "" ? stagedPng : staged}
-        if (asFile && stagedPng == "") {
+        var args = {"chat": chat.jid, "path": asFile ? originalPath : sendingPath}
+        if (asFile && !stagedPng) {
             args.file = true
         }
-        if (chatCtl.quoteId()) {
-            args.quote = chatCtl.quoteId()
+        if (sendingQuote) {
+            args.quote = sendingQuote
         }
         // The engine decodes no picture: a photo's thumbnail and size come from here.
-        var info = opener.photoInfo(staged)
-        if (info.width) {
+        var info = stagedInfo.photo || ({})
+        if (picture && info.width) {
             args.width = info.width
             args.height = info.height
         }
-        if (info.thumb) {
+        if (picture && info.thumb) {
             args.thumb = info.thumb
         }
         // A video goes with a play mark on grey for a thumbnail, so the phone that gets it shows a video, not a grey box.
@@ -165,6 +214,7 @@ Container {
         if (picture && text) {
             args.caption = text
         }
+        opener.keepAttachment(args.path)
         outbox.send("media.send", args)
         if (!picture && text) {
             // The file carries the reply; the text after it is plain.
@@ -173,25 +223,55 @@ Container {
         }
     }
     function stage(path) {
-        // A PNG goes as a photo, made a JPEG as the story picker does: the engine sends a .png as a file.
-        // The picker can't say which of its tabs the file came from, so every PNG does (and a failed one stays a file).
-        var png = ""
-        if (/\.png$/i.test(path)) {
-            var jpg = opener.asJpeg(path)
-            if (jpg) {
-                png = path
-                path = jpg
-            }
+        if (!engine.linked || chatCtl.editing || sendLater.active) {
+            return
         }
-        var info = opener.fileInfo(path)
+        var info = opener.stageAttachment(path)
         if (!info.name) {
+            unstage()
+            return
+        }
+        pendingSend = null
+        editingAttachment = false
+        originalPath = path
+        staged = path
+        stagedInfo = info
+        preparing = !!info.preparing
+        input.stagedBar().asFile = false
+        composer.requestFocus()
+    }
+    function prepared(path, info) {
+        if (!preparing || editingAttachment) {
+            return
+        }
+        if (!info.name) {
+            unstage()
             return
         }
         staged = path
-        stagedPng = png
-        input.stagedBar().asFile = false
         stagedInfo = info
-        composer.requestFocus()
+        preparing = false
+        var queued = pendingSend
+        pendingSend = null
+        if (queued && queued.text == composer.text && queued.quote == chatCtl.quoteId()) {
+            send()
+        }
+    }
+    function editAttachment() {
+        if (sendLater.active || editingAttachment) {
+            return
+        }
+        pendingSend = null
+        editingAttachment = true
+        opener.cancelAttachment()
+        opener.editPicture(originalPath)
+    }
+    function resumeAttachment(path) {
+        if (editingAttachment && originalPath != "") {
+            var asFile = input.stagedBar().asFile
+            stage(path || originalPath)
+            input.stagedBar().asFile = asFile
+        }
     }
     function share(path, text) {
         if (text) {
@@ -202,8 +282,14 @@ Container {
         }
     }
     function unstage() {
+        stopAttachmentSend()
+        if (opener) {
+            opener.cancelAttachment()
+        }
         staged = ""
-        stagedPng = ""
+        originalPath = ""
+        preparing = false
+        editingAttachment = false
         stagedInfo = {}
     }
     function openStickers() {
@@ -228,6 +314,7 @@ Container {
     }
     MentionBar {
         id: mentionBar
+        group: !!input.chat && input.chat.kind == 1
         people: input.chat && input.chat.kind == 1 && input.chatCtl.groupInfo.participants ? input.chatCtl.groupInfo.participants : []
         field: input.composer
     }
@@ -278,6 +365,9 @@ Container {
         onSubmitted: settings.enterSends ? input.send() : input.composer.editor.insertPlainText("\n")
         // The field's text notifies only when committed, so mic follows this.
         onChanging: {
+            if (input.pendingSend && input.pendingSend.text != text) {
+                input.pendingSend = null
+            }
             input.typed = /\S/.test(text)
             mentionBar.find(text)
             input.chatCtl.composing(text)

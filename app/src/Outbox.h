@@ -1,6 +1,8 @@
 #ifndef OUTBOX_H
 #define OUTBOX_H
 
+#include "OutboxIndex.h"
+
 #include <QHash>
 #include <QObject>
 #include <QString>
@@ -33,6 +35,7 @@ public:
     bool has(const QString &id) const;
     // The entries going to chat, oldest first.
     QVariantList entries(const QString &chat) const;
+    QVariantMap latest(const QString &chat) const;
     bool isEmpty() const { return m_entries.isEmpty(); }
 
 signals:
@@ -49,6 +52,7 @@ private slots:
 
 private:
     void save() const;
+    void notifyChanged(const QString &chat);
     // Sends the entry if the engine is up and its file is ready; otherwise the next hello (flush) does.
     void post(const QVariantMap &entry);
     void startCopy(const QString &id, const QString &from);
@@ -56,6 +60,7 @@ private:
     EngineLink *m_engine;
     bool m_persist;
     QVariantList m_entries;
+    OutboxIndex m_index;
     QHash<QString, QString> m_sent; // request id -> entry id
     QHash<QString, QString> m_copying; // entry id -> the copy's path
 };

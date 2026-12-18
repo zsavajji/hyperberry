@@ -16,6 +16,10 @@
 #include <QtConcurrentRun>
 #include <cstdio>
 
+#ifdef HB_LIVE_TIMINGS
+#include <QElapsedTimer>
+#endif
+
 using namespace bb::data;
 
 static QString outboxFile() { return QDir::homePath() + "/outbox.json"; }
@@ -38,6 +42,7 @@ Outbox::Outbox(EngineLink *engine, QObject *parent, bool persist)
         if (!json.hasError() && doc.type() == QVariant::List)
             m_entries = doc.toList();
     }
+    m_index.rebuild(m_entries);
     // An app closed mid-copy left an entry with args.original and the original's path: copy it again.
     QStringList ids;
     foreach (const QVariant &v, m_entries) {
@@ -91,7 +96,7 @@ void Outbox::row(const QVariantMap &entry, int *kind, QString *text)
     } else if (cmd == "msg.forward") {
         text->clear();
         QSqlDatabase db = QSqlDatabase::database("chats", false);
-        if (!db.isOpen())
+        if (!db.isValid() || (!db.isOpen() && !db.open()))
             return;
         QSqlQuery q(db);
         q.prepare("SELECT kind, text FROM messages WHERE chat = ? AND id = ?");
@@ -164,11 +169,12 @@ QString Outbox::send(const QString &cmd, const QVariantMap &args)
     if (copy)
         a["original"] = a["path"];
     entry["args"] = a;
+    m_index.append(entry, m_entries.size());
     m_entries << entry;
     save();
     if (copy)
         startCopy(id, a["path"].toString());
-    emit changed(entry["chat"].toString());
+    notifyChanged(entry["chat"].toString());
     post(entry);
     return id;
 }
@@ -233,10 +239,9 @@ void Outbox::onCopied()
     const QString id = watcher->property("id").toString();
     const QString to = m_copying.take(id);
     const bool ok = watcher->result();
-    for (int i = 0; i < m_entries.size(); ++i) {
-        QVariantMap entry = m_entries[i].toMap();
-        if (entry["id"].toString() != id)
-            continue;
+    const int i = m_index.position(id);
+    if (i >= 0) {
+        QVariantMap entry = m_entries.at(i).toMap();
         QVariantMap a = entry["args"].toMap();
         if (ok) {
             a["path"] = to; // the engine puts the row's path back to args.original once the message is sent
@@ -248,7 +253,7 @@ void Outbox::onCopied()
         entry["args"] = a;
         m_entries[i] = entry;
         save();
-        emit changed(entry["chat"].toString());
+        notifyChanged(entry["chat"].toString());
         post(entry);
         return;
     }
@@ -261,41 +266,48 @@ void Outbox::onCopied()
 // A voice note's WAV goes only when taken back; once the engine has the note it deletes the WAV itself.
 void Outbox::remove(const QString &id, bool takenBack)
 {
-    for (int i = 0; i < m_entries.size(); ++i) {
-        const QVariantMap entry = m_entries[i].toMap();
-        if (entry["id"].toString() != id)
-            continue;
-        const QString path = entry["args"].toMap()["path"].toString();
-        if (path.startsWith(QDir::homePath() + "/outbox/")) {
-            QFile::remove(path);
-            QDir().rmdir(QFileInfo(path).path());
-        } else if (takenBack && entry["cmd"].toString() == "voice.send") {
-            QFile::remove(path);
-        }
-        m_entries.removeAt(i);
-        save();
-        emit changed(entry["chat"].toString());
+    const int i = m_index.position(id);
+    if (i < 0)
         return;
+    const QVariantMap entry = m_entries.at(i).toMap();
+    const QString path = entry["args"].toMap()["path"].toString();
+    if (path.startsWith(QDir::homePath() + "/outbox/")) {
+        QFile::remove(path);
+        QDir().rmdir(QFileInfo(path).path());
+    } else if (takenBack && entry["cmd"].toString() == "voice.send") {
+        QFile::remove(path);
     }
+    m_entries.removeAt(i);
+    m_index.rebuild(m_entries);
+    save();
+    notifyChanged(entry["chat"].toString());
 }
 
 bool Outbox::has(const QString &id) const
 {
-    foreach (const QVariant &entry, m_entries) {
-        if (entry.toMap()["id"].toString() == id)
-            return true;
-    }
-    return false;
+    return m_index.position(id) >= 0;
 }
 
 QVariantList Outbox::entries(const QString &chat) const
 {
-    QVariantList list;
-    foreach (const QVariant &entry, m_entries) {
-        if (entry.toMap()["chat"].toString() == chat)
-            list << entry;
-    }
-    return list;
+    return m_index.entries(m_entries, chat);
+}
+
+QVariantMap Outbox::latest(const QString &chat) const
+{
+    return m_index.latest(m_entries, chat);
+}
+
+void Outbox::notifyChanged(const QString &chat)
+{
+#ifdef HB_LIVE_TIMINGS
+    QElapsedTimer timer;
+    timer.start();
+#endif
+    emit changed(chat);
+#ifdef HB_LIVE_TIMINGS
+    qDebug() << "outbox changed subscribers us" << timer.nsecsElapsed() / 1000;
+#endif
 }
 
 // Written whole to outbox.json.tmp and renamed over the file, so a kill in the middle leaves the old one.
@@ -303,17 +315,29 @@ void Outbox::save() const
 {
     if (!m_persist)
         return;
+#ifdef HB_LIVE_TIMINGS
+    QElapsedTimer timer;
+    timer.start();
+#endif
     QByteArray buf;
     JsonDataAccess json;
     json.saveToBuffer(wholeNumbers(m_entries), &buf);
+#ifdef HB_LIVE_TIMINGS
+    const qint64 serializationUs = timer.nsecsElapsed() / 1000;
+    timer.start();
+#endif
     const QString path = outboxFile();
     QFile file(path + ".tmp");
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) || file.write(buf) != buf.size()
         || !file.flush()) {
         qWarning() << "outbox: could not write" << file.fileName();
-        return;
+    } else {
+        file.close();
+        if (std::rename(QFile::encodeName(file.fileName()).constData(), QFile::encodeName(path).constData()) != 0)
+            qWarning() << "outbox: could not rename" << file.fileName();
     }
-    file.close();
-    if (std::rename(QFile::encodeName(file.fileName()).constData(), QFile::encodeName(path).constData()) != 0)
-        qWarning() << "outbox: could not rename" << file.fileName();
+#ifdef HB_LIVE_TIMINGS
+    qDebug() << "outbox save us, JSON and file write/flush/rename"
+             << serializationUs << timer.nsecsElapsed() / 1000;
+#endif
 }

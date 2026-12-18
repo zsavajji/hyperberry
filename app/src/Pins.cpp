@@ -14,9 +14,6 @@
 
 using namespace bb::data;
 
-// MessageModel's read-only connection.
-static const char *const kDb = "chats";
-
 struct Pin
 {
     QString id;     // the pinned message's
@@ -41,37 +38,41 @@ QString Pins::summary(int kind, const QString &text)
     return line;
 }
 
-static QString preview(QSqlDatabase &db, const QString &chat, const QString &id)
+static bool preview(QSqlDatabase &db, const QString &chat, const QString &id, QString &text)
 {
     QSqlQuery q(db);
-    q.prepare("SELECT kind, text, deleted FROM messages WHERE chat = ? AND id = ?");
+    q.setForwardOnly(true);
+    if (!q.prepare("SELECT kind, text, deleted FROM messages WHERE chat = ? AND id = ?"))
+        return false;
     q.addBindValue(chat);
     q.addBindValue(id);
-    if (!q.exec() || !q.next())
-        return QString();
-    if (q.value(2).toInt() != 0)
-        return QCoreApplication::translate("MessageModel", "This message was deleted");
-    return Pins::summary(q.value(0).toInt(), q.value(1).toString());
+    if (!q.exec())
+        return false;
+    if (!q.next())
+        return !q.lastError().isValid();
+    text = q.value(2).toInt() != 0 ? QCoreApplication::translate("MessageModel", "This message was deleted")
+                                    : Pins::summary(q.value(0).toInt(), q.value(1).toString());
+    return true;
 }
 
-QVariantList Pins::current(const QString &chat)
+bool Pins::current(QSqlDatabase &db, const QString &chat, QVariantList &out, const QWeakPointer<int> &token)
 {
-    QVariantList out;
-    QSqlDatabase db = QSqlDatabase::database(kDb, false);
-    if (!db.isOpen())
-        return out;
+    if (!db.isOpen() || token.isNull())
+        return false;
     QSqlQuery q(db);
-    q.prepare("SELECT ts, text, extra FROM messages WHERE chat = ? AND kind = 13 "
-              "AND text IN ('pin', 'unpin') ORDER BY ts, rowid");
+    q.setForwardOnly(true);
+    if (!q.prepare("SELECT ts, text, extra FROM messages WHERE chat = ? AND kind = 13 "
+                   "AND text IN ('pin', 'unpin') ORDER BY ts, rowid"))
+        return false;
     q.addBindValue(chat);
     if (!q.exec()) {
         qWarning() << "pins:" << q.lastError().text();
-        return out;
+        return false;
     }
     // The latest notice of each id, oldest first.
     // ponytail: a linear scan per notice; an index if a chat ever has thousands.
     QList<Pin> last;
-    while (q.next()) {
+    while (!token.isNull() && q.next()) {
         QVariantMap extra;
         JsonDataAccess parser;
         const QVariant doc = parser.loadFromBuffer(q.value(2).toString().toUtf8());
@@ -93,15 +94,28 @@ QVariantList Pins::current(const QString &chat)
         last << p;
     }
 
+    if (token.isNull() || q.lastError().isValid())
+        return false;
+    q.finish();
+
+    QVariantList pins;
     const qint64 now = QDateTime::currentDateTime().toTime_t();
     for (int i = last.size() - 1; i >= 0; --i) {
+        if (token.isNull())
+            return false;
         const Pin &p = last[i];
         if (!p.pinned || (p.until > 0 ? p.until <= now : p.ts <= now - 7 * 24 * 3600))
             continue;
         QVariantMap pin;
         pin["id"] = p.id;
-        pin["preview"] = preview(db, chat, p.id);
-        out << pin;
+        QString text;
+        if (!preview(db, chat, p.id, text))
+            return false;
+        pin["preview"] = text;
+        pins << pin;
     }
-    return out;
+    if (token.isNull())
+        return false;
+    out = pins;
+    return true;
 }

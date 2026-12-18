@@ -1,10 +1,11 @@
 import bb.cascades 1.4
 
 // The file picked to send, above the composer, in the reply bar's style: a small picture or a paperclip, the name over the size, and a cross
-// that drops it. info is MediaOpener.fileInfo's; what is typed in the composer is the file's caption.
+// that drops it. The thumbnail can arrive after the file name and size.
 Container {
     id: bar
     property variant info
+    property bool reserveThumb
     property bool canFile
     property bool asFile: false
     property bool canEdit
@@ -23,7 +24,7 @@ Container {
     // The picture, for a .jpg; set in onInfoChanged so the Image is never assigned undefined.
     ImageView {
         id: thumb
-        visible: !!info && !!info.image
+        visible: bar.reserveThumb || (!!info && !!info.image)
         verticalAlignment: VerticalAlignment.Center
         preferredWidth: zoom * ui.du(7)
         preferredHeight: zoom * ui.du(7)
@@ -36,6 +37,8 @@ Container {
     onInfoChanged: {
         if (info && info.image) {
             thumb.image = info.image
+        } else {
+            thumb.resetImage()
         }
     }
     Label {

@@ -2,11 +2,9 @@
 
 #include "MediaData.h"
 #include "Markup.h"
-#include "Polls.h"
 #include "dates.h"
 
 #include <bb/data/JsonDataAccess>
-#include <bb/utility/i18n/Formatting>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QMap>
@@ -15,7 +13,6 @@
 #include <QVariantMap>
 
 using namespace bb::data;
-using namespace bb::utility::i18n;
 
 // Kind 13's text is a code, not English; a call line ends with its time, as a service line shows none of its own.
 static QString notice(const QString &code, int secs, bool out, const QString &sender,
@@ -132,9 +129,9 @@ QVariantMap MessageKinds::parse(const QString &json)
     return extra;
 }
 
-bool MessageKinds::fill(int kind, const QString &chat, const QString &id, const QString &text,
+bool MessageKinds::fill(int kind, const QString &chat, const QString &text,
                         const QVariantMap &extra, bool out, const QString &sender, const QString &time,
-                        const QLocale &locale, QVariantMap &data, QString &label, QString &shown)
+                        const QLocale &locale, const QString &clock, QVariantMap &data, QString &label, QString &shown)
 {
     const bool preview = kind == 0 && !extra.value("title").toString().isEmpty();
     data["linkTitle"] = preview ? extra.value("title").toString() : QString();
@@ -189,7 +186,6 @@ bool MessageKinds::fill(int kind, const QString &chat, const QString &id, const 
         const int max = extra.value("max").toInt();
         label = max == 1 ? QCoreApplication::translate("MessageKinds", "Poll")
                          : QCoreApplication::translate("MessageKinds", "Poll, choose several");
-        Polls::fill(chat, id, extra.value("options").toList(), max, data);
         break;
     }
     case 12: {
@@ -200,7 +196,7 @@ bool MessageKinds::fill(int kind, const QString &chat, const QString &id, const 
         if (start > 0) {
             const QDateTime when = QDateTime::fromTime_t(start);
             lines << capitalized(locale.toString(when.date(), QLocale::LongFormat)) + QString::fromUtf8(" · ")
-                         + locale.toString(when.time(), timeFormat(locale, DateFormat::Short));
+                         + locale.toString(when.time(), clock);
         }
         lines << extra.value("place").toString();
         lines.removeAll(QString());

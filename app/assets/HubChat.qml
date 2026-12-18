@@ -26,6 +26,7 @@ ChatPane {
     }
     onPopTransitionEnded: {
         if (page) {
+            nav.stopPageReading(page)
             page.destroy()
         }
     }
@@ -136,11 +137,14 @@ ChatPane {
         warmTimer.stop()
         waiting = null
         light = null
+        movingPages = true
         while (count() > 0) {
             var old = at(count() - 1)
+            stopPageReading(old)
             remove(old)
             old.destroy()
         }
+        movingPages = false
         chatJid = ""
         settings.coverStickers(true)
     }

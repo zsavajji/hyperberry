@@ -6,6 +6,16 @@ Page {
     id: page
     property variant chat
     property bool playsStickers: true
+    property bool closing: false
+    property bool chatActive: !page.closing && nav.chatTabActive && !nav.movingPages
+        && nav.top == page && nav.visibleTop == page
+    function stopReading() {
+        page.closing = true
+        ctl.setAtBottom(false)
+        if (ctl.messages) {
+            ctl.messages.stopReading()
+        }
+    }
     property variant composer: input.composer
     // openActionMenu() still opens the menu with the action bar hidden.
     actionBarVisibility: ChromeVisibility.Hidden
@@ -67,10 +77,16 @@ Page {
         ctl.messages.itemAdded.connect(list.added)
         ctl.messages.newestComing.connect(list.coming)
         ctl.messages.loadingChanged.connect(list.loaded)
+        ctl.messages.jumpReady.connect(list.jumpReady)
+        ctl.messages.pinsReady.connect(pinnedAction.showPins)
         ctl.messages.translateStalled.connect(page.translateStalled)
         media.ready.connect(page.mediaReady)
         ctl.voiceReady.connect(page.audioReady)
-        media.pictureEdited.connect(input.stage)
+        media.attachmentPrepared.connect(input.prepared)
+        media.pictureEdited.connect(input.resumeAttachment)
+        media.pictureEditFinished.connect(input.resumeAttachment)
+        ctl.replyChanged.connect(input.replyChanged)
+        engine.linkedChanged.connect(input.linkedChanged)
         media.openFailed.connect(mediaFailed.show)
     }
     attachedObjects: [
@@ -223,8 +239,10 @@ Page {
             }
         },
         PinnedAction {
+            id: pinnedAction
             chatCtl: ctl
-            onJump: page.jump(id)
+            chatActive: page.chatActive
+            onJump: list.jump(id, true, false)
         }
     ]
     keyListeners: KeyListener {
@@ -388,6 +406,8 @@ Page {
                 MessageList {
                     id: list
                     chatCtl: ctl
+                    readEnabled: page.chatActive
+                    onPinMissing: pinnedAction.showMissing()
                     jid: page.chat ? page.chat.jid : ""
                     opener: media
                     voice: page.playerObj

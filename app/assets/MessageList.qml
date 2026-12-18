@@ -62,27 +62,67 @@ ListView {
     function opened() {
         revealGuard.start()
     }
-    function jump(id) {
+    property bool readEnabled: false
+    property bool newestVisible: list.chatCtl && list.chatCtl.messages
+        && list.readEnabled && !list.listHidden && !list.slidePin && !list.chatCtl.messages.loading
+        && list.jumpPending == "" && list.jumpAsync == "" && !list.jumpSettling
+        && (list.chatCtl.messages.empty || (scrollState.atBeginning && scrollState.firstVisibleItem
+            && scrollState.firstVisibleItem.length > 0 && scrollState.firstVisibleItem[0] == 0))
+    onNewestVisibleChanged: list.chatCtl.setAtBottom(list.newestVisible)
+
+    property string jumpPending: ""
+    property string jumpAsync: ""
+    property bool jumpPin: false
+    property bool jumpQuote: false
+    property bool jumpSettling: false
+    signal pinMissing()
+    function jump(id, pin, quote) {
+        if (!id) {
+            return
+        }
+        list.jumpSettling = true
+        jumpSettle.stop()
+        quoteFlash.stop()
         list.foundId = id
-        // A chat just opened has no messages for 50 ms (the first page comes after the push): wait for it.
+        list.jumpPin = !!pin
+        list.jumpQuote = !!quote
+        list.jumpAsync = ""
         if (list.chatCtl.messages.loading) {
             list.jumpPending = id
             return
         }
-        var i = list.chatCtl.messages.reveal(id)
-        if (i >= 0) {
-            list.scrollToItem([i], ScrollAnimation.None)
+        list.jumpPending = ""
+        var index = list.chatCtl.messages.reveal(id)
+        if (index == -2) {
+            list.jumpAsync = id
+        } else {
+            list.finishJump(id, index)
         }
     }
-    property string jumpPending: ""
+    function jumpReady(id, index) {
+        if (id == list.jumpAsync) {
+            list.finishJump(id, index)
+        }
+    }
+    function finishJump(id, index) {
+        list.jumpAsync = ""
+        if (index >= 0) {
+            list.scrollToItem([index], ScrollAnimation.None)
+        } else if (list.jumpPin) {
+            list.pinMissing()
+        }
+        if (list.jumpQuote) {
+            quoteFlash.target = id
+            quoteFlash.start()
+        }
+        jumpSettle.start()
+    }
     function loaded() {
         if (list.chatCtl.messages.loading) {
             return
         }
         if (list.jumpPending != "") {
-            var id = list.jumpPending
-            list.jumpPending = ""
-            list.jump(id)
+            list.jump(list.jumpPending, list.jumpPin, list.jumpQuote)
         }
         revealList()
     }
@@ -118,9 +158,7 @@ ListView {
         nav.showStory(msg.storyPoster, msg.quote)
     }
     function openQuote(msg) {
-        list.jump(msg.quoteId)
-        quoteFlash.target = msg.quoteId
-        quoteFlash.start()
+        list.jump(msg.quoteId, false, true)
     }
     function openPerson(jid, name) {
         list.personRequested(jid, name)
@@ -260,6 +298,12 @@ ListView {
             onEnded: list.revealing = false
         },
         Timer {
+            id: jumpSettle
+            interval: 1
+            singleShot: true
+            onTimeout: list.jumpSettling = false
+        },
+        Timer {
             id: revealGuard
             interval: 1500
             singleShot: true
@@ -313,7 +357,6 @@ ListView {
             id: scrollState
             // Older pages are appends, so asking on every change can't cascade.
             onFirstVisibleItemChanged: list.chatCtl.nearTop(firstVisibleItem)
-            onAtBeginningChanged: list.chatCtl.setAtBottom(atBeginning)
         }
     ]
     // The C++ cards (MessageCards.cpp) call the functions and read the properties above.

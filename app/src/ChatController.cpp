@@ -33,7 +33,7 @@ ChatController::ChatController(QObject *parent)
     , m_messages(0)
     , m_group(false)
     , m_unseen(false)
-    , m_atBottom(true)
+    , m_atBottom(false)
     , m_composing(false)
     , m_region(bb::system::LocaleType::Region)
 {
@@ -167,9 +167,7 @@ void ChatController::open(const QVariantMap &chat)
     connect(m_engine, SIGNAL(replied(QString, QString, QVariant)), this,
             SLOT(onReplied(QString, QString, QVariant)));
     connect(m_messages, SIGNAL(incoming()), this, SLOT(onIncoming()));
-    // From chats.db, not the row we were given: a contact from the picker or a notification tap has no unread. Marked
-    // unread is -1.
-    m_unseen = m_messages->unread() != 0;
+    connect(m_messages, SIGNAL(unreadFound()), this, SLOT(onIncoming()));
     m_engine->setOpenChat(m_jid);
     sendOpen();
     askGroupInfo();
@@ -191,7 +189,8 @@ void ChatController::onIncoming()
 
 void ChatController::markRead()
 {
-    if (!m_unseen || !m_atBottom || !m_engine || !m_engine->connected() || !m_engine->fullscreen())
+    if (!m_unseen || !m_atBottom || !m_engine || !m_engine->connected() || !m_engine->linked()
+        || !m_engine->fullscreen() || m_engine->openChat() != m_jid)
         return;
     m_unseen = false;
     QVariantMap args;

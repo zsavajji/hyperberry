@@ -272,6 +272,8 @@ void StickerPlayer::stop()
     if (m_view)
         m_view->setImage(m_still);
     m_view = 0;
+    m_still = bb::cascades::Image();
+    m_path.clear();
 }
 
 void StickerPlayer::onFrame(int token, const QImage &frame)
@@ -294,9 +296,12 @@ void StickerPlayer::onFrame(int token, const QImage &frame)
 void StickerPlayer::onFinished(int token)
 {
     // Back to the still: the card puts it back anyway at the row's next update, and a jump then would look like a glitch.
-    if (token == m_token && m_view) {
-        m_view->setImage(m_still);
+    if (token == m_token) {
+        if (m_view)
+            m_view->setImage(m_still);
         m_view = 0;
+        m_still = bb::cascades::Image();
+        m_path.clear();
     }
 }
 

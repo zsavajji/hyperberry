@@ -175,6 +175,8 @@ MediaBubble::MediaBubble(ListView *list, bool wide)
     m_stickerImage->setScalingMethod(ScalingMethod::AspectFit);
     m_stickerImage->setLoadEffect(ImageViewLoadEffect::None);
     m_stickerText = new Label();
+    // Reserve the same square while the worker is preparing the still.
+    m_stickerText->setPreferredSize(Card::du(m_ui, 30), Card::du(m_ui, 30));
     m_stickerText->setTopMargin(0);
     m_stickerText->setBottomMargin(0);
     m_stickerText->setText(Card::tr(kContext, "Sticker"));
@@ -262,6 +264,8 @@ void MediaBubble::restyle()
 
 void MediaBubble::show(const QVariantMap &msg)
 {
+    const bool wasPicture = m_picture;
+    const bool wasSticker = m_sticker;
     m_msg = msg;
     const QString media = str("media");
     const bool location = media == "location";
@@ -292,7 +296,8 @@ void MediaBubble::show(const QVariantMap &msg)
         m_noneText->setText(video ? Card::tr(kContext, "Video") : Card::tr(kContext, "Photo"));
         m_play->setVisible(video && !spoiler);
         m_cover->setVisible(spoiler);
-    }
+    } else if (wasPicture)
+        m_thumb->setImage(Image());
 
     m_stickerImage->setVisible(m_sticker && hasThumb);
     m_stickerText->setVisible(m_sticker && !hasThumb);
@@ -308,6 +313,8 @@ void MediaBubble::show(const QVariantMap &msg)
     const Image still = m_msg.value("thumb").value<Image>();
     if (m_sticker && !player->playing(m_stickerImage))
         m_stickerImage->setImage(still);
+    else if (!m_sticker && wasSticker)
+        m_stickerImage->setImage(Image());
     if (newRow && animated && Settings::stickerPlayMode() != 2)
         player->play(m_stickerImage, still, str("path"), Settings::stickerPlayMode() == 0);
 
@@ -338,6 +345,24 @@ void MediaBubble::show(const QVariantMap &msg)
         m_infoText = contact ? contactInfo : parts.join(QString::fromUtf8(" \xC2\xB7 "));
     }
     refresh();
+}
+
+void MediaBubble::clear()
+{
+    if (m_msg.isEmpty())
+        return;
+    if (m_picture)
+        m_thumb->setImage(Image());
+    if (m_sticker) {
+        StickerPlayer::instance()->release(m_stickerImage);
+        m_stickerImage->setImage(Image());
+    }
+    m_stickerId.clear();
+    m_photoSpin->setRunning(false);
+    m_fileSpin->setRunning(false);
+    m_msg.clear();
+    m_picture = false;
+    m_sticker = false;
 }
 
 void MediaBubble::refresh()

@@ -32,6 +32,7 @@ public:
     bb::cascades::Container *stamp() const { return m_stamp; }
 
     void show(const QVariantMap &msg);
+    void clear();
 
 private slots:
     void refresh();
