@@ -16,9 +16,13 @@ using namespace bb::system;
 // A background app can't invoke, so each refused START doubles the wait; coming back fullscreen retries at once.
 static const int RetryMinMs = 500;
 static const int RetryMaxMs = 60000;
+static const int DrainLineLimit = 32;
+static const int DrainTimeLimitMs = 4;
 
 EngineLink::EngineLink(QObject *parent)
     : QObject(parent)
+    , m_reading(false)
+    , m_lossPending(false)
     , m_retryDelay(RetryMinMs)
     , m_invoker(new InvokeManager(this))
     , m_port(0)
@@ -34,7 +38,10 @@ EngineLink::EngineLink(QObject *parent)
     m_invokedAt.invalidate();
     m_linked = QSettings(QDir::homePath() + "/settings.ini", QSettings::IniFormat).value("linked").toBool();
     m_retry.setSingleShot(true);
+    m_drain.setSingleShot(true);
+    m_drain.setInterval(0);
     connect(&m_retry, SIGNAL(timeout()), this, SLOT(tryConnect()));
+    connect(&m_drain, SIGNAL(timeout()), this, SLOT(readLines()));
     connect(&m_socket, SIGNAL(connected()), this, SLOT(socketConnected()));
     connect(&m_socket, SIGNAL(readyRead()), this, SLOT(readLines()));
     // One loss can fire both; lost() copes.
@@ -202,8 +209,18 @@ void EngineLink::invokeFinished()
 
 void EngineLink::readLines()
 {
-    while (m_socket.canReadLine()) {
+    if (m_reading || m_drain.isActive() || m_retry.isActive())
+        return;
+
+    m_reading = true;
+    QElapsedTimer elapsed;
+    elapsed.start();
+    int lines = 0;
+    bool helloRefused = false;
+    while (m_socket.canReadLine() && lines < DrainLineLimit
+           && (lines == 0 || elapsed.elapsed() < DrainTimeLimitMs)) {
         const QByteArray line = m_socket.readLine();
+        ++lines;
         JsonDataAccess json;
         const QVariant doc = json.loadFromBuffer(line);
         if (json.hasError() || doc.type() != QVariant::Map)
@@ -245,9 +262,8 @@ void EngineLink::readLines()
                 } else {
                     qWarning() << "engine: hello refused:" << error["code"].toString()
                                << error["message"].toString();
-                    m_socket.abort();
-                    lost();
-                    return;
+                    helloRefused = true;
+                    break;
                 }
             } else {
                 const QString cmd = m_pending.take(id);
@@ -295,6 +311,20 @@ void EngineLink::readLines()
                                    map["size"].toLongLong());
         }
     }
+#ifdef HB_LIVE_TIMINGS
+    if (lines > 0)
+        qDebug() << "engine: read slice" << lines << "lines in" << elapsed.elapsed() << "ms";
+#endif
+    if (helloRefused) {
+        m_lossPending = true;
+        m_socket.abort();
+        finishLoss();
+    } else if (m_socket.canReadLine()) {
+        m_drain.start();
+    } else if (m_lossPending) {
+        finishLoss();
+    }
+    m_reading = false;
 }
 
 void EngineLink::setLink(const QVariantMap &link)
@@ -324,8 +354,21 @@ void EngineLink::setConn(const QString &conn)
 void EngineLink::lost()
 {
     // The socket's disconnected() and error() can both fire for one loss.
-    if (m_retry.isActive())
+    if (m_retry.isActive() || m_lossPending)
         return;
+    m_lossPending = true;
+    if (m_reading || m_drain.isActive())
+        return;
+    if (m_socket.canReadLine()) {
+        m_drain.start();
+        return;
+    }
+    readLines();
+}
+
+void EngineLink::finishLoss()
+{
+    m_helloId.clear();
     if (m_connected) {
         m_connected = false;
         emit connectedChanged();
@@ -350,6 +393,7 @@ void EngineLink::lost()
     // the linking page during a restart.
     startEngine();
     m_retry.start(m_retryDelay);
+    m_lossPending = false;
 }
 
 void EngineLink::fail(const QString &cmd, const QString &code, const QString &message)

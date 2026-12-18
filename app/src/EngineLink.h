@@ -117,6 +117,7 @@ private slots:
     void onNotFullscreen();
 
 private:
+    void finishLoss();
     void startEngine();
     QString post(const QString &cmd, const QVariantMap &args);
     void send(const QVariantMap &map);
@@ -128,6 +129,9 @@ private:
 
     QTcpSocket m_socket;
     QTimer m_retry;
+    QTimer m_drain;
+    bool m_reading;
+    bool m_lossPending;
     int m_retryDelay; // ms, doubled per refused START
     bb::system::InvokeManager *m_invoker;
     QElapsedTimer m_invokedAt;
