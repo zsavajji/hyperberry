@@ -5,6 +5,15 @@
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 IMAGE=${BB10_NDK_IMAGE:-yamsergey/bb10-ndk:0.6}
+# lupdate parses syntax but cannot resolve our QTimer registration. Each
+# document needs its own import even when the parent already imports it.
+for qml in "$ROOT"/app/assets/*.qml; do
+	if grep -Eq '(^|[[:space:]{:,]|\[)Timer[[:space:]]*\{' "$qml" &&
+		! grep -Eq '^[[:space:]]*import[[:space:]]+hyperberry[[:space:]]+1\.0[[:space:]]*;?[[:space:]]*(//.*)?$' "$qml"; then
+		echo "build-app.sh: $qml uses Timer without import hyperberry 1.0" >&2
+		exit 1
+	fi
+done
 "$ROOT/scripts/build-engine.sh" >/dev/null
 "$ROOT/scripts/fetch-emoji.sh"
 "$ROOT/scripts/fetch-qrcodegen.sh"
