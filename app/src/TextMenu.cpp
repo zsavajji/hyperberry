@@ -3,6 +3,7 @@
 #include "Markup.h"
 
 #include <bb/cascades/TextEditor>
+#include <bb/cascades/TouchEvent>
 #include <QDir>
 #include <QFileInfo>
 #include <QMetaObject>
@@ -103,10 +104,16 @@ static int hookLibrary(const ::dl_phdr_info *object, size_t, void *data)
     return 1;
 }
 
-// styles[from, to) as the popup's items. The dialog service draws the icons: the real path under /apps, not the one through our sandbox.
+// The dialog service reads icons from the real path under /apps.
+static QString imagesPath()
+{
+    return QFileInfo(QDir::currentPath() + "/app/native/assets/images").canonicalFilePath();
+}
+
+// styles[from, to) as the popup's items.
 static QByteArray itemsJson(int from, int to)
 {
-    const QString images = QFileInfo(QDir::currentPath() + "/app/native/assets/images").canonicalFilePath();
+    const QString images = imagesPath();
     QStringList items;
     for (int i = from; i < to; ++i)
         items << QString("{\"icon\":\"file://%1/%2.png\",\"label\":\"%3\"}").arg(images, styles[i].icon, TextMenu::tr(styles[i].label));
@@ -129,7 +136,11 @@ static bool findItems(const QByteArray &message, int &start, int &end)
 static int chosen(const QVariantMap &answer)
 {
     const QVariantList indices = answer.value("selectedIndices").toList();
-    return indices.size() == 1 ? indices.first().toInt() : -1;
+    if (indices.size() != 1)
+        return -1;
+    bool ok;
+    const int index = indices.first().toInt(&ok);
+    return ok ? index : -1;
 }
 
 static QVariantMap answerIn(const QVariantMap &message, const QByteArray &id)
@@ -141,9 +152,9 @@ static QVariantMap answerIn(const QVariantMap &message, const QByteArray &id)
 }
 
 TextMenu::TextMenu(QObject *parent)
-    : QObject(parent), m_formatIndex(-1), m_dialog("/pps/services/dialog/control")
+    : QObject(parent), m_formatIndex(-1), m_dialog("/pps/services/dialog/control"), m_longPressSequence(0)
 {
-    connect(&m_dialog, SIGNAL(readyRead()), this, SLOT(formatReply()));
+    connect(&m_dialog, SIGNAL(readyRead()), this, SLOT(popupReply()));
 }
 
 void TextMenu::hook()
@@ -165,6 +176,28 @@ void TextMenu::watch(QObject *field)
     m_field = area;
     if (area)
         connect(area->editor(), SIGNAL(selectedTextChanged(QString)), this, SLOT(closeMenu()));
+}
+
+void TextMenu::rememberTouch(QObject *field, QObject *event)
+{
+    const TouchEvent *touch = qobject_cast<TouchEvent *>(event);
+    if (!touch)
+        return;
+    m_touchedField = qobject_cast<TextArea *>(field);
+    m_touchPosition = QPointF(touch->screenX(), touch->screenY());
+}
+
+void TextMenu::showLongPress(QObject *field)
+{
+    TextArea *area = qobject_cast<TextArea *>(field);
+    if (!area || area != m_touchedField || !area->isEnabled())
+        return;
+    m_touchedField = 0;
+    watch(area);
+    closeMenu();
+    m_longPressField = area;
+    // Let Cascades finish aborting the side menu before asking the dialog service to show the toolbar.
+    QMetaObject::invokeMethod(this, "openLongPress", Qt::QueuedConnection, Q_ARG(QPointF, m_touchPosition));
 }
 
 QByteArray TextMenu::request(bb::PpsObject *dialog, const QByteArray &message)
@@ -213,6 +246,14 @@ void TextMenu::apply(int style)
         m_field->editor()->insertPlainText(marked);
 }
 
+bool TextMenu::openDialog()
+{
+    if (m_dialog.isOpen() || m_dialog.open())
+        return true;
+    qWarning() << "text menu: no dialog service:" << m_dialog.errorString();
+    return false;
+}
+
 // Run after Cascades handles the reply, if the same selection menu is still current.
 void TextMenu::openFormat(const QByteArray &id)
 {
@@ -221,10 +262,8 @@ void TextMenu::openFormat(const QByteArray &id)
     int start, end;
     if (!findItems(m_mainRequest, start, end))
         return;
-    if (!m_dialog.isOpen() && !m_dialog.open()) {
-        qWarning() << "text menu: no dialog service:" << m_dialog.errorString();
+    if (!openDialog())
         return;
-    }
     QByteArray message = m_mainRequest;
     message.replace(start, end - start, itemsJson(Back, Format));
     const QByteArray submenuId = "hyperberryformat-" + m_mainId;
@@ -233,9 +272,67 @@ void TextMenu::openFormat(const QByteArray &id)
         m_submenuId = submenuId;
 }
 
-void TextMenu::formatReply()
+enum LongPressAction { AttachItem, DeleteAllItem };
+
+void TextMenu::openLongPress(const QPointF &position)
 {
-    const QVariantMap answer = answerIn(bb::PpsObject::decode(m_dialog.read()), m_submenuId);
+    if (!m_longPressField || !m_longPressField->isEnabled() || !openDialog())
+        return;
+
+    const QString images = "file://" + imagesPath();
+    QVariantMap attach, deleteAll;
+    attach.insert("icon", images + "/text_attach.png");
+    attach.insert("label", tr("Attach"));
+    deleteAll.insert("icon", images + "/text_delete.png");
+    deleteAll.insert("label", tr("Delete all text"));
+
+    QVariantMap desc, payload;
+    desc.insert("items", QVariantList() << attach << deleteAll);
+    desc.insert("areaX", qRound(position.x()));
+    desc.insert("areaY", qRound(position.y()));
+    desc.insert("areaWidth", 1);
+    desc.insert("areaHeight", 1);
+    desc.insert("restrictLeft", 0);
+    desc.insert("restrictTop", 0);
+    desc.insert("restrictRight", 0);
+    desc.insert("restrictBottom", 0);
+    payload.insert("className", "TextSelectionMenu");
+    payload.insert("desc_obj", desc);
+
+    const QByteArray id = "hyperberryhold-" + QByteArray::number(++m_longPressSequence);
+    if (m_dialog.write(bb::PpsObject::encodeMessage("show", QString::fromLatin1(id), payload)))
+        m_longPressId = id;
+    else
+        qWarning() << "text menu: could not show the long-press toolbar:" << m_dialog.errorString();
+}
+
+void TextMenu::longPressReply(const QVariantMap &message)
+{
+    const QVariantMap answer = answerIn(message, m_longPressId);
+    if (answer.isEmpty())
+        return;
+    const int action = chosen(answer);
+    TextArea *field = m_longPressField.data();
+    m_longPressField = 0;
+    m_longPressId.clear();
+    if (!field || !field->isEnabled() || answer.value("canceledByBackTap").toBool())
+        return;
+    if (action == AttachItem) {
+        m_attachToast.setBody(tr("Test action: Attach"));
+        m_attachToast.show();
+    } else if (action == DeleteAllItem) {
+        field->setText(QString());
+    }
+}
+
+void TextMenu::popupReply()
+{
+    const QVariantMap message = bb::PpsObject::decode(m_dialog.read());
+    if (!m_longPressId.isEmpty()) {
+        longPressReply(message);
+        return;
+    }
+    const QVariantMap answer = answerIn(message, m_submenuId);
     if (answer.isEmpty() || m_submenuId.isEmpty())
         return;
     m_submenuId.clear();
@@ -250,15 +347,22 @@ void TextMenu::formatReply()
     closeMenu();
 }
 
+void TextMenu::cancelPopup(QByteArray &id)
+{
+    if (id.isEmpty())
+        return;
+    const QByteArray canceled = id;
+    id.clear();
+    m_dialog.write("msg::cancel\ndat:json:{\"id\":\"" + canceled + "\"}");
+}
+
 void TextMenu::closeMenu()
 {
     m_mainDialog = 0;
     m_mainId.clear();
     m_mainRequest.clear();
     m_formatIndex = -1;
-    if (!m_submenuId.isEmpty()) {
-        const QByteArray id = m_submenuId;
-        m_submenuId.clear();
-        m_dialog.write("msg::cancel\ndat:json:{\"id\":\"" + id + "\"}");
-    }
+    m_longPressField = 0;
+    cancelPopup(m_submenuId);
+    cancelPopup(m_longPressId);
 }

@@ -80,6 +80,7 @@ Container {
             layout: StackLayout {
                 orientation: LayoutOrientation.LeftToRight
             }
+            onTouchCapture: if (event.isDown()) textMenu.rememberTouch(field, event)
             TextArea {
                 id: field
                 layoutProperties: StackLayoutProperties {
@@ -107,10 +108,18 @@ Container {
                     onSubmitted: bar.submitted()
                 }
                 onTextChanging: bar.changing(text)
-                // The selection popup carries the text styles (TextMenu), so the long press on a word brings no side menu.
                 onFocusedChanged: if (focused) textMenu.watch(field)
+                // An action set sends a hold through the context-menu handler before Cascades selects a word.
+                contextActions: [
+                    ActionSet {
+                        ActionItem { title: field.hintText }
+                    }
+                ]
                 contextMenuHandler: ContextMenuHandler {
-                    onPopulating: event.abort()
+                    onPopulating: {
+                        event.abort()
+                        textMenu.showLongPress(field)
+                    }
                 }
             }
             Container {
