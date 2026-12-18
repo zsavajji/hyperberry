@@ -9,7 +9,16 @@ Container {
     property variant field
     // The {jid, name} picked so far; a variant array doesn't notify on a push, so it is replaced.
     property variant mentioned: []
+    property bool group: false
+    property variant indexedPeople: []
+    property string queryText: ""
     property int count: 0
+    onPeopleChanged: reindex()
+    onGroupChanged: {
+        if (queryText != "") {
+            find(queryText)
+        }
+    }
     visible: count > 0
     horizontalAlignment: HorizontalAlignment.Fill
     background: ui.palette.plain
@@ -18,27 +27,53 @@ Container {
             id: matches
         }
     ]
-    function find(text) {
-        var m = /(^|\s)@([^\s@]*)$/.exec(text)
-        matches.clear()
-        if (m && people) {
-            var start = m[2].toLowerCase()
+    function reindex() {
+        var index = []
+        if (people) {
             for (var i = 0; i < people.length; i++) {
                 var p = people[i]
-                var words = !p.me && p.name ? p.name.split(" ") : []
-                for (var k = 0; k < words.length; k++) {
-                    if (words[k].toLowerCase().indexOf(start) == 0) {
-                        matches.append(p)
-                        break
-                    }
+                if (!p.me && p.name) {
+                    index.push({"person": p, "words": p.name.toLowerCase().split(" ")})
+                }
+            }
+        }
+        indexedPeople = index
+        // An empty query can still be a nonempty draft with picked names.
+        if (queryText != "") {
+            find(queryText)
+        }
+    }
+    function clearMatches() {
+        if (count > 0) {
+            matches.clear()
+            count = 0
+        }
+    }
+    function find(text) {
+        if (text == "" && mentioned.length) {
+            mentioned = []
+        }
+        var m = group && text.indexOf("@") >= 0 && /(^|\s)@([^\s@]*)$/.exec(text)
+        if (!m) {
+            if (queryText != "") {
+                queryText = ""
+            }
+            clearMatches()
+            return
+        }
+        queryText = "@" + m[2]
+        clearMatches()
+        var start = m[2].toLowerCase()
+        for (var i = 0; i < indexedPeople.length; i++) {
+            var entry = indexedPeople[i]
+            for (var k = 0; k < entry.words.length; k++) {
+                if (entry.words[k].indexOf(start) == 0) {
+                    matches.append(entry.person)
+                    break
                 }
             }
         }
         count = matches.size()
-        // Cleared here, not in take: a failed send keeps its text and must keep its mentions.
-        if (text == "") {
-            mentioned = []
-        }
     }
     function pick(p) {
         // The function form: a name may hold a "$", which a string would read as a pattern.
@@ -48,8 +83,8 @@ Container {
         var list = mentioned.slice(0)
         list.push({"jid": p.jid, "name": p.name})
         mentioned = list
-        matches.clear()
-        count = 0
+        queryText = ""
+        clearMatches()
         field.requestFocus()
         field.editor.cursorPosition = field.text.length
     }
