@@ -30,8 +30,10 @@ var audioGrace = 3 * time.Second
 // it every 60 ms and must never wait, nor be told the end (io.EOF idles the player), so an empty
 // queue is silence.
 type micSource struct {
-	mu sync.Mutex
-	q  [][]float32
+	mu    sync.Mutex
+	q     [][]float32
+	empty int // pulls that found nothing after the first frame came: gaps the peer hears
+	begun bool
 }
 
 func (m *micSource) push(f []float32) {
@@ -41,12 +43,16 @@ func (m *micSource) push(f []float32) {
 		m.q = append(m.q[:0], m.q[1:]...)
 	}
 	m.q = append(m.q, f)
+	m.begun = true
 }
 
 func (m *micSource) ReadFrame() ([]float32, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if len(m.q) == 0 {
+		if m.begun {
+			m.empty++
+		}
 		return make([]float32, meowcaller.FrameSamples), nil
 	}
 	f := m.q[0]
@@ -55,6 +61,16 @@ func (m *micSource) ReadFrame() ([]float32, error) {
 }
 
 func (m *micSource) Close() error { return nil }
+
+// gaps is 0 on nil: a call that ended before it was joined.
+func (m *micSource) gaps() int {
+	if m == nil {
+		return 0
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.empty
+}
 
 // pcmToFloat reads one frame of s16le.
 func pcmToFloat(b []byte) []float32 {

@@ -263,7 +263,7 @@ func (c *Calls) finish(cs *callState, raw string) {
 	if reason == "" {
 		reason = callReason(raw)
 	}
-	c.log.Infof("call %s ended: %s (meowcaller: %q)", cs.id, reason, raw)
+	c.log.Infof("call %s ended: %s (meowcaller: %q), %d microphone gaps", cs.id, reason, raw, cs.mic.gaps())
 	c.stopRing(cs)
 	active := cs.since > 0
 	secs := 0

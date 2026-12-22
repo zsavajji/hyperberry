@@ -47,6 +47,9 @@ func TestMicQueue(t *testing.T) {
 	if f, err := m.ReadFrame(); err != nil || len(f) != meowcaller.FrameSamples {
 		t.Errorf("silence again, never io.EOF: %d %v", len(f), err)
 	}
+	if m.gaps() != 1 || (*micSource)(nil).gaps() != 0 { // the pull before the first frame is no gap
+		t.Errorf("gaps: %d", m.gaps())
+	}
 }
 
 // audioHello opens an audio link and gives the reply.
