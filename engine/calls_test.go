@@ -346,6 +346,10 @@ func TestEndedOffer(t *testing.T) {
 			t.Fatalf("%s wrote a row", id)
 		}
 	}
+	r.c.missedOffer(offer("O3", waBinary.Attrs{})) // the same, handed over by meowcaller as too old to ring
+	if text, _, _, _, _, ok := r.row(t, "O3"); !ok || text != "missed_call" {
+		t.Fatalf("stale offer: %q ok=%v", text, ok)
+	}
 	r.c.endedOffer(offer("O4", waBinary.Attrs{"is_call_ended": "1"}, waBinary.Node{Tag: "video"}))
 	if text, _, _, _, _, ok := r.row(t, "O4"); !ok || text != "missed_video_call" {
 		t.Fatalf("video: %q ok=%v", text, ok)

@@ -3,27 +3,24 @@ From whatsapp-light's patched meowcaller (github.com/vbbot/whatsapp-light, by Va
 meowcaller/ at commit d185e2c; notes in its meowcaller/PATCHES-wa-poc.md), against upstream meowcaller
 c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, beside this patch
 (from whatsapp-light's commit c5be1e6). Applied in order by scripts/hypermeow-work.sh.
+Rebased onto upstream 59cb690 (2026-12-08): video is put in order by upstream's
+assembler; a group's reconnect uses the relay of its latest update.
 
---- a/engine_media.go	2026-11-07 21:51:36
-+++ b/engine_media.go	2026-11-07 21:51:36
-@@ -802,17 +1045,172 @@
- 			}
+--- a/engine_media.go
++++ b/engine_media.go
+@@ -1065,17 +1065,177 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  		}
  	}()
-+
-+	// relayName is the relay the call is on. goodRelay is the last one that carried the
-+	// peer's media; reconnects start from it (wa-poc patch).
-+	relayName := ""
-+	if ep := getMediaRelayEndpoint(rd, inbound); ep != nil {
-+		relayName = ep.relayName
-+	}
-+	goodRelay := relayName
+ 
++	// goodRelay is the last relay that carried the peer's media; reconnects start from it
++	// (wa-poc patch). connectAndAllocate made sure there is an endpoint.
++	goodRelay := ch.Endpoint().relayName
 +
 +	// reconnect replaces a lost relay link, retrying for relayReconnectWindow, and asks both
 +	// sides' video for a keyframe once it's back (wa-poc patch). It returns an error when
 +	// the link can't be restored; the caller then ends the call.
 +	reconnect := func(cause error) error {
-+		ch.swap(nil)
++		ch.kill()
 +		prevPhase := CallPhaseActive
 +		if call != nil {
 +			prevPhase = call.State()
@@ -39,6 +36,12 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +			if current != nil && current.relay != nil && !current.group {
 +				latest = current.relay
 +			}
++			if current != nil && current.group && current.groupUpdate != nil {
++				// The group's relay may have moved since media started.
++				if moved, err := groupRelayData(*current.groupUpdate, inbound); err == nil {
++					latest = moved
++				}
++			}
 +			e.mu.Unlock()
 +			if current == nil {
 +				return cause
@@ -50,18 +53,19 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +			}
 +			newCh, newAllocate, err := e.connectAndAllocateTo(ctx, latest, ep, streamSsrcs, subscribe, appDataSelfSsrc)
 +			if err == nil {
-+				allocateState.replace(newAllocate)
-+				ch.swap(newCh)
++				if err = ch.swap(newCh, ep); err != nil {
++					newCh.Close()
++					return err
++				}
++				allocateState.replace(newAllocate) // after the swap: a keepalive between would send it down the old link
 +				var ptx [12]byte
 +				_, _ = rand.Read(ptx[:])
 +				ping := stun.BuildWhatsappPing(ptx, log)
 +				_, _ = ch.Send(ping[:])
-+				vsender.requestKeyframe()
++				vsender.relayReconnected()
 +				if call != nil {
-+					call.requestVideoKeyframe()
 +					call.setPhase(prevPhase)
 +				}
-+				relayName = ep.relayName
 +				log.Info().Str("call_id", callID).Int("attempt", attempt+1).Str("relay_name", ep.relayName).
 +					Dur("after", time.Since(started)).Msg("relay link restored")
 +				go e.relayLinkRestored(callID)
@@ -84,10 +88,11 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +			}
 +		}
 +	}
- 
++
 +	// moveRelay joins the call's next relay when the current one never brought the caller's
 +	// media (wa-poc patch). The current link stays up if the next relay can't be joined.
 +	moveRelay := func() {
++		relayName := ch.Endpoint().relayName
 +		ep := reconnectEndpointFrom(rd, inbound, relayName, 1)
 +		if ep == nil || ep.relayName == relayName {
 +			return
@@ -99,15 +104,17 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +			log.Warn().Err(err).Str("call_id", callID).Str("relay_name", ep.relayName).Msg("joining the next relay failed")
 +			return
 +		}
++		if err = ch.swap(newCh, ep); err != nil {
++			newCh.Close()
++			return
++		}
 +		allocateState.replace(newAllocate)
-+		ch.swap(newCh)
 +		var ptx [12]byte
 +		_, _ = rand.Read(ptx[:])
 +		ping := stun.BuildWhatsappPing(ptx, log)
 +		_, _ = ch.Send(ping[:])
 +		log.Info().Str("call_id", callID).Str("from", relayName).Str("to", ep.relayName).
 +			Msg("no caller media on the relay, moved to the call's next relay")
-+		relayName = ep.relayName
 +	}
 +	joinedAt := time.Now()
 +	var relayMoves int
@@ -116,6 +123,8 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +	var redials int
  	buf := make([]byte, 1500)
  	var rtpIn, rtpSeen, unprotectFail, rtpInspect, vidIn, appDataIn, appDataUnprotectFail, videoUnprotectFail, videoFrameIn, videoSinkMissing, rtcpIn, rtcpAuthFail, groupForwardingInvalid uint64
+ 	lateAudio := newLateAudioFilter()
+ 	var lateAudioDropped uint64
 +	var lastTxFeedbackLog time.Time // wa-poc patch
 +	var rtcpCensus rtp.RtcpCensus   // wa-poc patch
 +	var lastCensusLog time.Time     // wa-poc patch
@@ -137,8 +146,7 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +				return err
 +			}
 +			for receiver, state := range videoReceiveStates {
-+				state.assembler = rtp.H264AccessUnitAssembler{}
-+				state.reorder = rtp.SeqReorderBuffer{}
++				state.assembler = rtp.H264ReorderingAssembler{}
 +				delete(lastVideoPLI, receiver.videoSSRC)
 +			}
 +			for _, videoSSRC := range audioReceivers.ActiveVideoSSRCs() {
@@ -148,7 +156,7 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +			}
 +			census.start(time.Now())
 +			continue
- 		}
++		}
 +		// wa-poc patch: a reconnected link can be accepted (allocate success, pongs) yet carry
 +		// none of the peer's media, by chance of where it lands. With nothing from the peer
 +		// 3 s after reconnecting, dial again from a new socket, up to relayRedialLimit times.
@@ -176,11 +184,10 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +			relayMoves++
 +			moveRelay()
 +			joinedAt = time.Now()
-+		}
+ 		}
  		currentRosterGeneration, activeReceivers := audioReceivers.ActiveReceiverSnapshot()
  		if !hasRosterGeneration || currentRosterGeneration != rosterGeneration {
- 			for receiver, state := range videoReceiveStates {
-@@ -846,6 +1244,9 @@
+@@ -1110,6 +1270,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  			"event": "packet_in", "bytes": n, "is_rtp": isRTP,
  			"group_wrapped": groupWrapped, "group_header_bytes": n - len(pkt),
  		})
@@ -190,7 +197,7 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  		switch packetKind {
  		case relay.RelayPacketRtcp:
  			senderSsrc, ok := rtp.ParseRtcpSenderSsrc(pkt)
-@@ -865,8 +1266,27 @@
+@@ -1129,8 +1292,27 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  			if rtcpIn++; rtcpIn == 1 {
  				log.Info().Uint32("ssrc", senderSsrc).Uint32("index", index).Msg("first authenticated peer SRTCP received")
  			}
@@ -215,18 +222,18 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  			keyframe := rtp.RtcpRequestsKeyframe(plain, videoSelfSsrc)
  			if keyframe {
 +				txKeyframeRequests++
- 				vsender.requestKeyframe()
- 				if call != nil {
- 					call.requestVideoKeyframe()
-@@ -903,6 +1323,7 @@
+ 				vsender.peerRequestedKeyframe()
+ 				log.Debug().Uint32("video_ssrc", videoSelfSsrc).Msg("peer requested a video keyframe")
+ 			}
+@@ -1164,6 +1346,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  		case relay.RelayPacketOther:
  			continue
  		}
-+		goodRelay = relayName
++		goodRelay = ch.Endpoint().relayName
  		if rtpSeen++; rtpSeen == 1 {
  			log.Info().Int("bytes", n).Msg("first RTP-classified packet from relay, relay is bridging the peer's media")
  		}
-@@ -980,6 +1401,29 @@
+@@ -1241,6 +1424,29 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  				videoReceiveStates[media.receiver] = videoState
  			}
  			videoReception.Observe(vh.Ssrc, vh.SequenceNumber, vh.Timestamp, uint64(time.Now().UnixMilli()), 90000)
@@ -256,127 +263,35 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  			if vh.VideoExtension != nil {
  				orientation := vh.VideoExtension.DisplayOrientation()
  				if orientation != videoState.orientation {
-@@ -1011,59 +1455,70 @@
- 				})
+@@ -1283,10 +1489,13 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 				if feedbackErr == nil {
+ 					_, feedbackErr = ch.Send(packet)
+ 				}
++				videoState.plis++
+ 				if feedbackErr != nil {
+ 					log.Warn().Err(feedbackErr).Uint32("ssrc", vh.Ssrc).Msg("failed to request video keyframe after RTP loss")
+ 				}
  			}
- 			videoWirePacket++
--			frame, complete, recoveryNeeded := videoState.assembler.Push(
--				vh.SequenceNumber,
--				vh.Marker,
--				media.Payload,
--			)
--			if recoveryNeeded && shouldSendVideoPLI(lastVideoPLI, vh.Ssrc, time.Now()) {
--				packet, feedbackErr := videoRtcp.pictureLossIndication(vh.Ssrc)
--				if feedbackErr == nil {
--					_, feedbackErr = ch.Send(packet)
--				}
--				if feedbackErr != nil {
--					log.Warn().Err(feedbackErr).Uint32("ssrc", vh.Ssrc).Msg("failed to request video keyframe after RTP loss")
--				}
--			}
--			if complete {
--				if videoWireFrame < videoWireFrameLimit {
--					e.c.diag.Emit("video_wire", map[string]any{
--						"event": "access_unit", "direction": "in", "call_id": callID,
--						"frame": videoWireFrame, "ssrc": vh.Ssrc, "rtp_ts": vh.Timestamp,
--						"idr": rtp.AUHasIDR(frame), "bytes": len(frame),
--					})
--				}
--				videoWireFrame++
--				e.c.diag.Emit("video", map[string]any{"event": "frame", "ssrc": vh.Ssrc, "bytes": len(frame)})
--				deliveredParticipantFrame := false
--				if call != nil {
--					deliveredParticipantFrame = call.dispatchParticipantVideoFrame(ParticipantVideoFrame{
--						ParticipantID: media.ParticipantID,
--						Sender:        media.UserJID,
--						Device:        media.DeviceJID,
--						PID:           media.PID,
--						HasPID:        media.HasPID,
--						SSRC:          vh.Ssrc,
--						Orientation:   videoState.orientation,
--						AccessUnit:    frame,
--					})
--				}
--				if sink := callVideoSink(call); sink != nil {
--					if err := sink.WriteVideo(frame); err != nil {
--						log.Warn().Err(err).Uint32("ssrc", vh.Ssrc).Int("bytes", len(frame)).Msg("failed to write WhatsApp video frame to sink")
--					} else {
--						if videoFrameIn == 0 {
--							log.Info().Uint32("ssrc", vh.Ssrc).Int("bytes", len(frame)).Msg("first WhatsApp video frame written to sink")
--						}
--						videoFrameIn++
-+			// wa-poc patch: restore sequence order first; the assembler drops everything until
-+			// the next IDR on any out-of-order packet.
 +			videoState.packets++
-+			for _, op := range videoState.reorder.Push(vh.SequenceNumber, vh.Marker, media.Payload, time.Now()) {
-+				frame, complete, recoveryNeeded := videoState.assembler.Push(op.Seq, op.Marker, op.Payload)
-+				if recoveryNeeded && shouldSendVideoPLI(lastVideoPLI, vh.Ssrc, time.Now()) {
-+					packet, feedbackErr := videoRtcp.pictureLossIndication(vh.Ssrc)
-+					if feedbackErr == nil {
-+						_, feedbackErr = ch.Send(packet)
- 					}
--				} else if !deliveredParticipantFrame {
--					if videoSinkMissing == 0 {
--						log.Warn().Uint32("ssrc", vh.Ssrc).Int("bytes", len(frame)).Msg("WhatsApp video frame arrived with no sink attached")
-+					videoState.plis++
-+					if feedbackErr != nil {
-+						log.Warn().Err(feedbackErr).Uint32("ssrc", vh.Ssrc).Msg("failed to request video keyframe after RTP loss")
- 					}
--					videoSinkMissing++
-+				}
-+				if complete {
-+					videoState.frames++
-+					if videoWireFrame < videoWireFrameLimit {
-+						e.c.diag.Emit("video_wire", map[string]any{
-+							"event": "access_unit", "direction": "in", "call_id": callID,
-+							"frame": videoWireFrame, "ssrc": vh.Ssrc, "rtp_ts": vh.Timestamp,
-+							"idr": rtp.AUHasIDR(frame), "bytes": len(frame),
-+						})
-+					}
-+					videoWireFrame++
-+					e.c.diag.Emit("video", map[string]any{"event": "frame", "ssrc": vh.Ssrc, "bytes": len(frame)})
-+					deliveredParticipantFrame := false
-+					if call != nil {
-+						deliveredParticipantFrame = call.dispatchParticipantVideoFrame(ParticipantVideoFrame{
-+							ParticipantID: media.ParticipantID,
-+							Sender:        media.UserJID,
-+							Device:        media.DeviceJID,
-+							PID:           media.PID,
-+							HasPID:        media.HasPID,
-+							SSRC:          vh.Ssrc,
-+							Orientation:   videoState.orientation,
-+							AccessUnit:    frame,
-+						})
-+					}
-+					if sink := callVideoSink(call); sink != nil {
-+						if err := sink.WriteVideo(frame); err != nil {
-+							log.Warn().Err(err).Uint32("ssrc", vh.Ssrc).Int("bytes", len(frame)).Msg("failed to write WhatsApp video frame to sink")
-+						} else {
-+							if videoFrameIn == 0 {
-+								log.Info().Uint32("ssrc", vh.Ssrc).Int("bytes", len(frame)).Msg("first WhatsApp video frame written to sink")
-+							}
-+							videoFrameIn++
-+						}
-+					} else if !deliveredParticipantFrame {
-+						if videoSinkMissing == 0 {
-+							log.Warn().Uint32("ssrc", vh.Ssrc).Int("bytes", len(frame)).Msg("WhatsApp video frame arrived with no sink attached")
-+						}
-+						videoSinkMissing++
-+					}
++			videoState.frames += uint64(len(frames))
+ 			for _, frame := range frames {
+ 				if videoWireFrame < videoWireFrameLimit {
+ 					e.c.diag.Emit("video_wire", map[string]any{
+@@ -1326,6 +1535,13 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 					videoSinkMissing++
  				}
  			}
 +			if now := time.Now(); now.Sub(videoState.lastStats) > 10*time.Second {
 +				videoState.lastStats = now
 +				log.Info().Uint32("ssrc", vh.Ssrc).
 +					Uint64("packets", videoState.packets).Uint64("frames", videoState.frames).
-+					Uint64("held", videoState.reorder.Held).Uint64("late", videoState.reorder.Late).
-+					Uint64("lost", videoState.reorder.Skipped).Uint64("pli_sent", videoState.plis).
++					Uint64("pli_sent", videoState.plis).
 +					Msg("video rx stats")
 +			}
  			if vidIn++; vidIn == 1 {
  				log.Info().Uint32("ssrc", vh.Ssrc).Msg("first video RTP demuxed from relay (NOT VALIDATED)")
  				e.c.diag.Emit("meta", map[string]any{"event": "first_video_rtp_in", "call_id": callID, "ssrc": vh.Ssrc})
-@@ -1079,6 +1534,9 @@
+@@ -1348,6 +1564,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  			continue
  		}
  		audio, ok := audioReceivers.DecodeAudio(pkt)
@@ -386,24 +301,15 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  		if !ok {
  			if unprotectFail++; unprotectFail == 1 {
  				log.Warn().Uint32("ssrc", vh.Ssrc).Int("bytes", n).Msg("audio RTP did not match an authenticated active participant")
-@@ -1281,7 +1739,7 @@
- 	mu               sync.Mutex
- 	pipe             *MediaPipeline
- 	stream           *rtp.VideoRtpStream
--	ch               *relay.RelayMediaChannel
-+	ch               relaySender
- 	ssrc             uint32
- 	callID           string
- 	frame            uint64
-@@ -1289,6 +1747,7 @@
- 	active           bool
+@@ -1560,6 +1779,7 @@ type videoSender struct {
  	sendGated        bool
  	keyframeRequired bool
+ 	requestIDR       func()
 +	orientation      uint8 // wa-poc patch: CVO quarter turns (0..3) for outgoing frames
  	log              zerolog.Logger
  	diag             *diag.Recorder
  }
-@@ -1447,6 +1906,8 @@
+@@ -1729,6 +1949,8 @@ func (vs *videoSender) protectAccessUnitLocked(au []byte, duration time.Duration
  	if idr {
  		mediaFrameInfo = rtp.VideoMediaFrameInfoIDR
  	}
@@ -412,8 +318,8 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  	packets := make([][]byte, 0, len(payloads))
  	for i, payload := range payloads {
  		header := vs.stream.NextPacket(i == len(payloads)-1, mediaFrameInfo)
-@@ -1490,6 +1951,13 @@
- 	vs.mu.Unlock()
+@@ -1796,6 +2018,13 @@ func (vs *videoSender) peerRequestedKeyframe() {
+ 	}
  }
  
 +// setOrientation sets the CVO rotation stamped on outgoing frames (wa-poc patch).
@@ -423,10 +329,10 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +	vs.mu.Unlock()
 +}
 +
- func (vs *videoSender) requestKeyframe() {
- 	vs.mu.Lock()
- 	vs.keyframeRequired = true
-@@ -1513,12 +1981,24 @@
+ // send fragments one Annex-B access unit into PT-97 RTP packets (marker on the last) and
+ // sends them to the relay. While the relay channel is congested the access unit is
+ // dropped whole and video waits for the next IDR, which the source is asked for.
+@@ -1837,12 +2066,24 @@ func (vs *videoSender) sendLocked(au []byte, duration time.Duration) (askIDR boo
  	}
  	sent := 0
  	wireBytes := 0
@@ -442,7 +348,7 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +	}
 +	for i, pkt := range packets {
  		if _, err := vs.ch.Send(pkt); err != nil {
- 			return
+ 			return false
  		}
  		sent++
  		wireBytes += len(pkt)
@@ -452,3 +358,167 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  	}
  	frame := vs.frame
  	if sent > 0 {
+--- a/rtp/h264_reorder.go
++++ b/rtp/h264_reorder.go
+@@ -4,8 +4,9 @@ import "time"
+ 
+ const (
+ 	// VideoGapHold is how long packets behind a sequence gap wait for the
+-	// missing packet before the gap is taken as loss.
+-	VideoGapHold = 100 * time.Millisecond
++	// missing packet before the gap is taken as loss. hyperberry: upstream's 100 ms is
++	// raised to wa-poc's: at 80 ms many packets still came "late" once the peer's bit rate rose.
++	VideoGapHold = 200 * time.Millisecond
+ 
+ 	videoGapHoldMax  = 128
+ 	videoRestartJump = 1000
+--- a/rtp/reorder.go
++++ /dev/null
+@@ -1,98 +0,0 @@
+-package rtp
+-
+-import "time"
+-
+-// wa-poc patch: SeqReorderBuffer puts RTP packets back into sequence order before they reach
+-// H264AccessUnitAssembler, which treats any out-of-order packet as loss and then discards
+-// every frame until the next IDR. Packets are held briefly; a missing sequence number is
+-// declared lost only when the buffer grows past MaxPending or has waited MaxWait.
+-
+-// OrderedPacket is one RTP payload released in sequence order.
+-type OrderedPacket struct {
+-	Seq     uint16
+-	Marker  bool
+-	Payload []byte
+-}
+-
+-// SeqReorderBuffer is a small RTP reorder stage. The zero value is ready to use.
+-type SeqReorderBuffer struct {
+-	next      uint16
+-	started   bool
+-	pending   map[uint16]OrderedPacket
+-	waitSince time.Time
+-
+-	// Stats (cumulative).
+-	Late    uint64 // arrived after their slot was released or skipped: dropped
+-	Skipped uint64 // sequence numbers given up on as lost
+-	Held    uint64 // packets that had to wait for an earlier one
+-}
+-
+-const (
+-	// Measured: at 80 ms many packets still arrived "late" once the peer ramped up its bitrate.
+-	reorderMaxPending = 96
+-	reorderMaxWait    = 200 * time.Millisecond
+-)
+-
+-// Push accepts one packet and returns the packets now releasable, in order.
+-func (b *SeqReorderBuffer) Push(seq uint16, marker bool, payload []byte, now time.Time) []OrderedPacket {
+-	if b.pending == nil {
+-		b.pending = make(map[uint16]OrderedPacket)
+-	}
+-	if !b.started {
+-		b.started = true
+-		b.next = seq
+-	}
+-	if int16(seq-b.next) < 0 {
+-		b.Late++
+-		return nil
+-	}
+-	if _, dup := b.pending[seq]; dup {
+-		return nil
+-	}
+-	p := make([]byte, len(payload))
+-	copy(p, payload)
+-	b.pending[seq] = OrderedPacket{Seq: seq, Marker: marker, Payload: p}
+-	if seq != b.next {
+-		b.Held++
+-	}
+-
+-	out := b.drain(nil)
+-	if len(b.pending) == 0 {
+-		b.waitSince = time.Time{}
+-		return out
+-	}
+-	if b.waitSince.IsZero() {
+-		b.waitSince = now
+-	}
+-	if len(b.pending) > reorderMaxPending || now.Sub(b.waitSince) > reorderMaxWait {
+-		// Give up on the gap: jump to the oldest packet we do have.
+-		oldest := b.next
+-		first := true
+-		for s := range b.pending {
+-			if first || int16(s-oldest) < 0 {
+-				oldest, first = s, false
+-			}
+-		}
+-		b.Skipped += uint64(uint16(oldest - b.next))
+-		b.next = oldest
+-		out = b.drain(out)
+-		if len(b.pending) == 0 {
+-			b.waitSince = time.Time{}
+-		} else {
+-			b.waitSince = now
+-		}
+-	}
+-	return out
+-}
+-
+-func (b *SeqReorderBuffer) drain(out []OrderedPacket) []OrderedPacket {
+-	for {
+-		p, ok := b.pending[b.next]
+-		if !ok {
+-			return out
+-		}
+-		delete(b.pending, b.next)
+-		out = append(out, p)
+-		b.next++
+-	}
+-}
+--- a/rtp/reorder_test.go
++++ /dev/null
+@@ -1,46 +0,0 @@
+-package rtp
+-
+-import (
+-	"testing"
+-	"time"
+-)
+-
+-func seqs(ps []OrderedPacket) []uint16 {
+-	out := make([]uint16, len(ps))
+-	for i, p := range ps {
+-		out[i] = p.Seq
+-	}
+-	return out
+-}
+-
+-func TestReorderBufferReorders(t *testing.T) {
+-	var b SeqReorderBuffer
+-	now := time.Now()
+-	if got := seqs(b.Push(10, false, []byte{1}, now)); len(got) != 1 || got[0] != 10 {
+-		t.Fatalf("first: %v", got)
+-	}
+-	if got := b.Push(12, false, []byte{1}, now); len(got) != 0 {
+-		t.Fatalf("12 should wait for 11: %v", seqs(got))
+-	}
+-	got := seqs(b.Push(11, true, []byte{1}, now))
+-	if len(got) != 2 || got[0] != 11 || got[1] != 12 {
+-		t.Fatalf("want [11 12], got %v", got)
+-	}
+-	if b.Skipped != 0 || b.Late != 0 {
+-		t.Fatalf("no loss expected: %+v", b)
+-	}
+-}
+-
+-func TestReorderBufferSkipsLossAfterWait(t *testing.T) {
+-	var b SeqReorderBuffer
+-	now := time.Now()
+-	b.Push(65534, false, []byte{1}, now) // wraps
+-	b.Push(0, false, []byte{1}, now)     // 65535 missing
+-	got := seqs(b.Push(1, false, []byte{1}, now.Add(250*time.Millisecond)))
+-	if len(got) != 2 || got[0] != 0 || got[1] != 1 || b.Skipped != 1 {
+-		t.Fatalf("want skip 65535 then [0 1], got %v skipped=%d", got, b.Skipped)
+-	}
+-	if late := b.Push(65535, false, []byte{1}, now); late != nil || b.Late != 1 {
+-		t.Fatalf("late packet should be dropped")
+-	}
+-}

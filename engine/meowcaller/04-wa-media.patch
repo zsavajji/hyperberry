@@ -3,15 +3,189 @@ From whatsapp-light's patched meowcaller (github.com/vbbot/whatsapp-light, by Va
 meowcaller/ at commit d185e2c; notes in its meowcaller/PATCHES-wa-poc.md), against upstream meowcaller
 c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, beside this patch
 (from whatsapp-light's commit c5be1e6). Applied in order by scripts/hypermeow-work.sh.
+Rebased onto upstream 59cb690 (2026-12-08): upstream has a relayLink of its own,
+for a group's relay moving: the two are one type (engine_group_relay.go), which can also be down (kill)
+while the receive loop reconnects. A group's failed move goes to that reconnect too, instead of ending
+media; ending the call when media is lost is upstream's now, with our retry of the terminate.
 
---- a/engine_media.go	2026-11-07 21:51:36
-+++ b/engine_media.go	2026-11-07 21:51:36
-@@ -36,6 +36,12 @@
+--- a/engine_group_relay.go
++++ b/engine_group_relay.go
+@@ -4,6 +4,8 @@ import (
+ 	"bytes"
+ 	"fmt"
+ 	"sync"
++	"sync/atomic"
++	"time"
+ 
+ 	"github.com/purpshell/meowcaller/rtp"
+ 	"github.com/purpshell/meowcaller/stun"
+@@ -37,11 +39,13 @@ func (s *groupRelayAllocateState) Current() []byte {
+ 	return bytes.Clone(s.packet)
+ }
+ 
+-// replace swaps in a fresh allocate, after the relay link was reconnected (wa-poc patch).
++// replace swaps in a fresh allocate, after the relay link was reconnected (wa-poc patch). A
++// group's subscriptions are then sent again, as the fresh allocate has none.
+ func (s *groupRelayAllocateState) replace(packet []byte) {
+ 	s.mu.Lock()
+ 	defer s.mu.Unlock()
+ 	s.packet = bytes.Clone(packet)
++	s.hasGroup = false
+ }
+ 
+ func (s *groupRelayAllocateState) SendCurrent(send func([]byte) error) error {
+@@ -210,16 +214,22 @@ type relayChannel interface {
+ 
+ // relayLink is the media loop's relay channel. A group relay migration swaps
+ // the channel underneath it while the senders and the receive loop keep going.
++//
++// wa-poc patch: it can also be down, with no channel, between a lost link (kill) and
++// the receive loop's reconnect (swap); the pipelines and their SRTP state carry on.
+ type relayLink struct {
+ 	mu       sync.RWMutex
+-	ch       relayChannel
++	ch       relayChannel // nil while the link is down
+ 	endpoint *relayEndpoint
+ 	swaps    uint64
+ 	closed   bool
++	lastRx   atomic.Int64
+ }
+ 
+ func newRelayLink(ch relayChannel, endpoint *relayEndpoint) *relayLink {
+-	return &relayLink{ch: ch, endpoint: endpoint}
++	l := &relayLink{ch: ch, endpoint: endpoint}
++	l.lastRx.Store(time.Now().UnixNano())
++	return l
+ }
+ 
+ func (l *relayLink) current() (relayChannel, uint64) {
+@@ -228,45 +238,74 @@ func (l *relayLink) current() (relayChannel, uint64) {
+ 	return l.ch, l.swaps
+ }
+ 
++// up reports whether the link has a channel.
++func (l *relayLink) up() bool {
++	ch, _ := l.current()
++	return ch != nil
++}
++
+ // replaced reports whether the channel taken at swaps has since been swapped
+ // out while the link is still open.
+ func (l *relayLink) replaced(swaps uint64) bool {
+ 	l.mu.RLock()
+ 	defer l.mu.RUnlock()
+-	return !l.closed && l.swaps != swaps
++	return !l.closed && l.ch != nil && l.swaps != swaps
+ }
+ 
+ // Send writes one packet to the current channel. A write that fails because
+-// the channel was swapped out under it goes to the replacement.
++// the channel was swapped out under it goes to the replacement. With the link
++// down or failing, the packet is dropped without an error, so the send loops keep
++// running while the receive loop reconnects (wa-poc patch).
+ func (l *relayLink) Send(packet []byte) (int, error) {
+ 	ch, swaps := l.current()
++	if ch == nil {
++		return 0, nil
++	}
+ 	n, err := ch.Send(packet)
+ 	if err != nil && l.replaced(swaps) {
+-		ch, _ = l.current()
+-		return ch.Send(packet)
++		if ch, _ = l.current(); ch != nil {
++			n, err = ch.Send(packet)
++		}
++	}
++	if err != nil {
++		return 0, nil
+ 	}
+-	return n, err
++	return n, nil
+ }
+ 
+ // Recv reads from the current channel, moving on to the replacement when the
+-// channel it was reading from is swapped out.
++// channel it was reading from is swapped out. Any other error means the link is down.
+ func (l *relayLink) Recv(buf []byte) (int, error) {
+ 	for {
+ 		ch, swaps := l.current()
++		if ch == nil {
++			return 0, fmt.Errorf("relay link is down")
++		}
+ 		n, err := ch.Recv(buf)
+-		if err != nil && l.replaced(swaps) {
++		if err == nil {
++			l.lastRx.Store(time.Now().UnixNano())
++		} else if l.replaced(swaps) {
+ 			continue
+ 		}
+ 		return n, err
+ 	}
+ }
+ 
++// silentFor is how long it has been since the relay last sent anything (wa-poc patch).
++func (l *relayLink) silentFor(now time.Time) time.Duration {
++	return now.Sub(time.Unix(0, l.lastRx.Load()))
++}
++
+ func (l *relayLink) BufferedAmount() uint64 {
+ 	ch, _ := l.current()
++	if ch == nil {
++		return 0
++	}
+ 	return ch.BufferedAmount()
+ }
+ 
+-// Endpoint is the relay endpoint the current channel is connected to.
++// Endpoint is the relay endpoint the current channel is connected to, or the
++// last one while the link is down.
+ func (l *relayLink) Endpoint() *relayEndpoint {
+ 	l.mu.RLock()
+ 	defer l.mu.RUnlock()
+@@ -280,9 +319,24 @@ func (l *relayLink) Close() error {
+ 	l.closed = true
+ 	ch := l.ch
+ 	l.mu.Unlock()
++	if ch == nil {
++		return nil
++	}
+ 	return ch.Close()
+ }
+ 
++// kill drops and closes the current channel, which unblocks a pending Recv; the
++// receive loop then reconnects (wa-poc patch).
++func (l *relayLink) kill() {
++	l.mu.Lock()
++	ch := l.ch
++	l.ch = nil
++	l.mu.Unlock()
++	if ch != nil {
++		_ = ch.Close()
++	}
++}
++
+ // swap installs a replacement channel connected to endpoint and closes the one
+ // it retires. It fails, leaving the replacement to the caller, once the link
+ // has been closed.
+@@ -298,7 +352,10 @@ func (l *relayLink) swap(ch relayChannel, endpoint *relayEndpoint) error {
+ 	l.endpoint = endpoint
+ 	l.swaps++
+ 	l.mu.Unlock()
+-	_ = retired.Close()
++	l.lastRx.Store(time.Now().UnixNano())
++	if retired != nil {
++		_ = retired.Close()
++	}
+ 	return nil
+ }
+ 
+--- a/engine_media.go
++++ b/engine_media.go
+@@ -37,6 +37,11 @@ const (
  type videoReceiveState struct {
- 	assembler   rtp.H264AccessUnitAssembler
+ 	assembler   rtp.H264ReorderingAssembler
  	orientation int
-+	// wa-poc patch: reorder stage + receive stats.
-+	reorder   rtp.SeqReorderBuffer
++	// wa-poc patch: receive stats.
 +	packets   uint64
 +	frames    uint64
 +	plis      uint64
@@ -19,21 +193,18 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  }
  
  // maybeStartMedia launches the media loop for callID once both the callKey and the relay
-@@ -103,6 +109,13 @@
- 		defer clear(callKey)
- 		if err := e.runMedia(mctx, callID, call, callKey, selfLID, peerLID, rd, inbound); err != nil {
- 			e.c.log.Warn().Err(err).Str("call_id", callID).Msg("media ended")
-+			// wa-poc patch: a 1:1 call whose media can't run is over; end it on both phones
-+			// instead of leaving it open and silent.
-+			if mctx.Err() == nil && call != nil && call.State() != CallPhaseEnded && !e.isGroupCall(callID) {
-+				if hangErr := e.hangup(call); hangErr != nil {
-+					e.c.log.Warn().Err(hangErr).Str("call_id", callID).Msg("ending call after media failure")
-+				}
-+			}
- 		}
- 	}()
+@@ -134,7 +139,9 @@ func (e *engine) terminateAfterMediaLoss(callID string, owner *engineCall) {
+ 	term := signaling.BuildTerminate(&signaling.TerminateParams{CallID: callID, To: to, CallCreator: creator})
+ 	term.Attrs["id"] = e.nextCallNodeID()
+ 	if err := e.transmitCallNode(context.Background(), term); err != nil {
+-		e.c.log.Warn().Err(err).Str("call_id", callID).Msg("send terminate after media loss failed")
++		e.c.log.Warn().Err(err).Str("call_id", callID).Msg("send terminate after media loss failed, retrying")
++		// wa-poc patch: the network that took the media usually took the signaling too.
++		go e.retryCallNode(callID, term)
+ 	}
  }
-@@ -112,8 +125,21 @@
+ 
+@@ -143,8 +150,21 @@ func (e *engine) terminateAfterMediaLoss(callID string, owner *engineCall) {
  //
  // NOT VALIDATED: live-relay only.
  func (e *engine) connectAndAllocate(ctx context.Context, rd *relayData, streamSsrcs [9]uint32, inbound bool) (*relay.RelayMediaChannel, []byte, error) {
@@ -56,16 +227,18 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  	if ep == nil || len(ep.addresses) == 0 {
  		return nil, nil, fmt.Errorf("relay has no usable endpoint")
  	}
-@@ -140,7 +166,7 @@
- 			return nil, nil, fmt.Errorf("relay connect: %w", r.err)
- 		}
- 		ch = r.ch
--	case <-time.After(12 * time.Second):
-+	case <-time.After(connectTimeout):
- 		return nil, nil, fmt.Errorf("relay connect timed out (DTLS didn't complete)")
- 	case <-ctx.Done():
- 		return nil, nil, ctx.Err()
-@@ -168,6 +194,9 @@
+@@ -155,7 +175,9 @@ func (e *engine) connectAndAllocate(ctx context.Context, rd *relayData, streamSs
+ 		"ipv4": ep.addresses[0].ipv4, "port": ep.addresses[0].port, "token_id": ep.tokenID,
+ 	})
+ 
+-	ch, err := e.dialRelay(ctx, addr)
++	dialCtx, cancel := context.WithTimeout(ctx, connectTimeout)
++	ch, err := e.dialRelay(dialCtx, addr)
++	cancel()
+ 	if err != nil {
+ 		return nil, nil, err
+ 	}
+@@ -182,6 +204,9 @@ func (e *engine) connectAndAllocate(ctx context.Context, rd *relayData, streamSs
  	var tx [12]byte
  	_, _ = rand.Read(tx[:])
  	allocate := stun.BuildWasmStunAllocateRequestWithStreamSsrcs(tx, rd.relayTokens[ep.tokenID], endpointXor, streamSsrcs, rd.relayKeyASCII, log)
@@ -75,12 +248,22 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  	if _, err := ch.Send(allocate); err != nil {
  		ch.Close()
  		return nil, nil, fmt.Errorf("allocate send: %w", err)
-@@ -179,8 +208,165 @@
- 		"stream_ssrcs": streamSsrcs,
- 	})
- 	return ch, allocate, nil
-+}
-+
+@@ -240,7 +265,10 @@ func (e *engine) migrateGroupRelay(ctx context.Context, callID string, link *rel
+ 		Str("relay_name", target.relayName).
+ 		Str("addr", addr.String()).
+ 		Msg("group relay moved, reconnecting media")
+-	ch, err := e.dialRelay(ctx, addr)
++	// wa-poc patch: under relaySilenceLimit, as no keepalive goes out meanwhile.
++	dialCtx, cancel := context.WithTimeout(ctx, relayReconnectConnectTimeout)
++	ch, err := e.dialRelay(dialCtx, addr)
++	cancel()
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -265,6 +293,80 @@ func (e *engine) migrateGroupRelay(ctx context.Context, callID string, link *rel
+ 	return nil
+ }
+ 
 +// groupRelaySnapshotWait is how long group media waits for the relay snapshot (wa-poc patch).
 +const groupRelaySnapshotWait = 5 * time.Second
 +
@@ -109,89 +292,6 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +	initialRelayMoves = 4
 +)
 +
-+// isGroupCall reports whether callID is a group call.
-+func (e *engine) isGroupCall(callID string) bool {
-+	e.mu.Lock()
-+	defer e.mu.Unlock()
-+	m := e.calls[callID]
-+	return m != nil && m.group
-+}
-+
-+// relaySender is what media senders write to: the call's relayLink.
-+type relaySender interface {
-+	Send(data []byte) (int, error)
-+}
-+
-+// relayLink holds a call's current relay channel. When the channel fails mid-call it is
-+// replaced, while the media pipelines (and their SRTP state) carry on over the new one.
-+type relayLink struct {
-+	mu     sync.Mutex
-+	ch     *relay.RelayMediaChannel
-+	lastRx atomic.Int64
-+}
-+
-+func newRelayLink(ch *relay.RelayMediaChannel) *relayLink {
-+	l := &relayLink{ch: ch}
-+	l.lastRx.Store(time.Now().UnixNano())
-+	return l
-+}
-+
-+func (l *relayLink) current() *relay.RelayMediaChannel {
-+	l.mu.Lock()
-+	defer l.mu.Unlock()
-+	return l.ch
-+}
-+
-+// Send writes to the current channel. A failed or missing channel drops the packet without
-+// an error, so the send loops keep running while the receive loop reconnects.
-+func (l *relayLink) Send(data []byte) (int, error) {
-+	ch := l.current()
-+	if ch == nil {
-+		return 0, nil
-+	}
-+	n, err := ch.Send(data)
-+	if err != nil {
-+		return 0, nil
-+	}
-+	return n, nil
-+}
-+
-+// Recv reads from the current channel; an error means the channel is gone.
-+func (l *relayLink) Recv(buf []byte) (int, error) {
-+	ch := l.current()
-+	if ch == nil {
-+		return 0, fmt.Errorf("relay link is down")
-+	}
-+	n, err := ch.Recv(buf)
-+	if err == nil {
-+		l.lastRx.Store(time.Now().UnixNano())
-+	}
-+	return n, err
-+}
-+
-+// silentFor is how long it has been since the relay last sent anything.
-+func (l *relayLink) silentFor(now time.Time) time.Duration {
-+	return now.Sub(time.Unix(0, l.lastRx.Load()))
-+}
-+
-+// swap installs ch (nil to drop the link) and closes the channel it replaces.
-+func (l *relayLink) swap(ch *relay.RelayMediaChannel) {
-+	l.mu.Lock()
-+	old := l.ch
-+	l.ch = ch
-+	l.mu.Unlock()
-+	l.lastRx.Store(time.Now().UnixNano())
-+	if old != nil {
-+		_ = old.Close()
-+	}
-+}
-+
-+// kill drops and closes the current channel, which unblocks a pending Recv. The link reads as
-+// down from here until the reconnect installs a new channel.
-+func (l *relayLink) kill() {
-+	l.swap(nil)
-+}
-+
 +// reconnectCensus counts the peer's media in the first seconds after a reconnect, to tell a
 +// link the relay bridges from one it doesn't.
 +type reconnectCensus struct {
@@ -206,8 +306,8 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +
 +func (c *reconnectCensus) start(now time.Time) {
 +	*c = reconnectCensus{since: now}
- }
- 
++}
++
 +func (c *reconnectCensus) active() bool {
 +	return !c.since.IsZero() && time.Since(c.since) < reconnectCensusWindow
 +}
@@ -241,24 +341,13 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  // runMedia runs the per-frame media loop over the relay DataChannel: the Player's frames
  // (or silence) → MLow → E2E-SRTP protect → DataChannel, and DataChannel → classify →
  // unprotect → MLow decode → the Call's sink. A 1 Hz allocate+ping keepalive holds the
-@@ -220,11 +406,25 @@
- 	if err != nil {
- 		return err
+@@ -314,8 +416,16 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 	e.mu.Lock()
+ 	if m := e.calls[callID]; m != nil {
+ 		m.relayNudge = relayNudge
++		m.link = ch // wa-poc patch: networkChanged drops it
  	}
--	ch, allocate, err := e.connectAndAllocate(ctx, rd, streamSsrcs, inbound)
-+	firstCh, allocate, err := e.connectAndAllocate(ctx, rd, streamSsrcs, inbound)
- 	if err != nil {
- 		return err
- 	}
--	defer ch.Close()
-+	// wa-poc patch: media goes through a relayLink so the channel can be replaced mid-call.
-+	ch := newRelayLink(firstCh)
-+	defer ch.swap(nil)
-+	e.mu.Lock()
-+	if m := e.calls[callID]; m != nil {
-+		m.link = ch
-+	}
-+	e.mu.Unlock()
+ 	e.mu.Unlock()
 +	defer func() {
 +		e.mu.Lock()
 +		if m := e.calls[callID]; m != nil && m.link == ch {
@@ -269,7 +358,7 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  	allocateState := newGroupRelayAllocateStateWithHBHFEC(
  		allocate,
  		rd.relayKeyASCII,
-@@ -379,6 +579,9 @@
+@@ -470,6 +580,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  		}
  		audioPlayoutMu.Lock()
  		defer audioPlayoutMu.Unlock()
@@ -279,13 +368,32 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  		_, sink := callPlayerSink(call)
  		_ = audioPlayout.Flush(sink)
  	}()
-@@ -552,6 +755,25 @@
- 				"event": "keepalive", "tick": tickCount,
- 				"tx_id_hex": hex.EncodeToString(tx[:]), "ping_hex": hex.EncodeToString(ping[:]),
- 			})
-+		}
-+	}()
-+
+@@ -597,15 +710,17 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 					update = &cloned
+ 				}
+ 				e.mu.Unlock()
+-				if update != nil && update.Relay != nil {
++				// wa-poc patch: a link that is down is the receive loop's to reconnect.
++				if update != nil && update.Relay != nil && ch.up() {
+ 					target, err := groupRelayMigrationTarget(ch.Endpoint(), update.Relay, inbound)
+ 					if err != nil {
+ 						log.Warn().Err(err).Str("call_id", callID).Msg("group relay allocation has no usable endpoint")
+ 					} else if target != nil {
+ 						if err = e.migrateGroupRelay(ctx, callID, ch, target); err != nil {
+-							log.Warn().Err(err).Str("call_id", callID).Msg("group relay reconnect failed, ending media")
+-							_ = ch.Close()
+-							return
++							// wa-poc patch: retried by the receive loop's reconnect rather than ending media.
++							log.Warn().Err(err).Str("call_id", callID).Msg("group relay move failed, reconnecting")
++							ch.kill()
++							continue
+ 						}
+ 						allocateState.forgetGroupAllocation()
+ 					}
+@@ -658,6 +773,25 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 		}
+ 	}()
+ 
 +	// wa-poc patch: the relay answers every keepalive, so a silent link is a dead one (the
 +	// network dropped and the transport hasn't noticed yet). Closing it makes the receive loop
 +	// reconnect.
@@ -297,15 +405,18 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +			case <-ctx.Done():
 +				return
 +			case now := <-t.C:
-+				if silent := ch.silentFor(now); silent > relaySilenceLimit && ch.current() != nil {
++				if silent := ch.silentFor(now); silent > relaySilenceLimit && ch.up() {
 +					log.Warn().Dur("silent", silent).Str("call_id", callID).Msg("relay link silent, treating it as lost")
 +					ch.kill()
 +				}
 +			}
- 		}
- 	}()
- 
-@@ -635,6 +857,7 @@
++		}
++	}()
++
+ 	// Send loop: frame-paced from connect, NOT gated on the Player. WhatsApp starts media
+ 	// on relay connection and the relay learns our SSRC from our FIRST RTP — it won't
+ 	// bridge the peer's media until it sees our stream. So we send silence frames until the
+@@ -739,6 +873,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  	var rosterGeneration uint64
  	hasRosterGeneration := false
  	var videoWirePacket, videoWireFrame uint64
@@ -313,7 +424,7 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  
  	// Video send: a second WARP pipeline on our video SSRC, registered on the call so
  	// Call.SendVideoFrame can push encoded H.264 to the relay. Cleared when the loop exits.
-@@ -677,10 +900,16 @@
+@@ -784,10 +919,16 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  	if m := e.calls[callID]; m != nil {
  		vsender.active = m.localVideo
  		vsender.sendGated = m.videoGate
@@ -330,7 +441,7 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
  	defer func() {
  		appSender.close()
  		vsender.mu.Lock()
-@@ -697,17 +926,31 @@
+@@ -804,16 +945,30 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  	var audioReception rtp.RtcpReceptionStatsSet
  	var videoReception rtp.RtcpReceptionStatsSet
  	if groupMode.Load() {
@@ -342,6 +453,10 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 -		if current != nil && current.groupUpdate != nil {
 -			cloned := cloneGroupCallUpdate(*current.groupUpdate)
 -			update = &cloned
+-		}
+-		e.mu.Unlock()
+-		if update == nil || update.Relay == nil {
+-			return fmt.Errorf("meowcaller: group media started without an authoritative relay snapshot")
 +		waitUntil := time.Now().Add(groupRelaySnapshotWait)
 +		for {
 +			e.mu.Lock()
@@ -364,10 +479,16 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +			case <-time.After(50 * time.Millisecond):
 +			}
  		}
--		e.mu.Unlock()
--		if update == nil || update.Relay == nil {
--			return fmt.Errorf("meowcaller: group media started without an authoritative relay snapshot")
--		}
  		var relayTx [12]byte
  		if _, err := rand.Read(relayTx[:]); err != nil {
- 			return fmt.Errorf("generate group relay transaction ID: %w", err)
+--- a/relay_link_test.go
++++ b/relay_link_test.go
+@@ -6,7 +6,7 @@ import (
+ )
+ 
+ func TestRelayLinkDownDropsSendsAndFailsRecv(t *testing.T) {
+-	l := newRelayLink(nil)
++	l := newRelayLink(nil, nil)
+ 	if n, err := l.Send([]byte{1, 2, 3}); n != 0 || err != nil {
+ 		t.Fatalf("send on a down link = %d, %v; want 0, nil", n, err)
+ 	}

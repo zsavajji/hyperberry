@@ -89,6 +89,11 @@ func (s *Session) callsOn(cli *whatsmeow.Client) {
 			s.calls.offer(call)
 		}
 	})
+	mc.OnStaleOffer(func(e *events.CallOffer) {
+		if cli == s.client() {
+			s.calls.missedOffer(e)
+		}
+	})
 	// The offers meowcaller drops as already over: a call that rang while the engine was off.
 	cli.AddEventHandler(func(evt any) {
 		if e, ok := evt.(*events.CallOffer); ok && cli == s.client() {

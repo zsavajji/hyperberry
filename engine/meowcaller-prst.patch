@@ -8,7 +8,7 @@ bit/s it lets us send (rtp.BuildPrst writes the same packet; the engine never re
    census. The engine's video sink passes it to the UI's camera (calls_video.go).
 --- a/engine_media.go
 +++ b/engine_media.go
-@@ -1324,6 +1324,12 @@
+@@ -1350,6 +1350,12 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  			}
  			// wa-poc patch: which feedback does a real WhatsApp client send?
  			rtcpCensus.Add(plain)
@@ -23,7 +23,7 @@ bit/s it lets us send (rtp.BuildPrst writes the same packet; the engine never re
  				log.Info().Str("types", rtcpCensus.String()).Msg("peer rtcp census")
 --- a/rtp/rtcp_prst.go
 +++ b/rtp/rtcp_prst.go
-@@ -23,3 +23,86 @@
+@@ -23,3 +23,86 @@ func BuildPrst(senderSSRC, bps uint32) []byte {
  	binary.BigEndian.PutUint16(out[2:4], uint16(len(out)/4-1))
  	return out
  }
@@ -112,7 +112,7 @@ bit/s it lets us send (rtp.BuildPrst writes the same packet; the engine never re
 +}
 --- a/rtp/rtcp_prst_test.go
 +++ b/rtp/rtcp_prst_test.go
-@@ -19,3 +19,58 @@
+@@ -19,3 +19,58 @@ func TestBuildPrstMatchesAndroid(t *testing.T) {
  		t.Errorf("1 Mbit/s: % x", p)
  	}
  }
@@ -173,7 +173,7 @@ bit/s it lets us send (rtp.BuildPrst writes the same packet; the engine never re
 +}
 --- a/video.go
 +++ b/video.go
-@@ -32,6 +32,13 @@
+@@ -32,6 +32,13 @@ type VideoOrientationSink interface {
  	SetOrientation(orientation int)
  }
  

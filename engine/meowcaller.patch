@@ -1,122 +1,229 @@
---- a/mlow/fft.go
-+++ b/mlow/fft.go
-@@ -1,6 +1,9 @@
- package mlow
- 
--import "math"
-+import (
-+	"math"
-+	"sync"
-+)
- 
- // cpx is a single-precision complex value.
- //
-@@ -46,13 +49,11 @@
- 	}
- 	p := smallestFactor(n)
- 	if p == n {
-+		tw := twiddleTable(n, p, sign)
- 		for k := 0; k < n; k++ {
- 			var acc cpx
--			angK := sign * 2.0 * smplPI * float32(k) / float32(n)
- 			for j := 0; j < n; j++ {
--				ang := angK * float32(j)
--				w := cpx{re: float32(math.Cos(float64(ang))), im: float32(math.Sin(float64(ang)))}
--				acc = acc.add(x[j*stride].mul(w))
-+				acc = acc.add(x[j*stride].mul(tw[k*n+j]))
+Ours (not whatsapp-light's); applied by scripts/hypermeow-work.sh after meowcaller/*.patch.
+1. The first raw packets of each kind of RTCP feedback the peer sends are logged (rtcp_census.go).
+2. The peer gets a bandwidth allowance (PRST, rtcp_prst.go) and reports on its video with our camera off.
+3. RelayMediaChannel.BufferedAmount leaves out what is only in flight: upstream drops video past 15000
+   bytes, which a healthy 1 Mbit/s at 150 ms already has unacknowledged (hyperberry_congestion_test.go).
+The FFT and DCT tables that were here are upstream's since e56e5b7.
+--- a/engine_media.go
++++ b/engine_media.go
+@@ -1003,6 +1003,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 		ticker := time.NewTicker(1500 * time.Millisecond)
+ 		defer ticker.Stop()
+ 		var sent uint64
++		prstLogged := false
+ 		for {
+ 			select {
+ 			case <-ctx.Done():
+@@ -1035,8 +1036,10 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 					return
+ 				}
+ 				videoStats := txVideoPipe.SenderStats()
+-				if videoStats.PacketsSent > 0 {
+-					videoReports := videoReception.Reports(nowMs)
++				videoReports := videoReception.Reports(nowMs)
++				// hyperberry: with our camera off too, as Android reports on video it gets. Before,
++				// the peer's video was never reported on unless we sent ours.
++				if videoStats.PacketsSent > 0 || len(videoReports) > 0 {
+ 					_, err = sendMediaSrtcpReceptionReports(
+ 						videoRtcp,
+ 						videoStats,
+@@ -1052,6 +1055,20 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 						return
+ 					}
+ 				}
++				// hyperberry: while the peer's video comes, the allowance it may send at (WhatsApp's
++				// PRST, rtp.BuildPrst); without one, Android's video never rose above 320x212.
++				// ponytail: a fixed allowance; 7c.4 sets it from what arrives (loss, jitter).
++				if len(videoReports) > 0 && !groupMode.Load() && sent%3 == 0 {
++					if packet, prstErr := audioRtcp.prst(prstAllowance); prstErr == nil {
++						if _, err = ch.Send(packet); err != nil {
++							return
++						}
++						if !prstLogged {
++							prstLogged = true
++							log.Info().Uint32("bps", prstAllowance).Msg("sending the peer a bandwidth allowance (PRST)")
++						}
++					}
++				}
+ 				sent++
+ 				if sent == 1 {
+ 					log.Info().Msg("started periodic SRTCP sender reports")
+@@ -1298,6 +1315,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 				lastCensusLog = now
+ 				log.Info().Str("types", rtcpCensus.String()).Msg("peer rtcp census")
  			}
- 			out[k] = acc
- 		}
-@@ -63,18 +64,59 @@
- 	for q := 0; q < p; q++ {
- 		fftRec(x[q*stride:], stride*p, m, sign, sub[q*m:(q+1)*m])
- 	}
-+	tw := twiddleTable(n, p, sign)
- 	for k := 0; k < n; k++ {
- 		kmod := k % m
- 		var acc cpx
- 		for q := 0; q < p; q++ {
--			ang := sign * 2.0 * smplPI * float32(k) * float32(q) / float32(n)
--			tw := cpx{re: float32(math.Cos(float64(ang))), im: float32(math.Sin(float64(ang)))}
--			acc = acc.add(sub[q*m+kmod].mul(tw))
-+			acc = acc.add(sub[q*m+kmod].mul(tw[k*p+q]))
- 		}
- 		out[k] = acc
- 	}
++			for _, sample := range rtcpCensus.TakeSamples() { // hyperberry: the raw feedback
++				log.Info().Str("packet", sample).Msg("peer rtcp sample")
++			}
+ 			// wa-poc patch: log how the peer is receiving our video (loss, jitter, keyframe asks).
+ 			if rb, ok := rtp.FindReportBlock(plain, videoSelfSsrc); ok {
+ 				if now := time.Now(); now.Sub(lastTxFeedbackLog) > 10*time.Second {
+@@ -1894,6 +1914,20 @@ func shouldSendVideoPLI(lastSent map[uint32]time.Time, mediaSSRC uint32, now tim
+ 	return true
  }
  
-+// HyperBerry: fftRec's twiddles, computed once per length and direction with the very float32
-+// expressions it used to evaluate on every call, so the output is bit-identical. Recomputing
-+// them took 45 of the 77 s that encoding a minute of audio cost on the Q10 (2026-11-07), mostly
-+// math.Cos and math.Sin's float64 to uint64 conversion, which 32-bit ARM does in software. The
-+// encoder's lengths, 512 and 576, factor into 2s and 3s, so the tables are a few KB in all.
-+type twiddleKey struct {
-+	n    int
-+	sign float32
++// prstAllowance is the bandwidth allowance sent to the peer, in bit/s (hyperberry).
++const prstAllowance = 1_000_000
++
++// prst protects a bandwidth allowance (rtp.BuildPrst) from this sender's SSRC (hyperberry).
++func (s *mediaSrtcpSender) prst(bps uint32) ([]byte, error) {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	packet, err := srtp.ProtectSrtcp(&s.keys, s.ssrc, s.index, rtp.BuildPrst(s.ssrc, bps))
++	if err == nil {
++		s.index++
++	}
++	return packet, err
 +}
 +
-+var twiddles sync.Map // twiddleKey -> []cpx
+ func (s *mediaSrtcpSender) pictureLossIndication(mediaSSRC uint32) ([]byte, error) {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/41095d4e6ba4610e054e9ede3af1d5e88a83faee/wacore/src/voip/e2e_srtp.rs#L34-L70
+ 	s.mu.Lock()
+--- /dev/null
++++ b/relay/hyperberry_congestion_test.go
+@@ -0,0 +1,116 @@
++package relay
 +
-+// twiddleTable is [k*n+j] for a prime n (p == n), else [k*p+q].
-+func twiddleTable(n, p int, sign float32) []cpx {
-+	key := twiddleKey{n, sign}
-+	if t, ok := twiddles.Load(key); ok {
-+		return t.([]cpx)
-+	}
-+	w := func(ang float32) cpx {
-+		return cpx{re: float32(math.Cos(float64(ang))), im: float32(math.Sin(float64(ang)))}
-+	}
-+	var t []cpx
-+	if p == n {
-+		t = make([]cpx, n*n)
-+		for k := 0; k < n; k++ {
-+			angK := sign * 2.0 * smplPI * float32(k) / float32(n)
-+			for j := 0; j < n; j++ {
-+				t[k*n+j] = w(angK * float32(j))
-+			}
-+		}
-+	} else {
-+		t = make([]cpx, n*p)
-+		for k := 0; k < n; k++ {
-+			for q := 0; q < p; q++ {
-+				t[k*p+q] = w(sign * 2.0 * smplPI * float32(k) * float32(q) / float32(n))
-+			}
-+		}
-+	}
-+	twiddles.Store(key, t)
-+	return t
++import (
++	"net"
++	"testing"
++	"time"
++
++	"github.com/pion/logging"
++	"github.com/pion/sctp"
++)
++
++// delayedPipe is one end of an in-memory datagram link that delivers after delay, at bytesPerSec
++// at most (0 is no limit).
++type delayedPipe struct {
++	net.Conn
++	out         chan<- delayedPacket
++	in          <-chan delayedPacket
++	delay       time.Duration
++	bytesPerSec int
++	free        time.Time
++	done        chan struct{}
 +}
 +
- // cfft computes the complex FFT of a mixed-radix length into out. sign=-1 forward,
- // +1 inverse.
- func cfft(input, out []cpx, sign float32) {
---- a/mlow/lpc.go
-+++ b/mlow/lpc.go
-@@ -128,6 +128,10 @@
- 	csumsum  [SmplLPCOrder / 4][nfft4]float64
++type delayedPacket struct {
++	data []byte
++	at   time.Time
++}
++
++func (p *delayedPipe) Write(b []byte) (int, error) {
++	now := time.Now()
++	if p.free.Before(now) {
++		p.free = now
++	}
++	if p.bytesPerSec > 0 {
++		p.free = p.free.Add(time.Duration(len(b)) * time.Second / time.Duration(p.bytesPerSec))
++	}
++	select {
++	case p.out <- delayedPacket{append([]byte(nil), b...), p.free.Add(p.delay)}:
++	case <-p.done:
++		return 0, net.ErrClosed
++	}
++	return len(b), nil
++}
++
++func (p *delayedPipe) Read(b []byte) (int, error) {
++	select {
++	case pkt := <-p.in:
++		time.Sleep(time.Until(pkt.at))
++		return copy(b, pkt.data), nil
++	case <-p.done:
++		return 0, net.ErrClosed
++	}
++}
++
++func (p *delayedPipe) Close() error { return nil }
++
++// sendVideo sends 1 Mbit/s for 3 s over a 150 ms round trip and returns the largest counts of the
++// last second: pion's, and ours.
++func sendVideo(t *testing.T, bytesPerSec int) (raw, unsent uint64) {
++	ab, ba, done := make(chan delayedPacket, 4096), make(chan delayedPacket, 4096), make(chan struct{})
++	defer close(done)
++	a := &delayedPipe{out: ab, in: ba, delay: 75 * time.Millisecond, bytesPerSec: bytesPerSec, done: done}
++	b := &delayedPipe{out: ba, in: ab, delay: 75 * time.Millisecond, done: done}
++	lf := logging.NewDefaultLoggerFactory()
++	go func() {
++		if srv, err := sctp.Server(sctp.Config{NetConn: b, LoggerFactory: lf}); err == nil {
++			if s, err := srv.AcceptStream(); err == nil {
++				for buf := make([]byte, 1500); ; {
++					if _, err := s.Read(buf); err != nil {
++						return
++					}
++				}
++			}
++		}
++	}()
++	assoc, err := sctp.Client(sctp.Config{NetConn: a, LoggerFactory: lf})
++	if err != nil {
++		t.Fatal(err)
++	}
++	stream, err := assoc.OpenStream(0, sctp.PayloadTypeWebRTCBinary)
++	if err != nil {
++		t.Fatal(err)
++	}
++	applyMediaReliability(stream)
++	for i := 0; i < 300; i++ {
++		if _, err := stream.Write(make([]byte, 1250)); err != nil {
++			t.Fatal(err)
++		}
++		time.Sleep(10 * time.Millisecond)
++		if i > 200 {
++			n := stream.BufferedAmount()
++			raw, unsent = max(raw, n), max(unsent, unsentBytes(n, assoc.CWND()))
++		}
++	}
++	return raw, unsent
++}
++
++// The video sender drops frames past 15000 bytes (videoCongestionBufferedBytes).
++func TestHyperberryInFlightIsNotCongestion(t *testing.T) {
++	t.Run("healthy", func(t *testing.T) {
++		t.Parallel()
++		raw, unsent := sendVideo(t, 0)
++		t.Logf("pion %d, unsent %d", raw, unsent)
++		if unsent > 15000 {
++			t.Fatalf("a healthy link counts %d bytes unsent", unsent)
++		}
++	})
++	t.Run("320 kbit/s", func(t *testing.T) {
++		t.Parallel()
++		raw, unsent := sendVideo(t, 40_000)
++		t.Logf("pion %d, unsent %d", raw, unsent)
++		if unsent <= 15000 {
++			t.Fatalf("a link a third as fast counts only %d bytes unsent", unsent)
++		}
++	})
++}
+--- a/relay/relay.go
++++ b/relay/relay.go
+@@ -116,7 +116,19 @@ func (c *RelayMediaChannel) Send(data []byte) (int, error) {
+ // rate above the link's shows up here first.
+ func (c *RelayMediaChannel) BufferedAmount() uint64 {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/d3437534914af0dd56cfbb3148e2671389cdaaac/wacore/src/voip_control/transport.rs#L131-L133
+-	return c.dc.BufferedAmount()
++	return unsentBytes(c.dc.BufferedAmount(), c.assoc.CWND())
++}
++
++// unsentBytes is what is still waiting to go out (hyperberry): pion's count includes the bytes in
++// flight until they are acknowledged, 19 KB for a healthy 1 Mbit/s at 150 ms, which read as a
++// congested link and dropped video. SCTP keeps no more than cwnd in flight, and only holds bytes
++// back once that is full.
++// ponytail: under-counts when the receiver's window is the limit; subtract min(cwnd, rwnd) if a relay ever has a small one.
++func unsentBytes(buffered uint64, cwnd uint32) uint64 {
++	if buffered <= uint64(cwnd) {
++		return 0
++	}
++	return buffered - uint64(cwnd)
  }
  
-+// HyperBerry: the tables are constants, built once instead of on every frame (2.3 of the 77 s
-+// a minute of audio cost to encode on the Q10). bruteDct only reads them.
-+var dctTab = buildDctTables()
-+
- func buildDctTables() dctTables {
- 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/674e85164b35ca19115dfebcf605708d15951ee7/wacore/src/voip/mlow/smpl_lpc.rs#L115-L143
- 	twoPi := 2.0 * smplPIF64
-@@ -271,9 +275,8 @@
- 		f2d[i] = float64(f2[i])
- 	}
- 
--	tables := buildDctTables()
- 	var r [SmplLPCOrder + 1]float64
--	bruteDct(&tables, f2d, SmplLPCOrder, r[:])
-+	bruteDct(&dctTab, f2d, SmplLPCOrder, r[:])
- 
- 	var rc [SmplLPCOrder]float32
- 	ac2rcDbl(r[:], SmplLPCOrder, smplLPCReg, rc[:])
---- a/rtp/rtcp_census.go	2026-11-08 17:20:20
-+++ b/rtp/rtcp_census.go	2026-11-08 17:20:53
-@@ -2,6 +2,7 @@
+ // Recv reads one DataChannel message into buf, returning its length.
+--- a/rtp/rtcp_census.go
++++ b/rtp/rtcp_census.go
+@@ -2,6 +2,7 @@ package rtp
  
  import (
  	"encoding/binary"
@@ -124,7 +231,7 @@
  	"fmt"
  	"sort"
  	"strings"
-@@ -14,8 +15,30 @@
+@@ -14,6 +15,28 @@ type RtcpCensus struct {
  	counts      map[string]int
  	NackedSeqs  int // sequence numbers asked for retransmission
  	nackSamples []string
@@ -132,8 +239,8 @@
 +	// bandwidth estimate, the compact 208, report blocks), to learn what to send back.
 +	kept   map[string]int
 +	unread []string
- }
- 
++}
++
 +// sampleKinds are the packets kept whole: their contents aren't known yet.
 +func sampleKind(name string, rc uint8) bool {
 +	switch name {
@@ -150,12 +257,10 @@
 +	s := c.unread
 +	c.unread = nil
 +	return s
-+}
-+
+ }
+ 
  func rtcpName(pt, fmtv uint8) string {
- 	switch pt {
- 	case 200:
-@@ -69,6 +92,13 @@
+@@ -69,6 +92,13 @@ func (c *RtcpCensus) Add(compound []byte) {
  		}
  		name := rtcpName(pt, fmtv)
  		c.counts[name]++
@@ -169,9 +274,9 @@
  		if pt == 205 && fmtv == 1 && length >= 16 {
  			// Generic NACK FCI: PID (16) + BLP (16) bitmask of the following 16.
  			for fci := compound[off+12 : off+length]; len(fci) >= 4; fci = fci[4:] {
---- a/rtp/rtcp_census_test.go	2026-11-08 17:20:20
-+++ b/rtp/rtcp_census_test.go	2026-11-08 17:21:03
-@@ -22,3 +22,20 @@
+--- a/rtp/rtcp_census_test.go
++++ b/rtp/rtcp_census_test.go
+@@ -22,3 +22,20 @@ func TestRtcpCensusCountsNack(t *testing.T) {
  		t.Fatalf("census: %s nacked=%d", s, c.NackedSeqs)
  	}
  }
@@ -192,8 +297,8 @@
 +		t.Fatalf("taken twice: %q", more)
 +	}
 +}
---- a/rtp/rtcp_prst.go	1970-01-01 01:00:00
-+++ b/rtp/rtcp_prst.go	2026-11-08 17:39:42
+--- /dev/null
++++ b/rtp/rtcp_prst.go
 @@ -0,0 +1,25 @@
 +package rtp
 +
@@ -220,8 +325,8 @@
 +	binary.BigEndian.PutUint16(out[2:4], uint16(len(out)/4-1))
 +	return out
 +}
---- a/rtp/rtcp_prst_test.go	1970-01-01 01:00:00
-+++ b/rtp/rtcp_prst_test.go	2026-11-08 17:39:42
+--- /dev/null
++++ b/rtp/rtcp_prst_test.go
 @@ -0,0 +1,21 @@
 +package rtp
 +
@@ -244,78 +349,3 @@
 +		t.Errorf("1 Mbit/s: % x", p)
 +	}
 +}
---- a/engine_media.go	2026-11-08 17:20:20
-+++ b/engine_media.go	2026-11-08 17:39:42
-@@ -984,6 +984,7 @@
- 		ticker := time.NewTicker(1500 * time.Millisecond)
- 		defer ticker.Stop()
- 		var sent uint64
-+		prstLogged := false
- 		for {
- 			select {
- 			case <-ctx.Done():
-@@ -1016,8 +1017,10 @@
- 					return
- 				}
- 				videoStats := txVideoPipe.SenderStats()
--				if videoStats.PacketsSent > 0 {
--					videoReports := videoReception.Reports(nowMs)
-+				videoReports := videoReception.Reports(nowMs)
-+				// hyperberry: with our camera off too, as Android reports on video it gets. Before,
-+				// the peer's video was never reported on unless we sent ours.
-+				if videoStats.PacketsSent > 0 || len(videoReports) > 0 {
- 					_, err = sendMediaSrtcpReceptionReports(
- 						videoRtcp,
- 						videoStats,
-@@ -1031,6 +1034,20 @@
- 					)
- 					if err != nil {
- 						return
-+					}
-+				}
-+				// hyperberry: while the peer's video comes, the allowance it may send at (WhatsApp's
-+				// PRST, rtp.BuildPrst); without one, Android's video never rose above 320x212.
-+				// ponytail: a fixed allowance; 7c.4 sets it from what arrives (loss, jitter).
-+				if len(videoReports) > 0 && !groupMode.Load() && sent%3 == 0 {
-+					if packet, prstErr := audioRtcp.prst(prstAllowance); prstErr == nil {
-+						if _, err = ch.Send(packet); err != nil {
-+							return
-+						}
-+						if !prstLogged {
-+							prstLogged = true
-+							log.Info().Uint32("bps", prstAllowance).Msg("sending the peer a bandwidth allowance (PRST)")
-+						}
- 					}
- 				}
- 				sent++
-@@ -1271,6 +1288,9 @@
- 			if now := time.Now(); now.Sub(lastCensusLog) > 10*time.Second {
- 				lastCensusLog = now
- 				log.Info().Str("types", rtcpCensus.String()).Msg("peer rtcp census")
-+			}
-+			for _, sample := range rtcpCensus.TakeSamples() { // hyperberry: the raw feedback
-+				log.Info().Str("packet", sample).Msg("peer rtcp sample")
- 			}
- 			// wa-poc patch: log how the peer is receiving our video (loss, jitter, keyframe asks).
- 			if rb, ok := rtp.FindReportBlock(plain, videoSelfSsrc); ok {
-@@ -1849,6 +1869,20 @@
- 	}
- 	lastSent[mediaSSRC] = now
- 	return true
-+}
-+
-+// prstAllowance is the bandwidth allowance sent to the peer, in bit/s (hyperberry).
-+const prstAllowance = 1_000_000
-+
-+// prst protects a bandwidth allowance (rtp.BuildPrst) from this sender's SSRC (hyperberry).
-+func (s *mediaSrtcpSender) prst(bps uint32) ([]byte, error) {
-+	s.mu.Lock()
-+	defer s.mu.Unlock()
-+	packet, err := srtp.ProtectSrtcp(&s.keys, s.ssrc, s.index, rtp.BuildPrst(s.ssrc, bps))
-+	if err == nil {
-+		s.index++
-+	}
-+	return packet, err
- }
- 
- func (s *mediaSrtcpSender) pictureLossIndication(mediaSSRC uint32) ([]byte, error) {

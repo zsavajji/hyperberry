@@ -1,55 +1,13 @@
-RTP: the inbound video reorder buffer (patch 2), RTCP feedback and census (3, 4), tolerant extension parsing (7).
+RTP: RTCP feedback and census (3, 4), tolerant extension parsing (7).
 From whatsapp-light's patched meowcaller (github.com/vbbot/whatsapp-light, by Vasu Bhatia, its
 meowcaller/ at commit d185e2c; notes in its meowcaller/PATCHES-wa-poc.md), against upstream meowcaller
 c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, beside this patch
 (from whatsapp-light's commit c5be1e6). Applied in order by scripts/hypermeow-work.sh.
+Rebased onto upstream 59cb690 (2026-12-08): the reorder buffer (2) is gone:
+upstream has its own (rtp/h264_reorder.go), whose wait goes from 100 to 200 ms in 05.
 
---- a/rtp/rtp.go	2026-11-07 21:51:36
-+++ b/rtp/rtp.go	2026-11-07 21:51:36
-@@ -230,7 +230,7 @@
- 		return nil, false
- 	}
- 	parsed := &VideoRtpExtension{}
--	var hasFrameInfo, hasShortOffset bool
-+	var hasFrameInfo bool
- 	for offset := 0; offset < len(ext); {
- 		header := ext[offset]
- 		offset++
-@@ -238,8 +238,12 @@
- 			continue
- 		}
- 		id := header >> 4
-+		// wa-poc patch: ID 15 ends the list (RFC 8285 §4.2) rather than spoiling it.
-+		if id == 15 {
-+			break
-+		}
- 		length := int(header&0x0f) + 1
--		if id == 15 || offset+length > len(ext) {
-+		if offset+length > len(ext) {
- 			return nil, false
- 		}
- 		value := ext[offset : offset+length]
-@@ -265,7 +269,6 @@
- 				return nil, false
- 			}
- 			parsed.ShortOffset = int16(binary.BigEndian.Uint16(value))
--			hasShortOffset = true
- 		case 9:
- 			if length != 2 {
- 				return nil, false
-@@ -273,7 +276,9 @@
- 			parsed.TransportSequence = binary.BigEndian.Uint16(value)
- 		}
- 	}
--	if !hasFrameInfo || !hasShortOffset {
-+	// wa-poc patch: the frame info (with the orientation) is enough; group call packets may
-+	// leave out the short offset.
-+	if !hasFrameInfo {
- 		return nil, false
- 	}
- 	return parsed, true
---- a/rtp/reorder.go	1970-01-01 01:00:00
-+++ b/rtp/reorder.go	2026-11-07 21:51:36
+--- /dev/null
++++ b/rtp/reorder.go
 @@ -0,0 +1,98 @@
 +package rtp
 +
@@ -149,8 +107,8 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +		b.next++
 +	}
 +}
---- a/rtp/reorder_test.go	1970-01-01 01:00:00
-+++ b/rtp/reorder_test.go	2026-11-07 21:51:36
+--- /dev/null
++++ b/rtp/reorder_test.go
 @@ -0,0 +1,46 @@
 +package rtp
 +
@@ -198,8 +156,8 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +		t.Fatalf("late packet should be dropped")
 +	}
 +}
---- a/rtp/rtcp_census.go	1970-01-01 01:00:00
-+++ b/rtp/rtcp_census.go	2026-11-07 21:51:36
+--- /dev/null
++++ b/rtp/rtcp_census.go
 @@ -0,0 +1,106 @@
 +package rtp
 +
@@ -307,8 +265,8 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +	}
 +	return strings.Join(parts, " ")
 +}
---- a/rtp/rtcp_census_test.go	1970-01-01 01:00:00
-+++ b/rtp/rtcp_census_test.go	2026-11-07 21:51:36
+--- /dev/null
++++ b/rtp/rtcp_census_test.go
 @@ -0,0 +1,24 @@
 +package rtp
 +
@@ -334,8 +292,8 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +		t.Fatalf("census: %s nacked=%d", s, c.NackedSeqs)
 +	}
 +}
---- a/rtp/rtcp_feedback.go	1970-01-01 01:00:00
-+++ b/rtp/rtcp_feedback.go	2026-11-07 21:51:36
+--- /dev/null
++++ b/rtp/rtcp_feedback.go
 @@ -0,0 +1,51 @@
 +package rtp
 +
@@ -388,8 +346,8 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +	}
 +	return RtcpReportBlock{}, false
 +}
---- a/rtp/rtcp_feedback_test.go	1970-01-01 01:00:00
-+++ b/rtp/rtcp_feedback_test.go	2026-11-07 21:51:36
+--- /dev/null
++++ b/rtp/rtcp_feedback_test.go
 @@ -0,0 +1,26 @@
 +package rtp
 +
@@ -417,3 +375,47 @@ c48c3e2. MIT licence, Copyright (c) 2026 Vasu Bhatia: LICENSE-whatsapp-light, be
 +		t.Fatal("unexpected match")
 +	}
 +}
+--- a/rtp/rtp.go
++++ b/rtp/rtp.go
+@@ -230,7 +230,7 @@ func ParseWhatsappVideoExtension(data []byte) (*VideoRtpExtension, bool) {
+ 		return nil, false
+ 	}
+ 	parsed := &VideoRtpExtension{}
+-	var hasFrameInfo, hasShortOffset bool
++	var hasFrameInfo bool
+ 	for offset := 0; offset < len(ext); {
+ 		header := ext[offset]
+ 		offset++
+@@ -238,8 +238,12 @@ func ParseWhatsappVideoExtension(data []byte) (*VideoRtpExtension, bool) {
+ 			continue
+ 		}
+ 		id := header >> 4
++		// wa-poc patch: ID 15 ends the list (RFC 8285 §4.2) rather than spoiling it.
++		if id == 15 {
++			break
++		}
+ 		length := int(header&0x0f) + 1
+-		if id == 15 || offset+length > len(ext) {
++		if offset+length > len(ext) {
+ 			return nil, false
+ 		}
+ 		value := ext[offset : offset+length]
+@@ -265,7 +269,6 @@ func ParseWhatsappVideoExtension(data []byte) (*VideoRtpExtension, bool) {
+ 				return nil, false
+ 			}
+ 			parsed.ShortOffset = int16(binary.BigEndian.Uint16(value))
+-			hasShortOffset = true
+ 		case 9:
+ 			if length != 2 {
+ 				return nil, false
+@@ -273,7 +276,9 @@ func ParseWhatsappVideoExtension(data []byte) (*VideoRtpExtension, bool) {
+ 			parsed.TransportSequence = binary.BigEndian.Uint16(value)
+ 		}
+ 	}
+-	if !hasFrameInfo || !hasShortOffset {
++	// wa-poc patch: the frame info (with the orientation) is enough; group call packets may
++	// leave out the short offset.
++	if !hasFrameInfo {
+ 		return nil, false
+ 	}
+ 	return parsed, true

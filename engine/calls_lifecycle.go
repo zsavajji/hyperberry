@@ -145,6 +145,12 @@ func (c *Calls) endedOffer(e *events.CallOffer) {
 	if strings.Contains(reason, "elsewhere") {
 		return
 	}
+	c.missedOffer(e)
+}
+
+// missedOffer writes the missed call of an offer nobody can answer any more: one that is over
+// (endedOffer), or one meowcaller doesn't ring because it waited 30 s or more for us to connect.
+func (c *Calls) missedOffer(e *events.CallOffer) {
 	peer := e.CallCreator
 	if peer.IsEmpty() {
 		peer = e.From
@@ -220,8 +226,8 @@ func (c *Calls) phase(cs *callState, p meowcaller.CallPhase) {
 	c.srv.Emit("call", cs.body(""))
 }
 
-// groupReconnectLimit: meowcaller hangs up a 1:1 call whose media isn't back within 30 s (its last
-// try may run 4 s past) but leaves a group call open and silent.
+// groupReconnectLimit: meowcaller ends a call whose media isn't back within 30 s (its last try may
+// run 4 s past), group calls too since 59cb690; this is what is left if it doesn't.
 var groupReconnectLimit = 35 * time.Second
 
 // giveUp ends a group call still reconnecting from the loss at at.

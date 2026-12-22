@@ -7,8 +7,8 @@ replace golang.org/x/sys => github.com/XIAZY/go-sys-qnx v0.0.0-20261016215730-63
 require (
 	github.com/coder/websocket v1.8.15
 	github.com/mattn/go-sqlite3 v1.14.52
-	github.com/polymorfa/hypermeow v0.0.0-20261204202936-441faed86d3a
-	github.com/purpshell/meowcaller v0.0.0-20260906234207-c48c3e2a243c
+	github.com/polymorfa/hypermeow v0.0.0-20261221141218-16af0ec7cff6
+	github.com/purpshell/meowcaller v0.0.0-20261208073839-59cb69003f2b
 	github.com/rs/zerolog v1.35.1
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261027005312-1da6254a58cf
 	google.golang.org/protobuf v1.36.12
@@ -16,6 +16,7 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
+	github.com/cloudflare/circl v1.6.5 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
 	github.com/mattn/go-colorable v0.1.14 // indirect
