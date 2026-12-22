@@ -7,6 +7,19 @@ Page {
     property variant groupPage
     // The filter field is over the list: the letter shortcuts are off meanwhile, or they would eat the letters typed into it.
     property bool searching: false
+    // A search just ended: the list goes back to its top. The rows returning keep the shown one in place (Moves.h), which left the list
+    // wherever the found chat is. They return after closeSearch, from the reader's thread, hence the revision; with a chat over the page, the
+    // list stays on top for each change (a message sent moves its chat up) until the page is back.
+    property bool toTop: false
+    // Whether the field has text, set from textChanging: its text property may lag until it is committed.
+    property bool filtered: false
+    property int revision: chats.revision
+    onRevisionChanged: {
+        if (toTop) {
+            scrollToTop()
+            toTop = nav.top != page
+        }
+    }
     attachedObjects: [
         ComponentDefinition {
             id: chatDef
@@ -73,7 +86,7 @@ Page {
                 type: SystemShortcuts.JumpToTop
                 enabled: !page.searching
             }
-            onTriggered: list.scrollToPosition(ScrollPosition.Beginning, ScrollAnimation.None)
+            onTriggered: page.scrollToTop()
         },
         ActionItem {
             title: qsTr("Bottom")
@@ -110,7 +123,14 @@ Page {
         if (screenWidth >= 1440 && !searching) list.requestFocus()
     }
     function uncovered() {
+        if (toTop) {
+            toTop = false
+            scrollToTop()
+        }
         refocus()
+    }
+    function scrollToTop() {
+        list.scrollToPosition(ScrollPosition.Beginning, ScrollAnimation.None)
     }
     function openChat(chat) {
         var chatPage = chatDef.createObject()
@@ -130,8 +150,10 @@ Page {
         }
     }
     function closeSearch() {
+        toTop = filtered
         search.text = ""
         chats.setFilter("")
+        filtered = false
         searching = false
     }
     function newChat() {
@@ -202,7 +224,10 @@ Page {
                     input.onSubmitted: {
                         if (screenWidth >= 1440) list.requestFocus()
                     }
-                    onTextChanging: chats.setFilter(text)
+                    onTextChanging: {
+                        page.filtered = text.trim() != ""
+                        chats.setFilter(text)
+                    }
                     keyListeners: KeyListener {
                         onKeyPressed: {
                             if (event.key == 27) {
