@@ -6,15 +6,19 @@
 #include <QStringList>
 
 #include <fcntl.h>
+#include <sys/utsname.h>
+#include <string.h>
 #include <unistd.h>
 
 static const char *kResultFile = "/accounts/1000/shared/documents/hyperberry-memory-patch.txt";
-static const char *kAddonStart = "/var/addons/headless-mem/init/start.sh";
+static const char *kMemoryStart = "/var/addons/headless-mem/init/start.sh";
+static const char *kCameraStart = "/var/addons/camera-log/init/start.sh";
 static const char *kMarker = "Installation completed successfully.";
 
 MemoryPatch::MemoryPatch(QObject *parent)
-    : QObject(parent), m_installed(QFile::exists(kAddonStart)), m_busy(false)
+    : QObject(parent), m_memoryAsked(false), m_asked(0), m_busy(false)
 {
+    look();
     // AutoRoot v4 ships __root (setuid and setgid root); older setups have only u_root.
     if (QFile::exists("/base/bin/__root"))
         m_helper = "/base/bin/__root";
@@ -30,6 +34,16 @@ MemoryPatch::MemoryPatch(QObject *parent)
             this, SLOT(processError(QProcess::ProcessError)));
 }
 
+void MemoryPatch::look()
+{
+    // "MSM8960_V3.2.1.1_N_CLASSICROW_Rev:11", the Passport "MSM8974AA_…": camera-log knows the camera libraries of both, the only two in
+    // the system image. The first Z10 has no Qualcomm chip.
+    utsname u;
+    const bool known = uname(&u) >= 0 && strncmp(u.machine, "MSM", 3) == 0;
+    m_installed = QFile::exists(kMemoryStart);
+    m_cameraOffered = known && !QFile::exists(kCameraStart);
+}
+
 void MemoryPatch::fail(const QString &headline)
 {
     m_headline = headline;
@@ -37,7 +51,7 @@ void MemoryPatch::fail(const QString &headline)
     emit finished(false);
 }
 
-void MemoryPatch::install()
+void MemoryPatch::install(bool memory, bool camera)
 {
     if (m_busy)
         return;
@@ -46,19 +60,28 @@ void MemoryPatch::install()
         return;
     }
     // The bar's app/native/ is the folder the app runs from.
-    const QString zip = QDir::currentPath() + "/app/native/headless-mem.zip";
-    if (!QFile::exists(zip)) {
-        fail(tr("The memory addon (headless-mem.zip) is missing from this app."));
-        return;
+    QString commands = "L=/var/log/installer.log; ";
+    m_asked = 0;
+    m_memoryAsked = memory;
+    for (int i = 0; i < 2; ++i) {
+        if (!(i == 0 ? memory : camera))
+            continue;
+        const QString zip = i == 0 ? "headless-mem.zip" : "camera-log.zip";
+        if (!QFile::exists(QDir::currentPath() + "/app/native/" + zip)) {
+            fail(tr("The addon %1 is missing from this app.").arg(zip));
+            return;
+        }
+        m_asked++;
+        /* The installer returns before start.sh has done its work: wait for its new line in the log, at most 20 s.
+         * The navigator keeps the 30 MB limit until every process of the app has ended, this UI included,
+         * so the engine is not ended here; closeAll() ends both. */
+        commands += QString("n0=$(grep -c %1 $L 2>/dev/null); "
+                            "/var/rootdata/installer \"$HB_NATIVE/%2\" </dev/null; "
+                            "i=0; while [ $i -lt 20 ] && [ \"$(grep -c %1 $L 2>/dev/null)\" = \"${n0:-0}\" ]; do sleep 1; i=$((i+1)); done; "
+                            "grep %1 $L 2>/dev/null; ").arg(i == 0 ? "HMEM" : "CAMLOG", zip);
     }
-    /* The installer returns before start.sh has patched authman: wait for a new [HMEM] line, at most 20 s.
-     * The navigator keeps the 30 MB limit until every process of the app has ended, this UI included,
-     * so the engine is not ended here; closeAll() ends both. */
-    runRoot("L=/var/log/installer.log; n0=$(grep -c HMEM $L 2>/dev/null); "
-            "/var/rootdata/installer \"$HB_ZIP\" </dev/null; "
-            "i=0; while [ $i -lt 20 ] && [ \"$(grep -c HMEM $L 2>/dev/null)\" = \"${n0:-0}\" ]; do sleep 1; i=$((i+1)); done; "
-            "grep HMEM $L 2>/dev/null; true",
-            zip);
+    if (m_asked > 0)
+        runRoot(commands + "true");
 }
 
 /* Once no process of the app is left, the next launch reads the patched limit. The 1 s lets this call
@@ -67,10 +90,11 @@ void MemoryPatch::closeAll()
 {
     if (m_busy || m_helper.isEmpty())
         return;
-    runRoot("sleep 1; slay -f hyperberryd 2>/dev/null; slay -f hyperberry 2>/dev/null; true", QString());
+    m_asked = 0;
+    runRoot("sleep 1; slay -f hyperberryd 2>/dev/null; slay -f hyperberry 2>/dev/null; true");
 }
 
-void MemoryPatch::runRoot(const QString &commands, const QString &zip)
+void MemoryPatch::runRoot(const QString &commands)
 {
     const QString patcher = QDir::currentPath() + "/app/native/hb-install-patcher";
     if (!QFile::exists(patcher)) {
@@ -79,11 +103,11 @@ void MemoryPatch::runRoot(const QString &commands, const QString &zip)
     }
 
     /* The app's environment (relative LD_LIBRARY_PATH, sandbox HOME and TMPDIR) must not leak into the
-     * root shell. The zip path and the commands travel only in variables, so no quoting is needed. */
+     * root shell. The folder and the commands travel only in variables, so no quoting is needed. */
     QProcessEnvironment env;
     env.insert("PATH", "/proc/boot:/bin:/usr/bin:/sbin:/usr/sbin:/base/bin");
     env.insert("HOME", "/root");
-    env.insert("HB_ZIP", zip);
+    env.insert("HB_NATIVE", QDir::currentPath() + "/app/native");
     env.insert("HB_CMD", commands);
     /* The system ends every process carrying the app's id when it exits, and children inherit it, so
      * hb-install-patcher gives the commands a new id and session; their output goes to a file. */
@@ -132,7 +156,7 @@ void MemoryPatch::processFinished(int exitCode, QProcess::ExitStatus status)
     /* The helper always exits 0, so only the output tells success from failure. */
     const QByteArray data = m_process.readAll();
     const QString text = QString::fromUtf8(data);
-    const bool ok = text.contains(kMarker);
+    const bool ok = m_asked > 0 && text.count(kMarker) >= m_asked;
 
     // Readable in Documents (needs access_shared).
     QFile file(kResultFile);
@@ -142,12 +166,14 @@ void MemoryPatch::processFinished(int exitCode, QProcess::ExitStatus status)
 
     if (text.trimmed().isEmpty())
         m_headline = tr("The root helper gave no output. Is root enabled in AutoRoot (/var/rootdata/use.root)?");
+    else if (ok && !m_memoryAsked)
+        m_headline = tr("Installed. The camera patch is on, and comes back on each time the phone starts.");
     else if (ok)
         m_headline = tr("Installed. HyperBerry has to close once to use the new memory limit: open it again afterwards.");
     else
         m_headline = tr("The install did not finish. The output is in Documents, hyperberry-memory-patch.txt.");
 
-    m_installed = QFile::exists(kAddonStart);
+    look();
     m_busy = false;
     emit changed();
     emit finished(ok);

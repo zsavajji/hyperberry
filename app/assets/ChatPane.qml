@@ -72,6 +72,16 @@ NavigationPane {
     ]
 
     // Called from each pane's own onTopChanged.
+    // Every video call we place goes through here. Ahead of the first one the camera patch is offered, once (main.qml), and the call follows.
+    signal patchOffer(string jid)
+    function videoCall(jid) {
+        if (!inHub && memPatch.cameraOffered && memPatch.rootAvailable && !memPatch.busy && !settings.cameraPatchAsked) {
+            settings.cameraPatchAsked = true
+            nav.patchOffer(jid)
+        } else {
+            engine.request("call.start", {"chat": jid, "video": true})
+        }
+    }
     function topMoved() {
         nav.visibleTop = null
         topSettled.stop()

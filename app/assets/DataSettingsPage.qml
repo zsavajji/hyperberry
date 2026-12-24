@@ -241,6 +241,8 @@ Page {
                     title: qsTr("Background memory")
                 }
                 Container {
+                    id: patches
+                    property bool wantMemory: engine.link.memMB < 128 && !memPatch.installed
                     visible: engine.link.memMB > 0
                     topPadding: zoom * ui.du(2)
                     leftPadding: zoom * ui.du(2)
@@ -251,12 +253,12 @@ Page {
                         text: qsTr("HyperBerry's background service has %1 MB").arg(engine.link.memMB)
                     }
                     Button {
-                        visible: engine.link.memMB < 128 && !memPatch.installed
+                        visible: patches.wantMemory || memPatch.cameraOffered
                         topMargin: zoom * ui.du(1)
                         horizontalAlignment: HorizontalAlignment.Fill
                         enabled: !memPatch.busy
-                        text: qsTr("Install the memory patch")
-                        onClicked: nav.askMemory()
+                        text: !memPatch.cameraOffered ? qsTr("Install the memory patch") : patches.wantMemory ? qsTr("Install the memory and camera patches") : qsTr("Install the camera patch")
+                        onClicked: nav.askPatches(patches.wantMemory, memPatch.cameraOffered)
                     }
                     Label {
                         visible: engine.link.memMB < 128 && memPatch.installed

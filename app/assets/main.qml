@@ -86,35 +86,41 @@ TabbedPane {
         SystemToast {
             id: inviteFailed
         },
-        // The headless-mem addon (MemoryPatch.cpp) is offered only in Settings > Data and storage; nothing needs it today, it is room for when the
-        // engine runs out of the stock 30 MB. This dialog explains it before the root install.
+        // The root addons (MemoryPatch.cpp) are offered in Settings > Data and storage, the camera one also ahead of the first video call: room for when the engine runs out of the stock
+        // 30 MB, and less work for the processor in a video call. This dialog explains the ones asked for before the root install.
         SystemDialog {
             id: memDialog
-            title: qsTr("More memory for HyperBerry")
-            body: qsTr("BlackBerry 10 gives an app's background service at most 30 MB of memory. HyperBerry's service, which keeps your chats in sync and brings your notifications, works within it, with little room to spare.\n\nThis patch raises that limit to 128 MB. Each time the phone starts, a few minutes in, it changes that one number in the system's memory. No system file is changed, and it only affects apps that ask for the largest background size. Only the patch runs as root.\n\nAfter the install, HyperBerry closes once: open it again.")
+            title: nav.patchTitle
+            body: !nav.patchCamera ? qsTr("BlackBerry 10 gives an app's background service at most 30 MB of memory. HyperBerry's service, which keeps your chats in sync and brings your notifications, works within it, with little room to spare.\n\nThis patch raises that limit to 128 MB. Each time the phone starts, a few minutes in, it changes that one number in the system's memory. No system file is changed, and it only affects apps that ask for the largest background size. Only the patch runs as root.\n\nAfter the install, HyperBerry closes once: open it again.") :
+                  nav.patchMemory ? qsTr("HyperBerry can install two patches. Each time the phone starts, each of them changes one number in the system's memory. No system file is changed, and only the patches run as root.\n\nMemory: an app's background service gets at most 30 MB. The patch raises that to 128 MB for apps that ask for the largest size.\n\nCamera: in a video call the camera service spends processor time on encrypting its own debug messages. The patch switches them off. Your calls stay encrypted as before.\n\nAfter the install, HyperBerry closes once: open it again.") :
+                  qsTr("In a video call, BlackBerry 10's camera service encrypts its own debug messages for every picture. That takes processor time away from the call, and nobody reads them.\n\nThis patch switches those messages off. Each time the phone starts, it changes that one setting in the system's memory. No system file is changed, your calls stay encrypted as before, and every app that uses the camera gains from it. Only the patch runs as root.") + (nav.patchCall ? "\n\n" + qsTr("Your call starts right after.") : "")
             confirmButton.label: qsTr("Install")
-            cancelButton.label: qsTr("Cancel")
+            cancelButton.label: nav.patchCall ? qsTr("Not now") : qsTr("Cancel")
             onFinished: {
-                if (value == SystemUiResult.ConfirmButtonSelection) {
-                    // Nothing else shows while the root shell works (about 5 s, up to 25).
-                    memToast.body = qsTr("Installing the memory addon…")
+                if (value == SystemUiResult.CancelButtonSelection) {
+                    nav.placePatchCall()
+                } else if (value != SystemUiResult.ConfirmButtonSelection) {
+                    nav.patchCall = "" // gone without an answer: no call nobody expects
+                } else {
+                    // Nothing else shows while the root shell works (about 5 s an addon, up to 25).
+                    memToast.body = qsTr("Installing…")
                     memToast.show()
-                    memPatch.install()
+                    memPatch.install(nav.patchMemory, nav.patchCamera)
                 }
             }
         },
         // Without root the addon can't be installed: say so. memPatch.headline holds the words from the start.
         SystemDialog {
             id: rootDialog
-            title: qsTr("More memory for HyperBerry")
+            title: nav.patchTitle
             body: memPatch.headline
             cancelButton.label: ""
         },
-        // After a successful install: the navigator keeps the 30 MB limit until no process of the app is left,
+        // After an install of the memory addon: the navigator keeps the 30 MB limit until no process of the app is left,
         // so HyperBerry closes once (MemoryPatch::closeAll). One button.
         SystemDialog {
             id: closeDialog
-            title: qsTr("More memory for HyperBerry")
+            title: nav.patchTitle
             body: memPatch.headline
             confirmButton.label: qsTr("Close HyperBerry")
             cancelButton.label: ""
@@ -215,7 +221,26 @@ TabbedPane {
                 }
             }
 
-            function askMemory() {
+            // What the patch dialogs are about: the addons asked for in Settings.
+            property bool patchMemory: false
+            property bool patchCamera: false
+            property string patchTitle: !patchCamera ? qsTr("More memory for HyperBerry") : patchMemory ? qsTr("Patches for HyperBerry") : qsTr("Lighter video calls")
+            // Who the video call that waits for the dialog, or the install, goes to; "" for none.
+            property string patchCall: ""
+            onPatchOffer: {
+                patchCall = jid
+                askPatches(false, true)
+            }
+            function placePatchCall() {
+                var jid = patchCall
+                patchCall = ""
+                if (jid) {
+                    videoCall(jid)
+                }
+            }
+            function askPatches(memory, camera) {
+                patchMemory = memory
+                patchCamera = camera
                 if (memPatch.rootAvailable) {
                     memDialog.show()
                 } else {
@@ -224,12 +249,13 @@ TabbedPane {
             }
 
             function memFinished(ok) {
-                if (ok) {
+                if (ok && patchMemory) {
                     closeDialog.show()
                     return
                 }
                 memToast.body = memPatch.headline
                 memToast.show()
+                placePatchCall()
             }
 
             property string failedCmd: engine.failure.cmd || ""

@@ -2395,12 +2395,52 @@ Setelah pemasangan, HyperBerry menutup sekali: buka lagi.</translation>
         <translation>Pasang</translation>
     </message>
     <message>
-        <source>Installing the memory addon…</source>
-        <translation>Memasang addon memori…</translation>
+        <source>Installing…</source>
+        <translation>Memasang…</translation>
     </message>
     <message>
         <source>Close HyperBerry</source>
         <translation>Tutup HyperBerry</translation>
+    </message>
+    <message>
+        <source>Patches for HyperBerry</source>
+        <translation>Patch untuk HyperBerry</translation>
+    </message>
+    <message>
+        <source>Lighter video calls</source>
+        <translation>Panggilan video lebih ringan</translation>
+    </message>
+    <message>
+        <source>In a video call, BlackBerry 10&apos;s camera service encrypts its own debug messages for every picture. That takes processor time away from the call, and nobody reads them.
+
+This patch switches those messages off. Each time the phone starts, it changes that one setting in the system&apos;s memory. No system file is changed, your calls stay encrypted as before, and every app that uses the camera gains from it. Only the patch runs as root.</source>
+        <translation>Dalam panggilan video, layanan kamera BlackBerry 10 mengenkripsi pesan debug miliknya sendiri pada setiap gambar. Itu mengambil waktu prosesor dari panggilan, dan tidak ada yang membacanya.
+
+Patch ini mematikan pesan tersebut. Setiap kali ponsel dinyalakan, patch mengubah satu pengaturan itu di memori sistem. Tidak ada file sistem yang diubah, panggilan Anda tetap terenkripsi seperti sebelumnya, dan setiap aplikasi yang memakai kamera ikut diuntungkan. Hanya patch yang berjalan sebagai root.</translation>
+    </message>
+    <message>
+        <source>HyperBerry can install two patches. Each time the phone starts, each of them changes one number in the system&apos;s memory. No system file is changed, and only the patches run as root.
+
+Memory: an app&apos;s background service gets at most 30 MB. The patch raises that to 128 MB for apps that ask for the largest size.
+
+Camera: in a video call the camera service spends processor time on encrypting its own debug messages. The patch switches them off. Your calls stay encrypted as before.
+
+After the install, HyperBerry closes once: open it again.</source>
+        <translation>HyperBerry dapat memasang dua patch. Setiap kali ponsel dinyalakan, masing-masing mengubah satu angka di memori sistem. Tidak ada file sistem yang diubah, dan hanya patch yang berjalan sebagai root.
+
+Memori: layanan latar belakang sebuah aplikasi mendapat paling banyak 30 MB. Patch menaikkannya menjadi 128 MB untuk aplikasi yang meminta ukuran terbesar.
+
+Kamera: dalam panggilan video, layanan kamera memakai waktu prosesor untuk mengenkripsi pesan debug miliknya sendiri. Patch mematikannya. Panggilan Anda tetap terenkripsi seperti sebelumnya.
+
+Setelah pemasangan, HyperBerry menutup satu kali: buka lagi.</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Nanti saja</translation>
+    </message>
+    <message>
+        <source>Your call starts right after.</source>
+        <translation>Panggilan Anda dimulai segera setelahnya.</translation>
     </message>
 </context>
 <context>
@@ -2963,6 +3003,14 @@ Setelah pemasangan, HyperBerry menutup sekali: buka lagi.</translation>
         <source>The patch is installed. It takes effect a few minutes after the phone starts: close HyperBerry and open it again then.</source>
         <translation>Patch sudah terpasang. Berlaku beberapa menit setelah ponsel menyala: saat itu tutup HyperBerry lalu buka lagi.</translation>
     </message>
+    <message>
+        <source>Install the memory and camera patches</source>
+        <translation>Pasang patch memori dan kamera</translation>
+    </message>
+    <message>
+        <source>Install the camera patch</source>
+        <translation>Pasang patch kamera</translation>
+    </message>
 </context>
 <context>
     <name>TranslateDialog</name>
@@ -3049,8 +3097,8 @@ Setelah pemasangan, HyperBerry menutup sekali: buka lagi.</translation>
         <translation>Root tidak tersedia: HyperBerry membutuhkan AutoRoot v4 dengan root aktif (/var/rootdata/use.root).</translation>
     </message>
     <message>
-        <source>The memory addon (headless-mem.zip) is missing from this app.</source>
-        <translation>Addon memori (headless-mem.zip) tidak ada di aplikasi ini.</translation>
+        <source>The addon %1 is missing from this app.</source>
+        <translation>Addon %1 tidak ada di aplikasi ini.</translation>
     </message>
     <message>
         <source>The helper hb-install-patcher is missing from this app.</source>
@@ -3071,6 +3119,10 @@ Setelah pemasangan, HyperBerry menutup sekali: buka lagi.</translation>
     <message>
         <source>Could not start the root helper %1.</source>
         <translation>Tidak dapat memulai pembantu root %1.</translation>
+    </message>
+    <message>
+        <source>Installed. The camera patch is on, and comes back on each time the phone starts.</source>
+        <translation>Terpasang. Patch kamera aktif dan aktif kembali setiap kali ponsel dinyalakan.</translation>
     </message>
 </context>
 <context>

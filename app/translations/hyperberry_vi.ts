@@ -2395,12 +2395,52 @@ Sau khi cài, HyperBerry sẽ đóng một lần: hãy mở lại.</translation>
         <translation>Cài đặt</translation>
     </message>
     <message>
-        <source>Installing the memory addon…</source>
-        <translation>Đang cài addon bộ nhớ…</translation>
+        <source>Installing…</source>
+        <translation>Đang cài…</translation>
     </message>
     <message>
         <source>Close HyperBerry</source>
         <translation>Đóng HyperBerry</translation>
+    </message>
+    <message>
+        <source>Patches for HyperBerry</source>
+        <translation>Bản vá cho HyperBerry</translation>
+    </message>
+    <message>
+        <source>Lighter video calls</source>
+        <translation>Cuộc gọi video nhẹ hơn</translation>
+    </message>
+    <message>
+        <source>In a video call, BlackBerry 10&apos;s camera service encrypts its own debug messages for every picture. That takes processor time away from the call, and nobody reads them.
+
+This patch switches those messages off. Each time the phone starts, it changes that one setting in the system&apos;s memory. No system file is changed, your calls stay encrypted as before, and every app that uses the camera gains from it. Only the patch runs as root.</source>
+        <translation>Trong cuộc gọi video, dịch vụ máy ảnh của BlackBerry 10 mã hóa các thông báo gỡ lỗi của chính nó ở mỗi khung hình. Việc đó lấy mất thời gian xử lý của cuộc gọi, mà không ai đọc chúng.
+
+Bản vá này tắt các thông báo đó. Mỗi lần điện thoại khởi động, nó thay đổi đúng một thiết lập ấy trong bộ nhớ hệ thống. Không tệp hệ thống nào bị thay đổi, cuộc gọi của bạn vẫn được mã hóa như trước, và mọi ứng dụng dùng máy ảnh đều được lợi. Chỉ bản vá chạy với quyền root.</translation>
+    </message>
+    <message>
+        <source>HyperBerry can install two patches. Each time the phone starts, each of them changes one number in the system&apos;s memory. No system file is changed, and only the patches run as root.
+
+Memory: an app&apos;s background service gets at most 30 MB. The patch raises that to 128 MB for apps that ask for the largest size.
+
+Camera: in a video call the camera service spends processor time on encrypting its own debug messages. The patch switches them off. Your calls stay encrypted as before.
+
+After the install, HyperBerry closes once: open it again.</source>
+        <translation>HyperBerry có thể cài hai bản vá. Mỗi lần điện thoại khởi động, mỗi bản vá thay đổi một con số trong bộ nhớ hệ thống. Không tệp hệ thống nào bị thay đổi, và chỉ các bản vá chạy với quyền root.
+
+Bộ nhớ: dịch vụ nền của một ứng dụng có tối đa 30 MB. Bản vá nâng lên 128 MB cho các ứng dụng yêu cầu mức lớn nhất.
+
+Máy ảnh: trong cuộc gọi video, dịch vụ máy ảnh tốn thời gian xử lý để mã hóa các thông báo gỡ lỗi của chính nó. Bản vá tắt chúng. Cuộc gọi của bạn vẫn được mã hóa như trước.
+
+Sau khi cài, HyperBerry đóng một lần: hãy mở lại.</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Để sau</translation>
+    </message>
+    <message>
+        <source>Your call starts right after.</source>
+        <translation>Cuộc gọi của bạn bắt đầu ngay sau đó.</translation>
     </message>
 </context>
 <context>
@@ -2963,6 +3003,14 @@ Sau khi cài, HyperBerry sẽ đóng một lần: hãy mở lại.</translation>
         <source>The patch is installed. It takes effect a few minutes after the phone starts: close HyperBerry and open it again then.</source>
         <translation>Bản vá đã được cài. Nó có hiệu lực vài phút sau khi điện thoại khởi động: khi đó hãy đóng HyperBerry và mở lại.</translation>
     </message>
+    <message>
+        <source>Install the memory and camera patches</source>
+        <translation>Cài bản vá bộ nhớ và máy ảnh</translation>
+    </message>
+    <message>
+        <source>Install the camera patch</source>
+        <translation>Cài bản vá máy ảnh</translation>
+    </message>
 </context>
 <context>
     <name>TranslateDialog</name>
@@ -3049,8 +3097,8 @@ Sau khi cài, HyperBerry sẽ đóng một lần: hãy mở lại.</translation>
         <translation>Không có root: HyperBerry cần AutoRoot v4 với root đã bật (/var/rootdata/use.root).</translation>
     </message>
     <message>
-        <source>The memory addon (headless-mem.zip) is missing from this app.</source>
-        <translation>Ứng dụng này thiếu addon bộ nhớ (headless-mem.zip).</translation>
+        <source>The addon %1 is missing from this app.</source>
+        <translation>Ứng dụng này thiếu addon %1.</translation>
     </message>
     <message>
         <source>The helper hb-install-patcher is missing from this app.</source>
@@ -3071,6 +3119,10 @@ Sau khi cài, HyperBerry sẽ đóng một lần: hãy mở lại.</translation>
     <message>
         <source>Could not start the root helper %1.</source>
         <translation>Không thể khởi động trình hỗ trợ root %1.</translation>
+    </message>
+    <message>
+        <source>Installed. The camera patch is on, and comes back on each time the phone starts.</source>
+        <translation>Đã cài. Bản vá máy ảnh đang bật và tự bật lại mỗi khi điện thoại khởi động.</translation>
     </message>
 </context>
 <context>

@@ -2398,12 +2398,52 @@ Tras la instalación, HyperBerry se cierra una vez: ábrelo de nuevo.</translati
         <translation>Instalar</translation>
     </message>
     <message>
-        <source>Installing the memory addon…</source>
-        <translation>Instalando el addon de memoria…</translation>
+        <source>Installing…</source>
+        <translation>Instalando…</translation>
     </message>
     <message>
         <source>Close HyperBerry</source>
         <translation>Cerrar HyperBerry</translation>
+    </message>
+    <message>
+        <source>Patches for HyperBerry</source>
+        <translation>Parches para HyperBerry</translation>
+    </message>
+    <message>
+        <source>Lighter video calls</source>
+        <translation>Videollamadas más ligeras</translation>
+    </message>
+    <message>
+        <source>In a video call, BlackBerry 10&apos;s camera service encrypts its own debug messages for every picture. That takes processor time away from the call, and nobody reads them.
+
+This patch switches those messages off. Each time the phone starts, it changes that one setting in the system&apos;s memory. No system file is changed, your calls stay encrypted as before, and every app that uses the camera gains from it. Only the patch runs as root.</source>
+        <translation>En una videollamada, el servicio de cámara de BlackBerry 10 cifra sus propios mensajes de depuración en cada imagen. Eso quita tiempo de procesador a la llamada, y nadie los lee.
+
+Este parche desactiva esos mensajes. Cada vez que arranca el teléfono, cambia ese único ajuste en la memoria del sistema. No se modifica ningún archivo del sistema, tus llamadas siguen cifradas como antes y se beneficia toda app que use la cámara. Solo el parche se ejecuta como root.</translation>
+    </message>
+    <message>
+        <source>HyperBerry can install two patches. Each time the phone starts, each of them changes one number in the system&apos;s memory. No system file is changed, and only the patches run as root.
+
+Memory: an app&apos;s background service gets at most 30 MB. The patch raises that to 128 MB for apps that ask for the largest size.
+
+Camera: in a video call the camera service spends processor time on encrypting its own debug messages. The patch switches them off. Your calls stay encrypted as before.
+
+After the install, HyperBerry closes once: open it again.</source>
+        <translation>HyperBerry puede instalar dos parches. Cada vez que arranca el teléfono, cada uno cambia un número en la memoria del sistema. No se modifica ningún archivo del sistema, y solo los parches se ejecutan como root.
+
+Memoria: el servicio en segundo plano de una app tiene como máximo 30 MB. El parche lo sube a 128 MB para las apps que piden el tamaño más grande.
+
+Cámara: en una videollamada, el servicio de cámara gasta tiempo de procesador en cifrar sus propios mensajes de depuración. El parche los desactiva. Tus llamadas siguen cifradas como antes.
+
+Tras la instalación, HyperBerry se cierra una vez: vuelve a abrirlo.</translation>
+    </message>
+    <message>
+        <source>Not now</source>
+        <translation>Ahora no</translation>
+    </message>
+    <message>
+        <source>Your call starts right after.</source>
+        <translation>Tu llamada empieza justo después.</translation>
     </message>
 </context>
 <context>
@@ -2966,6 +3006,14 @@ Tras la instalación, HyperBerry se cierra una vez: ábrelo de nuevo.</translati
         <source>The patch is installed. It takes effect a few minutes after the phone starts: close HyperBerry and open it again then.</source>
         <translation>El parche está instalado. Surte efecto unos minutos después de que arranque el teléfono: entonces cierra HyperBerry y ábrelo de nuevo.</translation>
     </message>
+    <message>
+        <source>Install the memory and camera patches</source>
+        <translation>Instalar los parches de memoria y cámara</translation>
+    </message>
+    <message>
+        <source>Install the camera patch</source>
+        <translation>Instalar el parche de cámara</translation>
+    </message>
 </context>
 <context>
     <name>TranslateDialog</name>
@@ -3052,8 +3100,8 @@ Tras la instalación, HyperBerry se cierra una vez: ábrelo de nuevo.</translati
         <translation>Root no está disponible: HyperBerry necesita AutoRoot v4 con root activado (/var/rootdata/use.root).</translation>
     </message>
     <message>
-        <source>The memory addon (headless-mem.zip) is missing from this app.</source>
-        <translation>Falta el addon de memoria (headless-mem.zip) en esta app.</translation>
+        <source>The addon %1 is missing from this app.</source>
+        <translation>Falta el complemento %1 en esta app.</translation>
     </message>
     <message>
         <source>The helper hb-install-patcher is missing from this app.</source>
@@ -3074,6 +3122,10 @@ Tras la instalación, HyperBerry se cierra una vez: ábrelo de nuevo.</translati
     <message>
         <source>Could not start the root helper %1.</source>
         <translation>No se pudo iniciar el ayudante root %1.</translation>
+    </message>
+    <message>
+        <source>Installed. The camera patch is on, and comes back on each time the phone starts.</source>
+        <translation>Instalado. El parche de cámara está activo y se reactiva cada vez que arranca el teléfono.</translation>
     </message>
 </context>
 <context>

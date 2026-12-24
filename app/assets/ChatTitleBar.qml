@@ -144,7 +144,7 @@ TitleBar {
                         if (value == SystemUiResult.ConfirmButtonSelection) {
                             engine.request("call.start", {"chat": bar.chat.jid})
                         } else if (value == SystemUiResult.CustomButtonSelection) {
-                            engine.request("call.start", {"chat": bar.chat.jid, "video": true})
+                            nav.videoCall(bar.chat.jid)
                         }
                     }
                 }

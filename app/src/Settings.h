@@ -40,6 +40,8 @@ class Settings : public QObject
     // Video calls, the max camera resolution: 0 is 1280x720, 1 is 640x480 (default), 2 is 320x240 (CallVideo's quality).
     Q_PROPERTY(int videoQuality READ videoQuality WRITE setVideoQuality NOTIFY videoQualityChanged)
     // Video calls, the camera's aspect ratio: false is the camera's own, true crops it to 9:16 (CallVideo's crop).
+    // The camera patch was offered ahead of the first video call: only Settings offers it from then on.
+    Q_PROPERTY(bool cameraPatchAsked READ cameraPatchAsked WRITE setCameraPatchAsked NOTIFY cameraPatchAskedChanged)
     Q_PROPERTY(bool cameraCrop READ cameraCrop WRITE setCameraCrop NOTIFY cameraCropChanged)
     // Translation (the engine's prefs): the service ("google", "deepl", "libre") and what it needs. One signal for the four.
     Q_PROPERTY(QString translateProvider READ translateProvider WRITE setTranslateProvider NOTIFY translateChanged)
@@ -71,6 +73,8 @@ public:
     int stickerPlay() const;
     int videoQuality() const;
     bool cameraCrop() const;
+    bool cameraPatchAsked() const;
+    void setCameraPatchAsked(bool on);
     QString translateProvider() const;
     QString googleKey() const;
     QString deeplKey() const;
@@ -127,6 +131,7 @@ signals:
     void stickerPlayChanged();
     void videoQualityChanged(int quality);
     void cameraCropChanged(bool on);
+    void cameraPatchAskedChanged();
     void translateChanged();
 
 private slots:

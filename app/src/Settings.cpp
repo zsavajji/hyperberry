@@ -69,6 +69,7 @@ bool Settings::darkGrey() const
 int Settings::callHints() const { return qMax(0, m_file.value("callHints", 0).toInt()); }
 int Settings::stickerPlay() const { return qBound(0, m_file.value("stickerPlay", 0).toInt(), 2); }
 int Settings::videoQuality() const { return qBound(0, m_file.value("videoQuality", 1).toInt(), 2); }
+bool Settings::cameraPatchAsked() const { return m_file.value("cameraPatchAsked", false).toBool(); }
 bool Settings::cameraCrop() const { return m_file.value("cameraCrop", false).toBool(); }
 QString Settings::translateProvider() const { return m_file.value("translateProvider", "google").toString(); }
 QString Settings::googleKey() const { return m_file.value("googleKey").toString(); }
@@ -358,6 +359,14 @@ void Settings::setVideoQuality(int quality)
         return;
     store("videoQuality", quality);
     emit videoQualityChanged(quality);
+}
+
+void Settings::setCameraPatchAsked(bool on)
+{
+    if (on == cameraPatchAsked())
+        return;
+    store("cameraPatchAsked", on);
+    emit cameraPatchAskedChanged();
 }
 
 void Settings::setCameraCrop(bool on)

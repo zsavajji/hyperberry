@@ -53,7 +53,7 @@ Page {
             imageSource: "file:///usr/share/icons/ic_chat_video.png"
             enabled: engine.linked
             ActionBar.placement: ActionBarPlacement.OnBar
-            onTriggered: engine.request("call.start", {"chat": page.chat.jid, "video": true})
+            onTriggered: nav.videoCall(page.chat.jid)
         },
         ActionItem {
             title: qsTr("Export chat")
