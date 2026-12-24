@@ -1,0 +1,146 @@
+Ours; applied by scripts/hypermeow-work.sh after meowcaller-neon.patch. A voice packet goes to playback when it comes, not when the
+next one does: a peer sends nothing in a pause, so the last packet of every spurt (120 ms in a video call) played after the
+pause, and playback ran dry before it. Seen in the video call of 2026-12-24: 44 pauses in 48 s, dry 25 times.
+
+--- a/audio_playout.go
++++ b/audio_playout.go
+@@ -8,6 +8,7 @@
+ type audioPlayoutFrame struct {
+ 	timestamp uint32
+ 	pcm       []float32
++	written   bool // hyperberry: the sink has it; kept for its timestamp and length
+ }
+ 
+ // audioPlayoutBuffer converts packet-oriented decoder output into a continuous
+@@ -45,16 +46,23 @@
+ 		return false, nil
+ 	}
+ 
+-	ready := alignAudioFrame(p.pending.pcm, int(delta))
+-	p.pending = &audioPlayoutFrame{timestamp: timestamp, pcm: frame}
+-	if p.started && sink != nil {
+-		return false, sink.WriteFrame(ready)
++	// hyperberry patch: once started, a packet goes to the sink as it comes. Held until the next one, the last packet of
++	// every spurt of speech played after the pause that followed it, 120 ms of a video call's.
++	if p.pending.written && sink != nil {
++		overlap := len(p.pending.pcm) - int(delta)
++		p.pending = &audioPlayoutFrame{timestamp: timestamp, pcm: frame, written: true}
++		if overlap >= len(frame) {
++			return false, nil
++		}
++		return false, sink.WriteFrame(frame[max(overlap, 0):])
+ 	}
+-	if p.started {
++	prev := p.pending
++	p.pending = &audioPlayoutFrame{timestamp: timestamp, pcm: frame}
++	if prev.written { // the sink went away: prefill again
+ 		p.started = false
+-		p.prefill = nil
+-		p.prefillSamples = 0
++		return false, nil
+ 	}
++	ready := alignAudioFrame(prev.pcm, int(delta))
+ 
+ 	p.prefill = append(p.prefill, ready)
+ 	p.prefillSamples += len(ready)
+@@ -76,11 +84,12 @@
+ 	}
+ 	p.started = true
+ 	p.prefill = nil
+-	return true, nil
++	p.pending.written = true
++	return true, sink.WriteFrame(frame)
+ }
+ 
+ func (p *audioPlayoutBuffer) Flush(sink AudioSink) error {
+-	if !p.started || p.pending == nil || sink == nil {
++	if !p.started || p.pending == nil || p.pending.written || sink == nil {
+ 		return nil
+ 	}
+ 	err := sink.WriteFrame(p.pending.pcm)
+@@ -91,7 +100,7 @@
+ func (p *audioPlayoutBuffer) Drain(sink AudioSink) error {
+ 	// Source of truth: https://github.com/purpshell/meowcaller/blob/fabad4acce2147da4e40c1e8c6a1643053ae8c59/datasheets/group-audio-mixer.md#L20-L27
+ 	frames := append([][]float32(nil), p.prefill...)
+-	if p.pending != nil {
++	if p.pending != nil && !p.pending.written {
+ 		frames = append(frames, p.pending.pcm)
+ 	}
+ 	p.pending = nil
+--- a/audio_playout_test.go
++++ b/audio_playout_test.go
+@@ -34,8 +34,8 @@
+ 	if err != nil || !started {
+ 		t.Fatalf("third push = (%v, %v), want (true, nil)", started, err)
+ 	}
+-	if len(sink.frames) != 2 {
+-		t.Fatalf("writes = %d, want 2", len(sink.frames))
++	if len(sink.frames) != 3 { // hyperberry patch: the newest goes out too
++		t.Fatalf("writes = %d, want 3", len(sink.frames))
+ 	}
+ 	if len(sink.frames[0]) != FrameSamples || len(sink.frames[1]) != FrameSamples {
+ 		t.Fatalf("write lengths = [%d %d], want [%d %d]", len(sink.frames[0]), len(sink.frames[1]), FrameSamples, FrameSamples)
+@@ -53,8 +53,8 @@
+ 	if started, err = playout.Push(4*FrameSamples, current, sink); err != nil || started {
+ 		t.Fatalf("steady push = (%v, %v), want (false, nil)", started, err)
+ 	}
+-	if len(sink.frames) != 3 || len(sink.frames[2]) != FrameSamples {
+-		t.Fatalf("steady writes = %v, want third %d-sample frame", frameLengths(sink.frames), FrameSamples)
++	if len(sink.frames) != 4 || len(sink.frames[3]) != FrameSamples {
++		t.Fatalf("steady writes = %v, want fourth %d-sample frame", frameLengths(sink.frames), FrameSamples)
+ 	}
+ }
+ 
+@@ -73,8 +73,8 @@
+ 	if err != nil || !started {
+ 		t.Fatalf("gap push = (%v, %v), want (true, nil)", started, err)
+ 	}
+-	if got := frameLengths(sink.frames); len(got) != 2 || got[0] != FrameSamples || got[1] != FrameSamples {
+-		t.Fatalf("write lengths = %v, want [%d %d]", got, FrameSamples, FrameSamples)
++	if got := frameLengths(sink.frames); len(got) != 3 || got[0] != FrameSamples || got[1] != FrameSamples || got[2] != FrameSamples {
++		t.Fatalf("write lengths = %v, want three of %d", got, FrameSamples)
+ 	}
+ }
+ 
+--- /dev/null
++++ b/hyperberry_playout_test.go
+@@ -0,0 +1,39 @@
++package meowcaller
++
++import "testing"
++
++// A peer that stops sending in a pause: the last packet before it plays before the pause, not after it.
++func TestHyperberryPlayoutHoldsNothingBack(t *testing.T) {
++	p, sink := newAudioPlayoutBuffer(), &playoutTestSink{}
++	const n = 2 * FrameSamples // a video call's packet
++	push := func(ts uint32, v float32) {
++		t.Helper()
++		if _, err := p.Push(ts, constantPCM(n, v), sink); err != nil {
++			t.Fatal(err)
++		}
++	}
++	last := func(frames int, v float32, size int) {
++		t.Helper()
++		if f := sink.frames; len(f) != frames || f[frames-1][0] != v || len(f[frames-1]) != size {
++			t.Fatalf("frames %v, want %d ending in %d of %v", frameLengths(f), frames, size, v)
++		}
++	}
++	push(0, 1)
++	push(n, 2)
++	last(2, 2, n) // started, with nothing kept
++	push(2*n, 3)
++	last(3, 3, n) // the last before a pause
++	push(6*n, 4)
++	last(4, 4, n)
++	push(6*n, 4) // a duplicate
++	last(4, 4, n)
++	push(6*n+FrameSamples, 5) // half of it played already
++	last(5, 5, FrameSamples)
++	if err := p.Flush(sink); err != nil {
++		t.Fatal(err)
++	}
++	if err := p.Drain(sink); err != nil {
++		t.Fatal(err)
++	}
++	last(5, 5, FrameSamples) // nothing twice
++}
