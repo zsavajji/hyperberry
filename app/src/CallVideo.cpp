@@ -45,7 +45,7 @@ struct Step
 };
 static const Step Steps[] = {
     { 1280, 720, 1000000, 700000, 850000 },
-    { 640, 480, 450000, 250000, 400000 }, // at 600000 the peer lost 12 to 14 % of our voice packets, up to 300000 1 to 5 % (three calls, 2026-12-24)
+    { 640, 480, 600000, 250000, 400000 },
     { 320, 240, 300000, 0, 0 },
 };
 static const int StepCount = 3;
