@@ -207,6 +207,12 @@ void VideoWindow::toLinear(const VideoDecoder::Frame &f, unsigned char *y, int y
         return;
     }
     // Linear NV12: the chroma plane follows sliceHeight luma rows.
+    if (f.stride < f.width || f.sliceHeight < f.height || size_t(f.size) < size_t(f.stride) * (f.sliceHeight + f.height / 2)) {
+        if (!m_warned)
+            qWarning("video window: a %d byte buffer is too short for a %dx%d frame", f.size, f.width, f.height);
+        m_warned = true;
+        return;
+    }
     const unsigned char *src = f.data;
     const unsigned char *srcUv = f.data + size_t(f.stride) * f.sliceHeight;
     for (int r = 0; r < f.height; r++)
@@ -224,7 +230,7 @@ void VideoWindow::frame(const VideoDecoder::Frame &f)
 {
     if (!m_win)
         return;
-    if (f.colorFormat != VideoDecoder::TiledNV12 && f.colorFormat != VideoDecoder::LinearNV12) {
+    if (f.colorFormat != VideoDecoder::TiledNV12 && f.colorFormat != VideoDecoder::LinearNV12 && f.colorFormat != VideoDecoder::PackedNV12) {
         if (!m_warned)
             qWarning("video window: frame %dx%d in colour format 0x%x is not NV12", f.width, f.height, f.colorFormat);
         m_warned = true;

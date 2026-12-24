@@ -20,6 +20,8 @@ public:
     static const unsigned TiledNV12 = 0x7f000004;
     // Plain semi-planar NV12 (OMX_COLOR_FormatYUV420SemiPlanar).
     static const unsigned LinearNV12 = 21;
+    // The same, as the Passport's decoder calls it (OMX_COLOR_FormatYUV420PackedSemiPlanar).
+    static const unsigned PackedNV12 = 39;
 
     // One decoded picture, valid only inside Sink::frame(). width and height are the picture's;
     // stride and sliceHeight are the buffer's (the tiles follow width and height, see detile()).

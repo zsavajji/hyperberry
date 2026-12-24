@@ -24,7 +24,7 @@ void VideoDecoder::readOutputPort()
     m_outBytes = d.nBufferSize;
     qDebug("video decoder: output %dx%d stride %d slice %d color 0x%x, %d buffers of %u bytes",
            m_outW, m_outH, m_outStride, m_outSlice, m_outColor, m_outCount, m_outBytes);
-    if (m_outColor != TiledNV12 && m_outColor != LinearNV12)
+    if (m_outColor != TiledNV12 && m_outColor != LinearNV12 && m_outColor != PackedNV12)
         qWarning("video decoder: output color 0x%x is neither tiled nor linear NV12", m_outColor);
 }
 
