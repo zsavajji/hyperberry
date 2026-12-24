@@ -30,6 +30,7 @@ patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-redial.patch >&
 patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-mlowfast.patch >&2
 patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-neon.patch >&2
 patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-playout.patch >&2
+patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-resend.patch >&2
 cat >/tmp/go.work <<EOF
 go $(go list -m -f '{{.GoVersion}}')
 use /src/engine

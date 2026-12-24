@@ -1,0 +1,249 @@
+Ours; applied by scripts/hypermeow-work.sh after meowcaller-playout.patch. pion gives a packet up the moment it is sent when a stream
+allows no retransmissions, and its FORWARD-TSN then makes the relay refuse what is still on the way. The media stream now allows one
+(mediaSends), as measured in relay/hyperberry_late_test.go; sctpTap counts what was resent and what was only late, and frames we drop
+ourselves are logged.
+
+--- a/engine_media.go
++++ b/engine_media.go
+@@ -2141,7 +2141,7 @@
+ 		return
+ 	}
+ 	if vs.sendLocked(au, duration) {
+-		vs.log.Debug().
++		vs.log.Info(). // hyperberry: was Debug
+ 			Uint32("ssrc", vs.ssrc).
+ 			Int("access_unit_bytes", len(au)).
+ 			Msg("relay channel congested, dropped video access unit and asked for an IDR")
+--- a/relay/relay.go
++++ b/relay/relay.go
+@@ -188,7 +188,7 @@
+ 	lg.Debug().Msg("relay dtls handshake complete")
+ 
+ 	// 3. SCTP association over the DTLS conn.
+-	assoc, err := sctp.ClientWithOptions(sctp.WithNetConn(dtlsConn), sctp.WithName("wa-voip"))
++	assoc, err := sctp.ClientWithOptions(sctp.WithNetConn(&sctpTap{Conn: dtlsConn, log: lg}), sctp.WithName("wa-voip"))
+ 	if err != nil {
+ 		return fail(fmt.Errorf("sctp client: %w", err))
+ 	}
+@@ -247,10 +247,16 @@
+ type reliabilitySetter interface {
+ 	SetReliabilityParams(unordered bool, relType byte, relVal uint32)
+ }
++
++// mediaSends is how often a packet goes out at most (hyperberry): once, and once more if the relay reports it missing. With pion's
++// 0 or 1 a packet is given up the moment it is sent, and the next FORWARD-TSN tells the relay to refuse everything still on the
++// way: a packet overtaken by it was lost. A browser gives a packet up only once it is missing.
++const mediaSends = 2
+ 
+ // applyMediaReliability makes a media stream unordered with zero
+ // retransmissions, matching mediaDataChannelConfig.
+ func applyMediaReliability(s reliabilitySetter) {
+ 	// Source of truth: WAWebVoipRelayConnectionUtils (WA Web 1057172481) BASE_DATA_CHANNEL_OPTIONS = {negotiated: true, id: 0, ordered: false, maxRetransmits: 0}
+-	s.SetReliabilityParams(true, sctp.ReliabilityTypeRexmit, 0)
++	// hyperberry: mediaSends, not 0.
++	s.SetReliabilityParams(true, sctp.ReliabilityTypeRexmit, mediaSends)
+ }
+--- a/relay/relay_test.go
++++ b/relay/relay_test.go
+@@ -65,7 +65,7 @@
+ func TestMediaStreamReliabilityIsAppliedDirectly(t *testing.T) {
+ 	var r recordedReliability
+ 	applyMediaReliability(&r)
+-	if r.calls != 1 || !r.unordered || r.relType != sctp.ReliabilityTypeRexmit || r.relVal != 0 {
++	if r.calls != 1 || !r.unordered || r.relType != sctp.ReliabilityTypeRexmit || r.relVal != mediaSends {
+ 		t.Fatalf("stream reliability = %+v, want one unordered rexmit/0 call", r)
+ 	}
+ }
+--- /dev/null
++++ b/relay/hyperberry_tap.go
+@@ -0,0 +1,70 @@
++package relay
++
++import (
++	"encoding/binary"
++	"net"
++	"sync/atomic"
++	"time"
++
++	"github.com/rs/zerolog"
++)
++
++// sctpTap counts what the relay says of our packets, a log line every 10 s: resent, and of those the ones it had after all
++// (duplicates), so late and not lost.
++type sctpTap struct {
++	net.Conn
++	log                   zerolog.Logger
++	logged                time.Time // Write's, as highest and started: SCTP writes from one goroutine
++	highest               uint32
++	started               bool
++	sent, resent          atomic.Uint64
++	sacks, gapped, duplic atomic.Uint64
++}
++
++// chunks calls f with each SCTP chunk of a packet, header included.
++func chunks(p []byte, f func(c []byte)) {
++	for off := 12; off+4 <= len(p); {
++		n := int(binary.BigEndian.Uint16(p[off+2:]))
++		if n < 4 || off+n > len(p) {
++			return
++		}
++		f(p[off : off+n])
++		off += (n + 3) &^ 3
++	}
++}
++
++func (t *sctpTap) Write(p []byte) (int, error) {
++	chunks(p, func(c []byte) {
++		if c[0] != 0 || len(c) < 16 { // DATA
++			return
++		}
++		tsn := binary.BigEndian.Uint32(c[4:])
++		if t.started && int32(tsn-t.highest) <= 0 {
++			t.resent.Add(1)
++			return
++		}
++		t.started, t.highest = true, tsn
++		t.sent.Add(1)
++	})
++	if now := time.Now(); now.Sub(t.logged) >= 10*time.Second {
++		t.logged = now
++		t.log.Info().Uint64("sent", t.sent.Load()).Uint64("resent", t.resent.Load()).Uint64("had_after_all", t.duplic.Load()).
++			Uint64("sacks", t.sacks.Load()).Uint64("sacks_with_gaps", t.gapped.Load()).Msg("relay link")
++	}
++	return t.Conn.Write(p)
++}
++
++func (t *sctpTap) Read(p []byte) (int, error) {
++	n, err := t.Conn.Read(p)
++	chunks(p[:max(n, 0)], func(c []byte) {
++		if c[0] != 3 || len(c) < 16 { // SACK
++			return
++		}
++		t.sacks.Add(1)
++		if binary.BigEndian.Uint16(c[12:]) > 0 {
++			t.gapped.Add(1)
++		}
++		t.duplic.Add(uint64(binary.BigEndian.Uint16(c[14:])))
++	})
++	return n, err
++}
+--- /dev/null
++++ b/relay/hyperberry_late_test.go
+@@ -0,0 +1,117 @@
++package relay
++
++import (
++	"math/rand"
++	"net"
++	"sync"
++	"sync/atomic"
++	"testing"
++	"time"
++
++	"github.com/pion/logging"
++	"github.com/pion/sctp"
++	"github.com/rs/zerolog"
++)
++
++// overtaken is a datagram link where every tenth packet of ours takes 20 ms longer, and lossPct never arrive.
++type overtaken struct {
++	net.Conn
++	out, in chan []byte
++	done    chan struct{}
++	bad     *atomic.Bool
++	lossPct int
++	rnd     *rand.Rand // the writer's
++}
++
++func (p *overtaken) Write(b []byte) (int, error) {
++	d, c := 12*time.Millisecond, append([]byte(nil), b...)
++	if p.bad != nil && p.bad.Load() {
++		if p.rnd.Intn(100) < p.lossPct {
++			return len(b), nil
++		}
++		if p.rnd.Intn(10) == 0 {
++			d += 20 * time.Millisecond
++		}
++	}
++	time.AfterFunc(d, func() {
++		select {
++		case p.out <- c:
++		case <-p.done:
++		}
++	})
++	return len(b), nil
++}
++
++func (p *overtaken) Read(b []byte) (int, error) {
++	select {
++	case c := <-p.in:
++		return copy(b, c), nil
++	case <-p.done:
++		return 0, net.ErrClosed
++	}
++}
++
++func (p *overtaken) Close() error { return nil }
++
++// A packet that is late must still arrive, and one that is lost goes out again. With pion giving packets up as they are sent, 8 %
++// of these were refused.
++func TestHyperberryLatePacketsArrive(t *testing.T) {
++	for _, x := range []struct {
++		name          string
++		loss, permill int // may be missing at the end
++	}{{"late", 0, 5}, {"late and 6 % lost", 6, 30}} {
++		t.Run(x.name, func(t *testing.T) {
++			t.Parallel()
++			ab, ba, done := make(chan []byte, 4096), make(chan []byte, 4096), make(chan struct{})
++			defer close(done)
++			var bad atomic.Bool
++			tap := &sctpTap{Conn: &overtaken{out: ab, in: ba, done: done, bad: &bad, lossPct: x.loss, rnd: rand.New(rand.NewSource(1))},
++				log: zerolog.Nop(), logged: time.Now()}
++			lf := logging.NewDefaultLoggerFactory()
++			var mu sync.Mutex
++			got := 0
++			go func() {
++				srv, err := sctp.Server(sctp.Config{NetConn: &overtaken{out: ba, in: ab, done: done}, LoggerFactory: lf})
++				if err != nil {
++					return
++				}
++				s, err := srv.AcceptStream()
++				for buf := make([]byte, 1500); err == nil; {
++					if _, err = s.Read(buf); err == nil {
++						mu.Lock()
++						got++
++						mu.Unlock()
++					}
++				}
++			}()
++			assoc, err := sctp.Client(sctp.Config{NetConn: tap, LoggerFactory: lf})
++			if err != nil {
++				t.Fatal(err)
++			}
++			stream, err := assoc.OpenStream(0, sctp.PayloadTypeWebRTCBinary)
++			if err != nil {
++				t.Fatal(err)
++			}
++			applyMediaReliability(stream)
++			bad.Store(true)
++			const packets = 600
++			for i := 0; i < packets; i++ {
++				if _, err := stream.Write(make([]byte, 1000)); err != nil {
++					t.Fatal(err)
++				}
++				time.Sleep(10 * time.Millisecond)
++			}
++			time.Sleep(1500 * time.Millisecond)
++			mu.Lock()
++			defer mu.Unlock()
++			t.Logf("%d of %d arrived; sent %d, resent %d, had after all %d, %d of %d SACKs with gaps", got, packets, tap.sent.Load(),
++				tap.resent.Load(), tap.duplic.Load(), tap.gapped.Load(), tap.sacks.Load())
++			if (packets-got)*1000 > x.permill*packets {
++				t.Errorf("%d of %d packets never arrived", packets-got, packets)
++			}
++			if tap.sent.Load() != packets || tap.sacks.Load() == 0 || x.loss > 0 && tap.resent.Load() == 0 {
++				t.Error("the counts don't add up")
++			}
++		})
++	}
++}
