@@ -174,7 +174,7 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
 -				log.Info().Str("types", rtcpCensus.String()).Msg("peer rtcp census")
 +				log.Info().Str("types", rtcpCensus.String()).
 +					Int("got", stats.got).Int("late120", stats.late120).Int64("max_late_ms", stats.maxLate.Milliseconds()).
-+					Int64("stalls", stats.stalls.Load()).Int64("max_stall_ms", stats.maxStall.Load()).
++					Int64("stalls", stats.stalls.Load()).Int64("max_stall_ms", stats.maxStall.Load()).Int64("tx_silent", stats.txSilent.Load()).
 +					Msg("peer rtcp census")
  			}
  			for _, sample := range rtcpCensus.TakeSamples() { // hyperberry: the raw feedback

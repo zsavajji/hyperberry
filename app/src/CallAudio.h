@@ -66,6 +66,7 @@ private:
     // Logs why on failure; *frag gets the granted fragment size in bytes.
     bool openPcm(bool capture, void **pcm, unsigned int *handle, int *frag);
     void closePcm(bool capture, void **pcm, unsigned int *handle);
+    bool reopenPcm(bool capture, void **pcm, unsigned int *handle, int *frag, int *reopens);
     void applyRoute(unsigned int handle);
 
     EngineLink *m_engine;

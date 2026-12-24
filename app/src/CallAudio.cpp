@@ -1,5 +1,6 @@
 #include "CallAudio.h"
 
+#include "CallPlayout.h"
 #include "EngineLink.h"
 #include "LinkIo.h"
 
@@ -7,6 +8,9 @@
 #include <audio/audio_manager_routing.h>
 #include <sys/asoundlib.h>
 #include <errno.h>
+#include <poll.h>
+#include <pthread.h>
+#include <sched.h>
 #include <signal.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -26,19 +30,16 @@ static const int SampleRate = 16000;
 // granted fragment at a time. Up to 8 queued (256 ms) absorb a burst of late packets.
 static const int FragAsk = 1024;
 static const int FragsMax = 8;
-// Playback starts, and starts again after it ran dry, with this much silence ahead of the first frame (120 ms): what a
-// packet may then be late by. Waiting for two frames instead left nothing in a video call, whose packets carry two or
-// three frames each: a hole at the start of every spurt of speech.
-static const int Lead = 2 * FrameBytes;
-// A hole in speech adds a frame to the lead, up to 240 ms; CalmMs without one takes a frame off again.
-static const int LeadMost = 4 * FrameBytes;
-static const int CalmMs = 10000;
 // More than this waiting and the oldest go, so the delay can't grow through a call.
 static const int Keep = 6 * FrameBytes;
-// Dry with the last frame this recent, it was a hole in speech; longer, the peer was silent and sent nothing.
-static const int HoleMs = 400;
-// A PCM that fails this many reads/writes in a row is given up on, ending that side's audio.
+// A PCM that fails this many reads/writes in a row, or won't start again, is closed and opened anew, this many times a call.
 static const int MaxErrors = 50;
+static const int MaxReopens = 20;
+static const int ReopenMs = 200;
+static const int BytesPerMs = SampleRate * 2 / 1000;
+// Both audio threads run above the rest of us (10) in a video call that leaves the processor little time. The system gives an app
+// 19 at most, whatever it asks for (Passport, 2026-12-24); the voice driver's own thread is at 23, the camera service at 24.
+static const int AudioPriority = 19;
 
 CallAudio::CallAudio(EngineLink *engine, QObject *parent)
     : QObject(parent)
@@ -61,6 +62,13 @@ CallAudio::~CallAudio()
 
 void CallAudio::Worker::run()
 {
+    sched_param p;
+    memset(&p, 0, sizeof p);
+    p.sched_priority = AudioPriority;
+    const int rc = pthread_setschedparam(pthread_self(), SCHED_RR, &p);
+    int policy = 0;
+    pthread_getschedparam(pthread_self(), &policy, &p);
+    qDebug("call audio: %s thread at priority %d%s", m_capture ? "capture" : "playback", p.sched_priority, rc ? " (refused)" : "");
     if (m_capture)
         m_owner->captureLoop();
     else
@@ -189,7 +197,7 @@ bool CallAudio::openPcm(bool capture, void **pcm, unsigned int *handle, int *fra
     memset(&params, 0, sizeof params);
     params.channel = channel;
     params.mode = SND_PCM_MODE_BLOCK;
-    params.start_mode = SND_PCM_START_DATA; // playback starts at the first write, after we've two frames
+    params.start_mode = SND_PCM_START_DATA; // playback starts at the first write
     params.stop_mode = SND_PCM_STOP_STOP;   // an underrun stops it; session() prepares it again
     params.format.interleave = 1;
     params.format.format = SND_PCM_SFMT_S16_LE;
@@ -255,6 +263,28 @@ static bool recover(snd_pcm_t *pcm, int channel, int *what)
     return snd_pcm_plugin_prepare(pcm, channel) == 0;
 }
 
+// The voice driver can hang under load: both directions block for 10 s and then answer EBUSY (Classic, 2026-12-24; the call was
+// hung up over it). It lets go once both are closed. False: the call is over, or it was tried often enough.
+bool CallAudio::reopenPcm(bool capture, void **pcm, unsigned int *handle, int *frag, int *reopens)
+{
+    closePcm(capture, pcm, handle);
+    while (!m_stopping && (*reopens)++ < MaxReopens) {
+        usleep(ReopenMs * 1000);
+        qWarning("call audio: opening %s again, try %d", capture ? "capture" : "playback", *reopens);
+        if (!m_stopping && openPcm(capture, pcm, handle, frag))
+            return true;
+    }
+    return false;
+}
+
+// Waits for the link to have something to read: 1, 0 after ms without, -1 when it is gone.
+static int waitReadable(int fd, int ms)
+{
+    pollfd p = { fd, POLLIN, 0 };
+    const int n = ::poll(&p, 1, ms);
+    return n < 0 && errno == EINTR ? 0 : n;
+}
+
 // Device fragments are gathered into the link's 60 ms frames; a short read keeps what it got.
 void CallAudio::captureLoop()
 {
@@ -265,7 +295,7 @@ void CallAudio::captureLoop()
         return;
     snd_pcm_t *h = static_cast<snd_pcm_t *>(pcm);
     QByteArray chunk(frag, 0), acc;
-    int errors = 0, shorts = 0, overruns = 0;
+    int errors = 0, shorts = 0, overruns = 0, reopens = 0;
     while (!m_stopping) {
         const ssize_t n = snd_pcm_plugin_read(h, chunk.data(), frag);
         if (n > 0)
@@ -281,8 +311,13 @@ void CallAudio::captureLoop()
                 overruns++;
             if (errors++ == 0)
                 qWarning("call audio: capture read gave %d of %d, status %d, errno %d", int(n), frag, what, errno);
-            if (errors > MaxErrors || !ok)
-                break;
+            if (errors > MaxErrors || !ok) {
+                if (!reopenPcm(true, &pcm, &m_capHandle, &frag, &reopens))
+                    break;
+                h = static_cast<snd_pcm_t *>(pcm);
+                chunk.resize(frag);
+                errors = 0;
+            }
             continue;
         }
         errors = 0;
@@ -316,56 +351,57 @@ void CallAudio::session()
         snd_pcm_t *h = static_cast<snd_pcm_t *>(pcm);
         char frame[FrameBytes];
         QByteArray acc;
-        bool primed = false;
-        int errors = 0, underruns = 0, holes = 0, dropped = 0;
-        int lead = Lead, leadTop = Lead;
-        QElapsedTimer last, calm; // since the frame before this one; since the last hole or change of lead
-        last.start();
-        calm.start();
-        while (!m_stopping && LinkIo::recvAll(m_fd, frame, FrameBytes)) { // false: the engine closed it, or stop()
-            const qint64 waited = last.restart();
-            acc.append(frame, FrameBytes);
-            if (acc.size() > Keep) {
-                dropped += acc.size() - Lead;
-                acc.remove(0, acc.size() - Lead);
+        CallPlayout playout;
+        int errors = 0, underruns = 0, dropped = 0, reopens = 0;
+        QElapsedTimer clock;
+        clock.start();
+        while (!m_stopping) {
+            const int ready = waitReadable(m_fd, playout.waitMs(clock.elapsed()));
+            if (ready < 0)
+                break;
+            if (ready == 0) { // nothing came in time: silence, after the end of the last frame
+                acc.append(QByteArray(frag - acc.size() % frag, 0));
+                playout.filled();
+            } else {
+                if (!LinkIo::recvAll(m_fd, frame, FrameBytes)) // the engine closed it, or stop()
+                    break;
+                acc.append(QByteArray(playout.frame(clock.elapsed()) * BytesPerMs, 0));
+                acc.append(frame, FrameBytes);
+                if (acc.size() > Keep) {
+                    dropped += acc.size() - CallPlayout::Lead * BytesPerMs;
+                    acc.remove(0, acc.size() - CallPlayout::Lead * BytesPerMs);
+                }
             }
-            if (!primed)
-                acc.prepend(QByteArray(lead, 0));
-            primed = true;
             while (acc.size() >= frag && !m_stopping) {
                 const ssize_t n = snd_pcm_plugin_write(h, acc.constData(), frag);
                 if (n == frag) {
                     acc.remove(0, frag);
+                    playout.wrote(clock.elapsed(), frag / BytesPerMs);
                     errors = 0;
                     continue;
                 }
                 // Ran dry or the device changed: start again at once, keeping what hasn't played.
                 int what = 0;
+                const int err = errno;
                 const bool ok = recover(h, SND_PCM_CHANNEL_PLAYBACK, &what);
                 underruns++;
+                playout.dried(clock.elapsed());
                 if (errors++ == 0)
-                    qWarning("call audio: playback write gave %d of %d, status %d, errno %d", int(n), frag, what, errno);
-                if (errors > MaxErrors || !ok)
-                    goto done;
-                if (errors > 1) { // not just dry: try again with the next frame
-                    primed = false;
-                    break;
+                    qWarning("call audio: playback write gave %d of %d, status %d, errno %d", int(n), frag, what, err);
+                if (errors > MaxErrors || !ok) {
+                    if (!reopenPcm(false, &pcm, &m_playHandle, &frag, &reopens))
+                        goto done;
+                    h = static_cast<snd_pcm_t *>(pcm);
+                    acc.clear(); // seconds old by now
+                    errors = 0;
+                } else if (errors > 1) {
+                    usleep(20 * 1000);
                 }
-                if (waited < HoleMs) {
-                    holes++;
-                    lead = qMin(lead + FrameBytes, LeadMost);
-                    leadTop = qMax(leadTop, lead);
-                    calm.restart();
-                } else if (lead > Lead && calm.elapsed() > CalmMs) {
-                    lead -= FrameBytes;
-                    calm.restart();
-                }
-                acc.prepend(QByteArray(lead, 0));
             }
         }
 done:
-        qDebug("call audio: playback ran dry %d times, %d of them in speech, lead up to %d ms; %d bytes dropped to keep the delay down",
-               underruns, holes, leadTop / 32, dropped);
+        qDebug("call audio: playback ran dry %d times, %d holes in speech, lead up to %d ms; %d bytes dropped to keep the delay down",
+               underruns, playout.holes(), playout.leadTop(), dropped);
     }
     m_stopping = 1;
     ::shutdown(m_fd, SHUT_RDWR); // wakes the capture thread's send/read
