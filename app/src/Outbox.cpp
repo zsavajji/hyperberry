@@ -159,6 +159,8 @@ QString Outbox::send(const QString &cmd, const QVariantMap &args)
     const QString id = newId();
     QVariantMap a = args;
     a[cmd == "msg.forward" || cmd == "story.reply" ? "newId" : "id"] = id;
+    if (cmd == "msg.send")
+        a["at"] = QDateTime::currentMSecsSinceEpoch(); // the engine logs how long the send took from here
     QVariantMap entry;
     entry["id"] = id;
     entry["cmd"] = cmd;
@@ -174,8 +176,10 @@ QString Outbox::send(const QString &cmd, const QVariantMap &args)
     save();
     if (copy)
         startCopy(id, a["path"].toString());
-    notifyChanged(entry["chat"].toString());
+    // Before the page redraws, which takes the UI thread a while.
     post(entry);
+    m_engine->pushOut();
+    notifyChanged(entry["chat"].toString());
     return id;
 }
 

@@ -27,7 +27,7 @@ COALESCE(size, 0), COALESCE(path, ''), extra, COALESCE(sticker, '') FROM message
 func (t *storeTx) deleteMessage(chat, id string) {
 	m, had := t.messageByID(chat, id)
 	var newest string
-	wasLast := t.tx.QueryRow("SELECT id FROM messages WHERE chat = ? ORDER BY ts DESC LIMIT 1", chat).Scan(&newest) == nil && newest == id
+	wasLast := t.tx.QueryRow("SELECT id FROM messages WHERE chat = ? ORDER BY ts DESC, rowid DESC LIMIT 1", chat).Scan(&newest) == nil && newest == id
 	if t.exec("DELETE FROM messages WHERE chat = ? AND id = ?", chat, id) == 0 {
 		return
 	}
@@ -47,7 +47,7 @@ func (t *storeTx) deleteMessage(chat, id string) {
 
 func (t *storeTx) lastFromNewest(chat string) {
 	var newest string
-	if t.tx.QueryRow("SELECT id FROM messages WHERE chat = ? ORDER BY ts DESC LIMIT 1", chat).Scan(&newest) != nil {
+	if t.tx.QueryRow("SELECT id FROM messages WHERE chat = ? ORDER BY ts DESC, rowid DESC LIMIT 1", chat).Scan(&newest) != nil {
 		t.exec("UPDATE chats SET last_preview = NULL WHERE jid = ?", chat)
 		return
 	}
@@ -151,9 +151,12 @@ AND (state < ?1 OR (state = ?4 AND ?1 > ?5))`, state, chat, id, stateFailed, sta
 	}
 }
 
-// sentAs: ts is the server's time (0 keeps ours). A late failure doesn't undo a delivery.
+// sentAs: ts is the server's time (0 keeps ours), but never past a row stored after this one: the server stamps a message
+// when it gets it, seconds after the tap, and the row jumped below what had come or been typed meanwhile. A late failure
+// doesn't undo a delivery.
 func (t *storeTx) sentAs(chat, id string, ts int64, state int) {
-	if t.exec(`UPDATE messages SET ts = COALESCE(NULLIF(?1, 0), ts),
+	if t.exec(`UPDATE messages SET ts = CASE WHEN ?1 = 0 THEN ts ELSE MIN(?1, COALESCE((SELECT MIN(m.ts) FROM messages m
+WHERE m.chat = ?3 AND m.ts >= messages.ts AND m.rowid > messages.rowid), ?1)) END,
 state = CASE WHEN state = 0 THEN ?2 WHEN ?2 = 4 THEN state ELSE MAX(state, ?2) END
 WHERE chat = ?3 AND id = ?4`, ts, state, chat, id) > 0 {
 		t.changed(chat, id)
@@ -163,7 +166,7 @@ WHERE chat = ?3 AND id = ?4`, ts, state, chat, id) > 0 {
 
 func (t *storeTx) syncLast(chat, id string) {
 	var newest string
-	if t.tx.QueryRow("SELECT id FROM messages WHERE chat = ? ORDER BY ts DESC LIMIT 1", chat).Scan(&newest) != nil || newest != id {
+	if t.tx.QueryRow("SELECT id FROM messages WHERE chat = ? ORDER BY ts DESC, rowid DESC LIMIT 1", chat).Scan(&newest) != nil || newest != id {
 		return
 	}
 	if t.exec(`UPDATE chats SET last_ts = m.ts, last_state = m.state

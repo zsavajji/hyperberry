@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
@@ -53,7 +54,9 @@ func (s *Session) handleSend(req json.RawMessage) (any, error) {
 	var r struct {
 		Chat, Text, Quote, ID string
 		Mentions              []mention
+		At                    float64 // when Send was pressed, unix ms; only the log's
 	}
+	got := time.Now()
 	if err := json.Unmarshal(req, &r); err != nil || strings.TrimSpace(r.Text) == "" {
 		return nil, &Error{"bad_request", "msg.send needs chat and non-empty text"}
 	}
@@ -64,6 +67,8 @@ func (s *Session) handleSend(req json.RawMessage) (any, error) {
 	if dup {
 		return sendReply(cli, id), nil
 	}
+
+	s.out.asked(id, int64(r.At), got)
 
 	// The row keeps the text as typed ("@Anna Lee") and the mentions; the wire message has "@<number>".
 	extra := ""
@@ -84,7 +89,10 @@ func (s *Session) sendMsg(cli *whatsmeow.Client, jid types.JID, id string, msg *
 	if err != nil {
 		return sendDone{}, err
 	}
-	return sendDone{ts: resp.Timestamp.Unix()}, nil
+	d := resp.DebugTimings
+	return sendDone{ts: resp.Timestamp.Unix(), took: fmt.Sprintf("queue %d, members %d, devices %d, encryption %d, server %d ms",
+		d.Queue.Milliseconds(), (d.LIDFetch + d.GetParticipants).Milliseconds(), d.GetDevices.Milliseconds(),
+		(d.GroupEncrypt + d.PeerEncrypt).Milliseconds(), (d.Send + d.Resp + d.Retry).Milliseconds())}, nil
 }
 
 func textMessage(cli *whatsmeow.Client, chat, text string, q msgRow, ms []mention) *waE2E.Message {

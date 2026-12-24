@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"sync"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 type sendDone struct {
 	ts    int64
 	media string
+	took  string // where the time went, for the log
 }
 
 type attempt func(cli *whatsmeow.Client) (sendDone, error)
@@ -27,11 +29,41 @@ type outgoing struct {
 	up       bool // the gate is open
 	workers  map[string]bool
 	inflight map[string]string             // chat -> the id its worker is attempting now
+	clocks   map[string]sendClock          // by message id, until it is sent
 	timer    *time.Timer                   // opens the gate offlineWait after a connect, if the backlog's end hasn't
 	build    func(msgRow) (attempt, error) // tests'; nil is buildAttempt
 }
 
 var offlineWait = 10 * time.Second
+
+// sendClock: when Send was pressed (the UI's clock is the phone's too) and when the engine had the request.
+type sendClock struct{ tap, got time.Time }
+
+func (o *outgoing) asked(id string, tapMS int64, got time.Time) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.clocks == nil {
+		o.clocks = map[string]sendClock{}
+	}
+	c := sendClock{tap: got, got: got}
+	if tapMS > 0 {
+		c.tap = time.UnixMilli(tapMS)
+	}
+	o.clocks[id] = c
+}
+
+// took words a finished attempt that began at start: a slow send's cause is read off the log.
+func (o *outgoing) took(id string, start, now time.Time, wire string) string {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	c, ok := o.clocks[id]
+	if !ok {
+		return fmt.Sprintf("%d ms (%s)", now.Sub(start).Milliseconds(), wire)
+	}
+	delete(o.clocks, id)
+	return fmt.Sprintf("%d ms from the tap: engine had it at %d, its turn at %d (%s)", now.Sub(c.tap).Milliseconds(),
+		c.got.Sub(c.tap).Milliseconds(), start.Sub(c.tap).Milliseconds(), wire)
+}
 
 func (o *outgoing) connected(open func()) {
 	o.mu.Lock()
@@ -129,6 +161,7 @@ func (s *Session) next(chat string) (row msgRow, ok bool) {
 // try: down means the connection was gone, which leaves the row sending. A row that can't be rebuilt fails; it never stays
 // sending for good.
 func (s *Session) try(chat string, row msgRow) (down bool) {
+	start := time.Now()
 	cli := s.client()
 	if chat == ownStory {
 		return s.postStory(cli, row)
@@ -153,6 +186,7 @@ func (s *Session) try(chat string, row msgRow) (down bool) {
 	done, err := attempt(cli)
 	switch {
 	case err == nil:
+		s.log.Infof("sent %s: %s", row.ID, s.out.took(row.ID, start, time.Now(), done.took))
 		s.store.ops <- func(t *storeTx) {
 			t.sentAs(chat, row.ID, done.ts, stateSent)
 			if done.media != "" { // a caption edit or a forward reuses the upload

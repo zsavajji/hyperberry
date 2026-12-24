@@ -43,6 +43,38 @@ func TestReceiptsFollowAMergedChat(t *testing.T) {
 	}
 }
 
+// The user's report of 2026-12-23: a sent message took the server's later time and fell below the ones after it.
+func TestSentAsNeverPassesALaterRow(t *testing.T) {
+	tx, _ := newTestTx(t)
+	tx.ensureChat(tc, chatUser)
+	for _, m := range []msgRow{{ID: "a", TS: 10, Out: true}, {ID: "b", TS: 11, Out: true}, {ID: "in", TS: 12}} {
+		m.Chat, m.Kind = tc, msgText
+		tx.insertMessage(m)
+	}
+	order := func() (s string) {
+		tx.tx.QueryRow("SELECT group_concat(id, ' ') FROM (SELECT id FROM messages WHERE chat = ? ORDER BY ts, rowid)", tc).Scan(&s)
+		return
+	}
+	tx.sentAs(tc, "a", 13, stateSent)
+	if got := order(); got != "a b in" {
+		t.Errorf("after a's answer: %s", got)
+	}
+	tx.sentAs(tc, "b", 14, stateSent)
+	if got := order(); got != "a b in" {
+		t.Errorf("after b's answer: %s", got)
+	}
+	tx.insertMessage(msgRow{Chat: tc, ID: "c", TS: 13, Out: true, Kind: msgText})
+	tx.sentAs(tc, "c", 16, stateSent) // nothing after it: the server's time
+	if _, ts := stateOf(t, tx, "c"); ts != 16 {
+		t.Errorf("the newest took %d", ts)
+	}
+	tx.insertMessage(msgRow{Chat: tc, ID: "d", TS: 90, Out: true, Kind: msgText})
+	tx.sentAs(tc, "d", 20, stateSent) // the phone's clock was ahead
+	if _, ts := stateOf(t, tx, "d"); ts != 20 {
+		t.Errorf("a clock ahead left %d", ts)
+	}
+}
+
 // From WhatsApp's event to the row, in a group and in a 1:1 chat.
 func TestReceiptEventsReachTheTable(t *testing.T) {
 	st, cli := historyFixture(t)

@@ -74,6 +74,7 @@ public:
     Q_INVOKABLE QString request(const QString &cmd, const QVariantMap &args);
     // For background fetches: failures are logged, never put in failure. "" when not connected.
     QString requestQuiet(const QString &cmd, const QVariantMap &args);
+    void pushOut();
     // Puts a failure in failure, for a caller that sent quietly.
     void fail(const QString &cmd, const QString &code, const QString &message);
 

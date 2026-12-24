@@ -97,7 +97,7 @@ func (s *Session) uploadVoice(cli *whatsmeow.Client, jid types.JID, chat, id str
 		if resp, err = cli.SendMessage(ctx, jid, &waE2E.Message{AudioMessage: am}, whatsmeow.SendRequestExtra{ID: id}); err == nil {
 			// Kept so a forward can send the upload again.
 			info, _ := json.Marshal(mediaInfo{up.DirectPath, up.MediaKey, up.FileEncSHA256, up.FileSHA256, up.FileLength, mime})
-			return sendDone{resp.Timestamp.Unix(), string(info)}, nil
+			return sendDone{ts: resp.Timestamp.Unix(), media: string(info)}, nil
 		}
 	}
 	return sendDone{}, err

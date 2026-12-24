@@ -172,7 +172,7 @@ func (t *storeTx) revokeMessage(chat, id string) {
 
 func (t *storeTx) refreshLast(chat, id string, revoked bool) {
 	var newest string
-	err := t.tx.QueryRow("SELECT id FROM messages WHERE chat = ? ORDER BY ts DESC LIMIT 1", chat).Scan(&newest)
+	err := t.tx.QueryRow("SELECT id FROM messages WHERE chat = ? ORDER BY ts DESC, rowid DESC LIMIT 1", chat).Scan(&newest)
 	if err != nil || newest != id {
 		return
 	}

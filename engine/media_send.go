@@ -238,7 +238,7 @@ func (s *Session) uploadMedia(cli *whatsmeow.Client, jid types.JID, o *mediaOut)
 		var resp whatsmeow.SendResponse
 		if resp, err = cli.SendMessage(ctx, jid, mediaMessage(o, up, ci), whatsmeow.SendRequestExtra{ID: id}); err == nil {
 			info, _ := json.Marshal(mediaInfo{up.DirectPath, up.MediaKey, up.FileEncSHA256, up.FileSHA256, up.FileLength, o.mime})
-			return sendDone{resp.Timestamp.Unix(), string(info)}, nil
+			return sendDone{ts: resp.Timestamp.Unix(), media: string(info)}, nil
 		}
 	}
 	return sendDone{}, err

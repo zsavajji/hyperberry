@@ -167,6 +167,7 @@ void EngineLink::tryConnect()
 
 void EngineLink::socketConnected()
 {
+    m_socket.setSocketOption(QAbstractSocket::LowDelayOption, 1); // else a request can wait 200 ms for the last one's ACK
     m_helloId = QString::number(++m_counter);
     QVariantMap hello;
     hello["@"] = m_helloId;
@@ -514,4 +515,10 @@ void EngineLink::send(const QVariantMap &map)
     buf.replace('\r', "");
     buf.append('\n');
     m_socket.write(buf);
+}
+
+// Qt writes the socket only back in the event loop: a send doesn't wait for the page to draw it.
+void EngineLink::pushOut()
+{
+    m_socket.flush();
 }
