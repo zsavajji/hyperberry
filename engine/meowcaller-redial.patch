@@ -1,0 +1,66 @@
+Ours; applied by scripts/hypermeow-work.sh after meowcaller-audiostats.patch. After a network switch the relay often
+takes the new link but doesn't pass the peer's media to it, until some later dial: dial again sooner, and log how
+long the peer's audio was gone.
+
+--- a/engine_media.go
++++ b/engine_media.go
+@@ -307,8 +307,12 @@ const (
+ 	// relayRedialAfter and relayRedialLimit: how long a reconnected link may carry no peer media
+ 	// before it's dialled again, and how many times in a row.
+ 	relayReconnectConnectTimeout = 4 * time.Second
+-	relayRedialAfter             = 3 * time.Second
+-	relayRedialLimit             = 8
++	// hyperberry patch: 1.5 s and 16 were 3 s and 8. A link the relay bridges has the peer's media within
++	// the second, even a silent peer's (RTCP and pause frames, each about once a second); one it doesn't
++	// never gets it, and the wait between dials was nearly all of the 8 and 16 s without the peer's voice
++	// that two network switches took on the Classic (2026-12-22).
++	relayRedialAfter             = 1500 * time.Millisecond
++	relayRedialLimit             = 16
+ )
+ 
+ // wa-poc patch: an answered call whose first relay never carries the caller's media.
+@@ -1233,6 +1237,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 
+ 	var census reconnectCensus
+ 	var redials int
++	var lostAt time.Time // hyperberry patch: when the link that last had the peer's audio went
+ 	buf := make([]byte, 1500)
+ 	var rtpIn, rtpSeen, unprotectFail, rtpInspect, vidIn, appDataIn, appDataUnprotectFail, videoUnprotectFail, videoFrameIn, videoSinkMissing, rtcpIn, rtcpAuthFail, groupForwardingInvalid uint64
+ 	lateAudio := newLateAudioFilter()
+@@ -1253,6 +1258,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 			if ctx.Err() != nil {
+ 				return ctx.Err()
+ 			}
++			if lostAt.IsZero() {
++				lostAt = time.Now()
++			}
+ 			// wa-poc patch: reconnect rather than leave the call open with no media.
+ 			if err = reconnect(fmt.Errorf("relay recv: %w", err)); err != nil {
+ 				return err
+@@ -1271,11 +1279,11 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 		}
+ 		// wa-poc patch: a reconnected link can be accepted (allocate success, pongs) yet carry
+ 		// none of the peer's media, by chance of where it lands. With nothing from the peer
+-		// 3 s after reconnecting, dial again from a new socket, up to relayRedialLimit times.
+-		// wa-poc patch (experimental): nothing from the peer 1.5 s after reconnecting; ask it to
++		// relayRedialAfter after reconnecting, dial again from a new socket, up to relayRedialLimit times.
++		// wa-poc patch (experimental): nothing from the peer half that long after reconnecting; ask it to
+ 		// check the connection, which makes its side refresh.
+ 		if census.active() && !census.checked && rtpIn > 0 && census.audio == 0 && census.rtcp == 0 &&
+-			time.Since(census.since) > 1500*time.Millisecond {
++			time.Since(census.since) > relayRedialAfter/2 {
+ 			census.checked = true
+ 			go e.sendTransportCheck(callID)
+ 		}
+@@ -1289,6 +1297,11 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 			}
+ 		}
+ 		if census.active() && census.audio > 0 {
++			if !lostAt.IsZero() {
++				log.Info().Str("call_id", callID).Int64("after_ms", time.Since(lostAt).Milliseconds()).Int("redials", redials).
++					Msg("peer's audio is back after a reconnect")
++				lostAt = time.Time{}
++			}
+ 			redials = 0
+ 		}
+ 		if inbound && !groupMode.Load() && rtpSeen == 0 && rtcpIn == 0 && !census.active() &&

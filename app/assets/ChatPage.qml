@@ -9,6 +9,11 @@ Page {
     property bool closing: false
     property bool chatActive: !page.closing && nav.chatTabActive && !nav.movingPages
         && nav.top == page && nav.visibleTop == page
+    // The Classic's Call key (main.qml) does what the title bar's call button does.
+    property bool canCall: chatActive && title.canCall
+    function placeCall() {
+        title.placeCall()
+    }
     function stopReading() {
         page.closing = true
         ctl.setAtBottom(false)
@@ -359,6 +364,7 @@ Page {
         composer.editor.cursorPosition = composer.text.length
     }
     titleBar: ChatTitleBar {
+        id: title
         visibility: page.atEar ? ChromeVisibility.Hidden : ChromeVisibility.Visible
         chat: page.chat
         status: ctl.messages && ctl.messages.translating ? qsTr("Translating…") : ctl.status

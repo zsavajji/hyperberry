@@ -234,6 +234,12 @@ Sheet {
     ]
     // A Page with no field, so the keys have nowhere to go: the composer under the sheet is in the window below and gets none.
     Page {
+        // The Classic's End key, as in main.qml: the sheet is a scene of its own.
+        shortcuts: DeviceShortcut {
+            type: DeviceShortcuts.EndTap
+            enabled: sheet.phase != "" && !sheet.ended
+            onTriggered: engine.endKey()
+        }
         Container {
             horizontalAlignment: HorizontalAlignment.Fill
             verticalAlignment: VerticalAlignment.Fill

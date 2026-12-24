@@ -267,7 +267,13 @@ void EngineLink::readLines()
                 }
             } else {
                 const QString cmd = m_pending.take(id);
-                const bool quiet = m_quiet.remove(id);
+                bool quiet = m_quiet.remove(id);
+                if (cmd == "call.start") {
+                    if (m_starting.answered(id, ok))
+                        quiet = true;
+                    else if (!ok && m_call["id"].toString().isEmpty())
+                        endCall(error["code"].toString() == "offline" ? "offline" : "failed");
+                }
                 if (!ok)
                     emit failed(id, cmd, error["code"].toString());
                 if (!ok && quiet)
@@ -298,9 +304,16 @@ void EngineLink::readLines()
                 emit typing(map["chat"].toString(), map["who"].toString(), map["on"].toBool(),
                             map["voice"].toBool());
             else if (ev == "call") {
-                m_call = map;
-                m_call.remove("ev");
-                emit callChanged();
+                const StartingCall::Event todo = m_starting.event(map);
+                if (todo == StartingCall::HangUp) {
+                    QVariantMap args;
+                    args["id"] = map["id"];
+                    requestQuiet("call.hangup", args);
+                } else if (todo == StartingCall::Show) {
+                    m_call = map;
+                    m_call.remove("ev");
+                    emit callChanged();
+                }
             } else if (ev == "presence")
                 emit presence(map["chat"].toString(), map["online"].toBool(),
                               map["lastSeen"].toLongLong());
@@ -374,12 +387,9 @@ void EngineLink::finishLoss()
         emit connectedChanged();
         qDebug() << "engine: link lost";
         // The engine hangs a call up when its link goes; no `ended` event can follow.
-        if (!m_call.isEmpty() && m_call["state"].toString() != "ended") {
-            m_call["state"] = "ended";
-            m_call["reason"] = "offline";
-            emit callChanged();
-        }
+        endCall("offline");
     }
+    m_starting.reset();
     const QHash<QString, QString> pending = m_pending;
     m_pending.clear();
     for (QHash<QString, QString>::const_iterator it = pending.begin(); it != pending.end(); ++it) {
@@ -416,7 +426,41 @@ QString EngineLink::request(const QString &cmd, const QVariantMap &args)
         fail(cmd, "no_engine", tr("The engine isn't running."));
         return QString();
     }
-    return post(cmd, args);
+    if (cmd == "call.hangup" && args["id"].toString().isEmpty()) {
+        m_starting.drop();
+        endCall("hangup");
+        return QString();
+    }
+    if (cmd == "call.start" && m_starting.dropped()) {
+        fail(cmd, "busy", "the call hung up last is still being placed");
+        return QString();
+    }
+    const QString id = post(cmd, args);
+    if (cmd == "call.start" && (m_call.isEmpty() || m_call["state"].toString() == "ended")) {
+        m_call = m_starting.begin(id, args);
+        emit callChanged();
+    }
+    return id;
+}
+
+// Shows the call as over, before or without the engine's word.
+void EngineLink::endCall(const QString &reason)
+{
+    if (m_call.isEmpty() || m_call["state"].toString() == "ended")
+        return;
+    m_call["state"] = "ended";
+    m_call["reason"] = reason;
+    emit callChanged();
+}
+
+void EngineLink::endKey()
+{
+    const QString state = m_call["state"].toString();
+    if (state.isEmpty() || state == "ended")
+        return;
+    QVariantMap args;
+    args["id"] = m_call["id"];
+    request(state == "ringing" ? "call.reject" : "call.hangup", args);
 }
 
 QString EngineLink::requestQuiet(const QString &cmd, const QVariantMap &args)

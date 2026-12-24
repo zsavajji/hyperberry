@@ -1,6 +1,8 @@
 #ifndef ENGINELINK_H
 #define ENGINELINK_H
 
+#include "StartingCall.h"
+
 #include <bb/system/InvokeManager>
 #include <QAbstractSocket>
 #include <QElapsedTimer>
@@ -32,6 +34,7 @@ class EngineLink : public QObject
     // so nothing stays connected to a destroyed page. request() of the same cmd clears it.
     Q_PROPERTY(QVariantMap failure READ failure NOTIFY failureChanged)
     // The last `call` event's {id, chat, out, state, reason, since}; after "ended" it stays until the next call.
+    // A call.start shows here at once, with id "" until the engine has the call; call.hangup takes that "".
     Q_PROPERTY(QVariantMap call READ call NOTIFY callChanged)
 public:
     explicit EngineLink(QObject *parent = 0);
@@ -73,6 +76,9 @@ public:
     QString requestQuiet(const QString &cmd, const QVariantMap &args);
     // Puts a failure in failure, for a caller that sent quietly.
     void fail(const QString &cmd, const QString &code, const QString &message);
+
+    // Ends the call, or declines it while it rings: the Classic's End key.
+    Q_INVOKABLE void endKey();
 
 signals:
     void connectedChanged();
@@ -118,6 +124,7 @@ private slots:
 
 private:
     void finishLoss();
+    void endCall(const QString &reason);
     void startEngine();
     QString post(const QString &cmd, const QVariantMap &args);
     void send(const QVariantMap &map);
@@ -148,6 +155,7 @@ private:
     bool m_linked;
     QVariantMap m_failure;
     QVariantMap m_call;
+    StartingCall m_starting;
     // m_window: what Application's fullscreen, thumbnail and invisible last said; m_fullscreen is the effective value.
     bool m_fullscreen;
     bool m_window;

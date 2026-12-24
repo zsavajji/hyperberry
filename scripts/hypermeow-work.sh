@@ -26,6 +26,7 @@ patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller.patch >&2
 patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-group.patch >&2
 patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-prst.patch >&2
 patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-audiostats.patch >&2
+patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-redial.patch >&2
 patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-mlowfast.patch >&2
 patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-neon.patch >&2
 patch -s --fuzz=0 -p1 -d /tmp/meowcaller </src/engine/meowcaller-playout.patch >&2

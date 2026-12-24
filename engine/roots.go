@@ -1,10 +1,20 @@
-// BB10 has no CA certificates where Go looks for them (go-qnx's root_qnx.go reads /etc/openssl,
-// which BB10 doesn't have), so the engine carries Mozilla's roots and uses them even on a phone
-// with a store of its own: every phone trusts the same set. They age with golang.org/x/crypto:
+// The engine carries Mozilla's roots and uses them rather than the phone's own store: every phone trusts
+// the same set. They age with golang.org/x/crypto:
 // bump it with hypermeow.
 
 //go:debug x509usefallbackroots=1
 
 package main
 
-import _ "golang.org/x/crypto/x509roots/fallback"
+import (
+	"os"
+
+	_ "golang.org/x/crypto/x509roots/fallback"
+)
+
+// crypto/x509 reads the system's certificates before it sets them aside for ours. BB10 links /etc/openssl/certs to
+// its certificate manager's stores, 4 s to read on the Classic, all of it in the first connection after a start.
+func init() {
+	os.Setenv("SSL_CERT_FILE", os.DevNull)
+	os.Setenv("SSL_CERT_DIR", os.DevNull)
+}

@@ -18,6 +18,14 @@ TitleBar {
     signal tapped
     signal back
     signal groupCall
+    // What the call button does: audio or video is asked for a person, a group picks who to ring.
+    function placeCall() {
+        if (bar.chat.kind == 1) {
+            bar.groupCall()
+        } else {
+            callKind.show()
+        }
+    }
     kind: TitleBarKind.FreeForm
     // The status line must stay; the default let the bar scroll away with the list (Q10).
     scrollBehavior: TitleBarScrollBehavior.Sticky
@@ -115,22 +123,12 @@ TitleBar {
                 focusPolicy: FocusPolicy.KeyAndTouch
                 background: callBtn.focused ? Color.create("#33ffffff") : Color.Transparent
                 gestureHandlers: TapHandler {
-                    onTapped: {
-                        if (bar.chat.kind == 1) {
-                            bar.groupCall()
-                        } else {
-                            callKind.show()
-                        }
-                    }
+                    onTapped: bar.placeCall()
                 }
                 keyListeners: KeyListener {
                     onKeyReleased: {
                         if (event.key == 13 || event.key == 10) { // Enter: the trackpad's click
-                            if (bar.chat.kind == 1) {
-                                bar.groupCall()
-                            } else {
-                                callKind.show()
-                            }
+                            bar.placeCall()
                         }
                     }
                 }

@@ -1,5 +1,6 @@
 import bb.cascades 1.4
 import bb.system 1.2
+import hyperberry 1.0
 import "errors.js" as Errors
 
 // The tab menu, not tabs on the action bar, so the chat list keeps New chat as its Signature action. Pages reach the Chats pane by the id nav;
@@ -7,6 +8,21 @@ import "errors.js" as Errors
 TabbedPane {
     id: root
     showTabsOnActionBar: false
+    // The Classic's Call and End keys. A shortcut that is off leaves the key to the system: Call opens the Phone, End puts the app away.
+    // Not navigator_syskey_press_response(): Cascades answers for the app first, and the system takes the first answer.
+    shortcuts: [
+        DeviceShortcut {
+            type: DeviceShortcuts.SendTap
+            enabled: root.activeTab == chatsTab && !!nav.top && !!nav.top.canCall && !root.inCall
+            onTriggered: nav.top.placeCall()
+        },
+        DeviceShortcut {
+            type: DeviceShortcuts.EndTap
+            enabled: root.inCall
+            onTriggered: engine.endKey()
+        }
+    ]
+    property bool inCall: !!engine.call.state && engine.call.state != "ended"
     peekEnabled: nav.linked && !nav.noPeek
     onActiveTabChanged: {
         root.fillTab()
@@ -33,8 +49,8 @@ TabbedPane {
         ]
     }
     attachedObjects: [
-        // Made at the first call event that has a state, not at the start: it and the two pages below are most of the app's QML, built before the
-        // first frame for screens nobody asked for.
+        // Made a few seconds after the start (warmCall), or at a call that comes sooner: it and the two pages below are most of the app's QML,
+        // built before the first frame for screens nobody asked for.
         ComponentDefinition {
             id: callSheetDef
             source: "CallSheet.qml"
@@ -46,6 +62,13 @@ TabbedPane {
         ComponentDefinition {
             id: storiesPageDef
             source: "StoriesPage.qml"
+        },
+        // The call screen takes a while to build, which the first call of a run would wait for.
+        Timer {
+            id: warmCall
+            interval: 3000
+            singleShot: true
+            onTimeout: root.makeCallSheet()
         },
         SystemToast {
             id: callFailed
@@ -138,8 +161,15 @@ TabbedPane {
     property variant callSheet
     property variant liveCall: engine.call
     onLiveCallChanged: {
-        if (!callSheet && engine.call.state) {
+        if (engine.call.state) {
+            makeCallSheet()
+        }
+    }
+    function makeCallSheet() {
+        if (!callSheet) {
+            var began = new Date().getTime()
             callSheet = callSheetDef.createObject(root)
+            console.log("call screen: built in " + (new Date().getTime() - began) + " ms")
         }
     }
     // Animated stickers draw only while a chat page is on top (ChatPage's playsStickers) in the Chats tab, as noPeek is read.
@@ -209,6 +239,7 @@ TabbedPane {
                 Application.setCover(coverDef.createObject())
                 show()
                 checkHub()
+                warmCall.start()
             }
 
             // The Hub restarted and came back without our account (hubLost in the link body): the engine stops writing to it until its next start, so a
