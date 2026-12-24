@@ -71,7 +71,7 @@ func runEngine(container *sqlstore.Container, dataDir string, log waLog.Logger, 
 			}
 		}()
 	}
-	go hubActions(srv, invokes, st.nt.removeItem, st.nt.hubDeletesChat, st.unreadBefore, log.Sub("hub"))
+	go hubActions(srv, invokes, st.nt.removeItem, st.nt.hubDeletesChat, st.unreadBefore, st.nt.callAction, log.Sub("hub"))
 	go func() {
 		if err := srv.Serve(); err != nil {
 			log.Errorf("server: %v", err)

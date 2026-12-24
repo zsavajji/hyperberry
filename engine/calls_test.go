@@ -77,12 +77,12 @@ func TestCallRows(t *testing.T) {
 			ring = c.item.alert && c.item.body == "Incoming voice call" && c.item.title == "Anna"
 		case c.op == "remove" && c.item.id == callItemID(annaKey):
 			gone = true
-		case (c.op == "add" || c.op == "update") && c.item.id == hubItemID(annaKey):
+		case (c.op == "add" || c.op == "update") && c.item.id == loggedCallID(annaKey, "D1"):
 			chatItem = c.item.alert && c.item.body == "Missed voice call" && c.item.unread == 1
 		}
 	}
 	if !ring || !gone || !chatItem {
-		t.Errorf("hub: ring item %v, removed %v, chat item %v: %v", ring, gone, chatItem, calls)
+		t.Errorf("hub: ring item %v, removed %v, missed item %v: %v", ring, gone, chatItem, calls)
 	}
 
 	// Theirs, declined by us: missed too, and the other side hears it.

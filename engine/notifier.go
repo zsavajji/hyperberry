@@ -90,6 +90,29 @@ type note struct {
 
 // hubItem: an archived chat has no item. Call it after the row has its new values.
 func (t *storeTx) hubItem(chat string, add, alert bool) {
+	n, ok := t.hubNote(chat)
+	if !ok {
+		return
+	}
+	n.add, n.alert = add, alert && n.unread > 0 && !t.st.ui.seen(chat)
+	t.note(chat, n)
+}
+
+// hubCall: a finished call has an item of its own. The chat's item stays as it is.
+func (t *storeTx) hubCall(cs *callState, secs int, missed bool) {
+	n, ok := t.hubNote(cs.chat)
+	if !ok || n.gone {
+		return
+	}
+	c := loggedCall{ID: loggedCallID(cs.chat, cs.id), Title: n.title, Body: callText(cs.vid.f.video, cs.out, missed, secs), TS: cs.offer * 1000}
+	if missed && n.unread != 0 { // 0 when the chat is muted
+		c.Unread = 1
+	}
+	t.st.nt.callLogged(c, c.Unread > 0 && !t.st.ui.seen(cs.chat))
+}
+
+// hubNote is what the Hub should say of a chat; gone when it is archived.
+func (t *storeTx) hubNote(chat string) (note, bool) {
 	var name, preview sql.NullString
 	var last sql.NullInt64
 	var unread int
@@ -98,16 +121,14 @@ func (t *storeTx) hubItem(chat string, add, alert bool) {
 	err := t.tx.QueryRow("SELECT name, last_preview, unread, muted_until, archived, last_ts FROM chats WHERE jid = ?", chat).
 		Scan(&name, &preview, &unread, &muted, &archived, &last)
 	if err != nil {
-		return
+		return note{}, false
 	}
 	if archived {
-		t.note(chat, note{gone: true})
-		return
+		return note{gone: true}, true
 	}
 	if muted > time.Now().Unix() && unread > 0 {
 		unread = 0 // a muted chat's item shows read, so no LED and no Hub splat
 	}
-	alert = alert && unread > 0 && !t.st.ui.seen(chat)
 	title := name.String
 	if title == "" {
 		title, _, _ = strings.Cut(chat, "@")
@@ -119,7 +140,7 @@ func (t *storeTx) hubItem(chat string, add, alert bool) {
 	if ts == 0 {
 		ts = time.Now().Unix() // a chat with no message yet
 	}
-	t.note(chat, note{add: add, alert: alert, title: title, preview: preview.String, unread: unread, ts: ts})
+	return note{title: title, preview: preview.String, unread: unread, ts: ts}, true
 }
 
 // notifyIncoming: call it after addUnread and setLast.
@@ -157,9 +178,10 @@ func (t *storeTx) note(chat string, n note) {
 
 // hubState is hub.json; it tells an item add from an update.
 type hubState struct {
-	Account bool     `json:"account"`
-	Actions int      `json:"actions"`
-	Items   []string `json:"items"`
+	Account bool         `json:"account"`
+	Actions int          `json:"actions"`
+	Items   []string     `json:"items"`
+	Calls   []loggedCall `json:"calls,omitempty"`
 }
 
 // hubActionSet: the Hub fixes an account's actions and icons when it is added (an account update
@@ -194,6 +216,7 @@ type Notifier struct {
 	acct    bool            // our account is in the Hub
 	actions int             // the hubActionSet it was added with
 	items   map[string]bool // chats with an item in the Hub
+	calls   []loggedCall    // the finished calls in the Hub, oldest first
 }
 
 func newNotifier(dir string, log waLog.Logger) *Notifier {
@@ -215,7 +238,7 @@ func newNotifier(dir string, log waLog.Logger) *Notifier {
 	}
 	var hs hubState
 	if b, err := os.ReadFile(n.state); err == nil && json.Unmarshal(b, &hs) == nil {
-		n.acct, n.actions = hs.Account, hs.Actions
+		n.acct, n.actions, n.calls = hs.Account, hs.Actions, hs.Calls
 		for _, c := range hs.Items {
 			n.items[c] = true
 		}
@@ -248,7 +271,7 @@ func (n *Notifier) opened() bool {
 	}
 	n.ready = true
 	if fresh {
-		n.acct, n.items = false, map[string]bool{}
+		n.acct, n.items, n.calls = false, map[string]bool{}, nil
 		n.save()
 	}
 	n.log.Infof("hub: registered, new to the Hub: %v", fresh)
@@ -282,7 +305,7 @@ func (n *Notifier) reconnect(call func() error) error {
 	}
 	n.log.Warnf("hub: the Hub came back without our account: no more Hub calls until the next start")
 	n.lost.Store(true)
-	n.acct, n.items = false, map[string]bool{}
+	n.acct, n.items, n.calls = false, map[string]bool{}, nil
 	n.save()
 	if n.onLost != nil {
 		n.onLost()
@@ -302,7 +325,7 @@ func (n *Notifier) hubLost(b map[string]any, hello bool) map[string]any {
 }
 
 func (n *Notifier) save() {
-	hs := hubState{n.acct, n.actions, make([]string, 0, len(n.items))}
+	hs := hubState{n.acct, n.actions, make([]string, 0, len(n.items)), n.calls}
 	for c := range n.items {
 		hs.Items = append(hs.Items, c)
 	}
@@ -345,7 +368,7 @@ func (n *Notifier) dropAccount() {
 	if err := n.account(false); err != nil {
 		n.log.Debugf("hub: remove account: %v", err) // normally nothing was there
 	}
-	n.acct, n.items = false, map[string]bool{}
+	n.acct, n.items, n.calls = false, map[string]bool{}, nil
 	n.save()
 	n.log.Infof("hub: account removed")
 }
@@ -353,7 +376,11 @@ func (n *Notifier) dropAccount() {
 func (n *Notifier) apply(chat string, nt note) {
 	if nt.gone {
 		n.forget(chat)
+		n.dropCalls(callsOf(chat))
 		return
+	}
+	if nt.unread == 0 { // the chat was read, its missed calls with it
+		n.setCalls(callsOf(chat), 0)
 	}
 	if !n.opened() {
 		return

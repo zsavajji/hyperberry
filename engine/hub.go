@@ -54,8 +54,8 @@ type hubItem struct {
 // hubItemID hex-encodes the chat key, so the id carries nothing the Hub or a shell could trip on.
 func hubItemID(chat string) string { return "chat_" + hex.EncodeToString([]byte(chat)) }
 
-// hubCallRE matches a ringing call's item id.
-var hubCallRE = regexp.MustCompile(`call_[0-9a-f]+`)
+// hubCallRE matches a call's item id: ringing, or with the call's own id after the chat's, over.
+var hubCallRE = regexp.MustCompile(`call_[0-9a-f]+(?:_[0-9a-f]+)?`)
 
 var hubChatRE = regexp.MustCompile(`(?:chat|call)_([0-9a-f]+)`)
 
@@ -73,7 +73,7 @@ func hubChat(s string) string {
 }
 
 func hubActions(srv *Server, in <-chan invocation, remove func(chat string), whole func() bool,
-	prior func(ms int64) []string, log waLog.Logger) {
+	prior func(ms int64) []string, call func(action, id string), log waLog.Logger) {
 	for inv := range in {
 		if inv.action == hubMarkPrior {
 			ms, err := strconv.ParseInt(strings.TrimSpace(string(inv.data)), 10, 64)
@@ -94,8 +94,9 @@ func hubActions(srv *Server, in <-chan invocation, remove func(chat string), who
 		if inv.action != hubMarkRead && inv.action != hubMarkUnread && inv.action != hubDelete {
 			continue // START, TIMER_FIRED and the like need nothing
 		}
-		if hubCallRE.MatchString(inv.uri + " " + string(inv.data)) {
-			continue // the ringing call's item is no chat's state: nothing to mark or delete
+		if id := hubCallRE.FindString(inv.uri + " " + string(inv.data)); id != "" {
+			call(inv.action, id) // the item alone, never the chat
+			continue
 		}
 		chat := hubChat(inv.uri + " " + string(inv.data))
 		if chat == "" {

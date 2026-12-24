@@ -326,7 +326,7 @@ func (c *Calls) reconnecting() bool {
 }
 
 // writeRow writes the call's row as a live message would: a new chat is made, the preview follows,
-// a missed call is unread and alerts. secs < 0 is no duration.
+// a missed call is unread and alerts, through the call's own Hub item. secs < 0 is no duration.
 func (c *Calls) writeRow(cs *callState, text string, secs int, missed bool) {
 	row := msgRow{Chat: cs.chat, ID: "call-" + cs.id, TS: cs.offer, Out: cs.out, State: stateRead,
 		Kind: msgNotice, Text: cs.kind(text)}
@@ -348,13 +348,13 @@ func (c *Calls) writeRow(cs *callState, text string, secs int, missed bool) {
 		}
 		fresh := t.insertMessage(row)
 		t.setLast(cs.chat, row.TS, chatPreview(row), row.Out, row.State)
-		switch {
-		case missed && fresh:
-			t.addUnread(cs.chat, 1)
-			t.notifyIncoming(cs.chat)
-		default: // the chat's Hub item, if it has one, shows the new preview
-			t.hubItem(cs.chat, false, false)
+		if !fresh {
+			return // the same call, told again
 		}
+		if missed {
+			t.addUnread(cs.chat, 1)
+		}
+		t.hubCall(cs, secs, missed)
 	}
 }
 

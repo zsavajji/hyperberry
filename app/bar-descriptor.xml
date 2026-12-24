@@ -69,6 +69,7 @@
             <action>com.zsavajji.hyperberry.MARKUNREAD</action>
             <action>bb.action.DELETE</action>
             <mime-type>application/vnd.zsavajji.hyperberry.chat</mime-type>
+            <mime-type>application/vnd.zsavajji.hyperberry.call</mime-type>
             <property var="uris" value="data://,pim:"/>
         </filter>
         <!-- The Hub's date divider: Mark Prior Read, sent to the account's target name with the
@@ -94,7 +95,7 @@
     <invoke-target id="com.zsavajji.hyperberry">
         <invoke-target-type>application</invoke-target-type>
         <entry-point-id>HyperBerry</entry-point-id>
-        <!-- A ringing call's item in the Hub opens the app, where the call screen is. -->
+        <!-- A call's item in the Hub, ringing or over, opens the app at the chat; the call screen is there while it rings. -->
         <filter>
             <action>bb.action.OPEN</action>
             <action>bb.action.VIEW</action>
