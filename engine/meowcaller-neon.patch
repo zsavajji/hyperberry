@@ -1,0 +1,829 @@
+Ours; applied by scripts/hypermeow-work.sh after meowcaller-mlowfast.patch. The voice encoder's heaviest loops in C with
+NEON (mlow/native.c), and the LPC windows worked out once. The stream is no longer the Go one to the bit, only as good:
+native_test.go compares each loop and the decoded sound. Without cgo, and on amd64, the Go loops run as before.
+
+--- a/mlow/celp_enc.go
++++ b/mlow/celp_enc.go
+@@ -180,6 +180,10 @@ func celpQ(num, den []float32, l int, q []float32) {
+ // 2*lResp-1; x must be readable up to n+lResp (zero padded).
+ func celpMultSymtoepl2(c []float32, lResp int, x, y []float32, n int) {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/ed12f359a086b28e807ba236f0977af1000859fe/wacore/src/voip/mlow/smpl_celp.rs#L312-L334
++	if native {
++		nativeSymtoep(c, lResp, x, y, n)
++		return
++	}
+ 	length := lResp
+ 	nn := 0
+ 	for nn < lResp-1 {
+@@ -526,12 +530,12 @@ func newFcbState() fcbState {
+ 	}
+ }
+ 
+-func (s *fcbState) cloneFrom(o *fcbState) {
++func (s *fcbState) cloneFrom(o *fcbState, n int) {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/ed12f359a086b28e807ba236f0977af1000859fe/wacore/src/voip/mlow/smpl_celp.rs#L707-L724
+ 	copy(s.pulsePositions, o.pulsePositions)
+ 	copy(s.pulseSigns, o.pulseSigns)
+-	copy(s.num, o.num)
+-	copy(s.den, o.den)
++	copy(s.num[:n], o.num)
++	copy(s.den[:n], o.den)
+ }
+ 
+ // CelpEncoder is the persistent encode-side CELP state.
+@@ -599,6 +603,13 @@ func NewCelpEncoder(lowRate bool, percRespLen, fcbSubfrlen, subfrPerPacket int)
+ 
+ func (e *CelpEncoder) percFiltMa(x []float32, xBase, n int, coef []float32, coefLen int, y []float32) {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/ed12f359a086b28e807ba236f0977af1000859fe/wacore/src/voip/mlow/smpl_celp.rs#L873-L888
++	if native {
++		if e.useMa9 {
++			coefLen = 10
++		}
++		nativeFiltMa(x, xBase, n, coef, coefLen, y)
++		return
++	}
+ 	if e.useMa9 {
+ 		celpFiltMa9(x, xBase, n, coef, coefLen, y)
+ 	} else {
+@@ -799,14 +810,21 @@ func (e *CelpEncoder) addPulse(sc *fcbSearchScratch, fcbIdxIn int, dAbs, dSign [
+ 	from := &sc.fcbStates[sc.readIdx][fcbStateIdx]
+ 	to := &sc.fcbStates[sc.writeIdx][idx]
+ 	num, den := to.num[:fcbSubfrlen], to.den[:fcbSubfrlen]
++	q := sc.qAdd
++	var sortIx [celpMaxNumsurv]int32
++	inC := native && fcbSubfrlen%4 == 0
+ 
+ 	add := dAbs[fcbPosNew]
+-	for i, v := range from.num[:len(num)] {
+-		num[i] = v + add
++	if !inC {
++		for i, v := range from.num[:len(num)] {
++			num[i] = v + add
++		}
++		copy(den, from.den)
+ 	}
+-	copy(den, from.den)
+ 
+-	if pitchSharp == 0.0 {
++	if inC {
++		e.nativeAddPulse(&sc.fcbs[fcbIdxIn], from, to, lag, pitchSharp, dAbs, dSign, q, sortIx[:numsurv])
++	} else if pitchSharp == 0.0 {
+ 		nz0, nz1 := celpNonZeroRange(fcbPosNew, percRespLen, fcbSubfrlen)
+ 		colOff := celpPhiColOffset(fcbPosNew)
+ 		var dDen float32
+@@ -894,10 +912,10 @@ func (e *CelpEncoder) addPulse(sc *fcbSearchScratch, fcbIdxIn int, dAbs, dSign [
+ 	to.pulseSigns[fcbNPulses] = fcbSignNew
+ 
+ 	newNPulses := fcbNPulses + 1
+-	q := sc.qAdd
+-	celpQ(to.num, to.den, fcbSubfrlen, q)
+-	var sortIx [celpMaxNumsurv]int32
+-	celpGetMaxiK(q, sortIx[:], fcbSubfrlen, numsurv)
++	if !inC {
++		celpQ(to.num, to.den, fcbSubfrlen, q)
++		celpGetMaxiK(q, sortIx[:], fcbSubfrlen, numsurv)
++	}
+ 	for i := 0; i < numsurv; i++ {
+ 		pos := int(sortIx[i])
+ 		sgntr := fcbSgntrBase + e.sgntrs[pos]
+@@ -1091,7 +1109,7 @@ func (e *CelpEncoder) checkIfBetterDeldec(sc *fcbSearchScratch, fromCand bool, i
+ 	if f.wnrg > *nrgThr {
+ 		*nrgThr = f.wnrg
+ 		*bestFcb = *f
+-		bestFcbState.cloneFrom(&sc.fcbStates[sc.readIdx][f.fcbStateIdx])
++		bestFcbState.cloneFrom(&sc.fcbStates[sc.readIdx][f.fcbStateIdx], e.fcbSubfrlen)
+ 	}
+ }
+ 
+--- a/mlow/fft.go
++++ b/mlow/fft.go
+@@ -45,6 +45,9 @@ func smallestFactor(n int) int {
+ type fftPlan struct {
+ 	perm   []int32
+ 	stages []fftStage // the shortest first
++	// The same for native.c: p and m of each stage, and all the twiddles in one. shape is nil if a factor is over 8.
++	shape []int32
++	w     []cpx
+ }
+ 
+ // fftStage joins p transforms of length m into one of p*m. w holds the twiddles in the order run reads
+@@ -84,6 +87,13 @@ func fftPlanFor(n int, sign float32) *fftPlan {
+ 		pl.stages = append(pl.stages, st)
+ 		m *= p
+ 	}
++	for _, st := range pl.stages {
++		pl.shape = append(pl.shape, int32(st.p), int32(st.m))
++		pl.w = append(pl.w, st.w...)
++	}
++	if len(factors) > 0 && factors[len(factors)-1] > 8 { // the largest is the last
++		pl.shape = nil
++	}
+ 	v, _ := fftPlans.LoadOrStore(fftKey{n, sign}, pl)
+ 	return v.(*fftPlan)
+ }
+@@ -101,6 +111,10 @@ func fftOrder(perm []int32, factors []int, start, stride int) []int32 {
+ 
+ // run transforms x, whose inputs are already in perm's order.
+ func (pl *fftPlan) run(x []cpx) {
++	if native && pl.shape != nil {
++		nativeFFT(pl, x)
++		return
++	}
+ 	for _, st := range pl.stages {
+ 		p, m := st.p, st.m
+ 		for at := 0; at < len(x); at += p * m {
+--- a/mlow/lpc.go
++++ b/mlow/lpc.go
+@@ -77,19 +77,19 @@ func genCosWin(n int) []float32 {
+ 	return w
+ }
+ 
++// The windows below, worked out once (hyperberry).
++var lpcWin1, lpcWin3Long, lpcWin3Short = genSinWin(smplLPCWin120msLen), genCosWin(smplWin3LongLen), genCosWin(smplWin3ShortLen)
++
+ // smplWindowLPC20 applies the 20 ms LPC analysis window to a raw analysis buffer,
+ // producing the windowed buffer the autocorrelation FFT consumes. useLongWin
+ // selects the 64-tap vs 32-tap trailing cosine taper.
+ func smplWindowLPC20(input *[SmplLPCBufLen]float32, useLongWin bool) [SmplLPCBufLen]float32 {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/674e85164b35ca19115dfebcf605708d15951ee7/wacore/src/voip/mlow/smpl_lpc.rs#L55-L90
+-	win1 := genSinWin(smplLPCWin120msLen)
+-	var win3 []float32
+-	var win3len int
++	win1, win3 := lpcWin1, lpcWin3Short
+ 	if useLongWin {
+-		win3, win3len = genCosWin(smplWin3LongLen), smplWin3LongLen
+-	} else {
+-		win3, win3len = genCosWin(smplWin3ShortLen), smplWin3ShortLen
++		win3 = lpcWin3Long
+ 	}
++	win3len := len(win3)
+ 	var out [SmplLPCBufLen]float32
+ 	for i := 0; i < smplLPCWin120msLen; i++ {
+ 		out[i] = input[i] * win1[i]
+--- /dev/null
++++ b/mlow/native.c
+@@ -0,0 +1,246 @@
++//go:build cgo && (arm || arm64)
++
++// The voice encoder's heaviest loops in C with NEON (hyperberry). Each does what the Go code it stands in for does,
++// but sums in fours, so the last bits differ. native_test.go holds the two against each other.
++#include "native.h"
++#include <arm_neon.h>
++#include <float.h>
++
++static inline float sum4(float32x4_t v) {
++	float32x2_t s = vadd_f32(vget_low_f32(v), vget_high_f32(v));
++	return vget_lane_f32(vpadd_f32(s, s), 0);
++}
++
++static inline float dot(const float *a, const float *b, int n) {
++	float32x4_t s0 = vdupq_n_f32(0), s1 = s0;
++	int i = 0;
++	for (; i + 8 <= n; i += 8) {
++		s0 = vmlaq_f32(s0, vld1q_f32(a + i), vld1q_f32(b + i));
++		s1 = vmlaq_f32(s1, vld1q_f32(a + i + 4), vld1q_f32(b + i + 4));
++	}
++	if (i + 4 <= n) {
++		s0 = vmlaq_f32(s0, vld1q_f32(a + i), vld1q_f32(b + i));
++		i += 4;
++	}
++	float r = sum4(vaddq_f32(s0, s1));
++	for (; i < n; i++)
++		r += a[i] * b[i];
++	return r;
++}
++
++// 1/v; ARMv7 has no vector division.
++static inline float32x4_t inverse(float32x4_t v) {
++	float32x4_t r = vrecpeq_f32(v);
++	r = vmulq_f32(r, vrecpsq_f32(v, r));
++	return vmulq_f32(r, vrecpsq_f32(v, r));
++}
++
++static inline float32x4_t root(float32x4_t v) {
++	float32x4_t r = vrsqrteq_f32(v);
++	r = vmulq_f32(r, vrsqrtsq_f32(vmulq_f32(v, r), r));
++	r = vmulq_f32(r, vrsqrtsq_f32(vmulq_f32(v, r), r));
++	return vmulq_f32(v, r);
++}
++
++static void fft2(cpx *a, cpx *b, int m, const cpx *w) {
++	int k = 0;
++	for (; k + 4 <= m; k += 4, w += 8) {
++		float32x4x2_t u = vld2q_f32(&a[k].re), v = vld2q_f32(&b[k].re), x, y;
++		float32x4x4_t t = vld4q_f32(&w[0].re); // w[0] and w[1] of four k
++		x.val[0] = vmlsq_f32(vmlaq_f32(u.val[0], v.val[0], t.val[0]), v.val[1], t.val[1]);
++		x.val[1] = vmlaq_f32(vmlaq_f32(u.val[1], v.val[0], t.val[1]), v.val[1], t.val[0]);
++		y.val[0] = vmlsq_f32(vmlaq_f32(u.val[0], v.val[0], t.val[2]), v.val[1], t.val[3]);
++		y.val[1] = vmlaq_f32(vmlaq_f32(u.val[1], v.val[0], t.val[3]), v.val[1], t.val[2]);
++		vst2q_f32(&a[k].re, x);
++		vst2q_f32(&b[k].re, y);
++	}
++	for (; k < m; k++, w += 2) {
++		cpx u = a[k], v = b[k];
++		a[k].re = u.re + v.re * w[0].re - v.im * w[0].im;
++		a[k].im = u.im + v.re * w[0].im + v.im * w[0].re;
++		b[k].re = u.re + v.re * w[1].re - v.im * w[1].im;
++		b[k].im = u.im + v.re * w[1].im + v.im * w[1].re;
++	}
++}
++
++// shape: p and m of each stage; w: the stages' twiddles, one after another.
++void mlow_fft(cpx *x, int n, const int32_t *shape, int stages, const cpx *w) {
++	for (int s = 0; s < stages; s++) {
++		int p = shape[2 * s], m = shape[2 * s + 1];
++		for (int at = 0; at < n; at += p * m) {
++			cpx *b = x + at;
++			if (p == 2) {
++				fft2(b, b + m, m, w);
++				continue;
++			}
++			const cpx *t = w;
++			for (int k = 0; k < m; k++) {
++				cpx in[MLOW_RADIX];
++				for (int q = 0; q < p; q++)
++					in[q] = b[k + q * m];
++				for (int r = 0; r < p; r++, t += p - 1) {
++					cpx acc = in[0];
++					for (int q = 1; q < p; q++) {
++						acc.re += in[q].re * t[q - 1].re - in[q].im * t[q - 1].im;
++						acc.im += in[q].re * t[q - 1].im + in[q].im * t[q - 1].re;
++					}
++					b[k + r * m] = acc;
++				}
++			}
++		}
++		w += m * p * (p - 1);
++	}
++}
++
++void mlow_filt_ma(const float *x, int n, const float *coef, int len, float *y) {
++	int k = 0;
++	for (; k + 8 <= n; k += 8) {
++		float32x4_t s0 = vmulq_n_f32(vld1q_f32(x + k), coef[0]), s1 = vmulq_n_f32(vld1q_f32(x + k + 4), coef[0]);
++		for (int i = 1; i < len; i++) {
++			s0 = vmlaq_n_f32(s0, vld1q_f32(x + k - i), coef[i]);
++			s1 = vmlaq_n_f32(s1, vld1q_f32(x + k + 4 - i), coef[i]);
++		}
++		vst1q_f32(y + k, s0);
++		vst1q_f32(y + k + 4, s1);
++	}
++	for (; k < n; k++) {
++		float s = coef[0] * x[k];
++		for (int i = 1; i < len; i++)
++			s += coef[i] * x[k - i];
++		y[k] = s;
++	}
++}
++
++void mlow_symtoep(const float *c, int l, const float *x, float *y, int n) {
++	int nn = 0, len = l;
++	for (; nn < l - 1; nn++, len++)
++		y[nn] = dot(c + l - 1 - nn, x, len);
++	for (len = 2 * l; nn < n - l; nn++)
++		y[nn] = dot(c, x + nn + 1 - l, len);
++	for (; nn < n; nn++) {
++		len--;
++		y[nn] = dot(c, x + nn + 1 - l, len);
++	}
++}
++
++void mlow_corr(const float *a, const float *b, int len, int count, const float *h, float thres, float scale, float *c) {
++	for (int i = 0; i < count; i++)
++		if (!h || h[i] > thres)
++			c[i] = scale * dot(a, b - i, len);
++}
++
++void mlow_upsamp(float *buf, int xEnd, int yEnd, int len, const float *f) {
++	int k = 0;
++	// Four at a time while what they write lies above all they still have to read.
++	for (; k + 4 <= len && yEnd - 2 * k - 7 > xEnd - k + 4; k += 4) {
++		const float *x = buf + xEnd - k - 3; // the four, upwards
++		float32x4x2_t o;
++		float32x4_t s = vmulq_n_f32(vaddq_f32(vld1q_f32(x - 3), vld1q_f32(x + 4)), f[0]);
++		for (int j = 1; j < 4; j++)
++			s = vmlaq_n_f32(s, vaddq_f32(vld1q_f32(x + j - 3), vld1q_f32(x + 4 - j)), f[j]);
++		o.val[0] = vld1q_f32(x);
++		o.val[1] = s;
++		vst2q_f32(buf + yEnd - 2 * k - 7, o);
++	}
++	for (; k < len; k++) {
++		const float *x = buf + xEnd - k;
++		float s = 0;
++		for (int j = 0; j < 4; j++)
++			s += (x[j - 3] + x[4 - j]) * f[j];
++		buf[yEnd - 2 * k] = s;
++		buf[yEnd - 2 * k - 1] = *x;
++	}
++}
++
++// out = scale * ((sqrt(e + 1e-30) + r) / 2)^2
++void mlow_mean_sq(const float *e, float r, float scale, int n, float *out) {
++	float32x4_t tiny = vdupq_n_f32(1e-30f), other = vdupq_n_f32(r);
++	scale *= 0.25f;
++	for (int i = 0; i < n; i += 4) {
++		float in[4] = {0}, last[4];
++		int part = n - i < 4;
++		for (int j = 0; part && j < n - i; j++)
++			in[j] = e[i + j];
++		float32x4_t s = vaddq_f32(root(vaddq_f32(vld1q_f32(part ? in : e + i), tiny)), other);
++		vst1q_f32(part ? last : out + i, vmulq_n_f32(vmulq_f32(s, s), scale));
++		for (int j = 0; part && j < n - i; j++)
++			out[i + j] = last[j];
++	}
++}
++
++void mlow_ratio(const float *a, const float *b, int n, float *out) {
++	int i = 0;
++	for (; i + 4 <= n; i += 4)
++		vst1q_f32(out + i, vmulq_f32(vld1q_f32(a + i), inverse(vld1q_f32(b + i))));
++	for (; i < n; i++)
++		out[i] = a[i] / b[i];
++}
++
++void mlow_max_k(const float *x, int n, int k, int32_t *idx) {
++	float v[MLOW_MAX_N + 4];
++	int i;
++	for (i = 0; i < n; i++)
++		v[i] = x[i];
++	for (; i & 3; i++)
++		v[i] = -FLT_MAX;
++	for (int kk = 0; kk < k; kk++) {
++		float32x4_t m = vld1q_f32(v);
++		for (int j = 4; j < i; j += 4)
++			m = vmaxq_f32(m, vld1q_f32(v + j));
++		float32x2_t h = vpmax_f32(vget_low_f32(m), vget_high_f32(m));
++		float best = vget_lane_f32(vpmax_f32(h, h), 0);
++		int at = 0;
++		while (at < n - 1 && v[at] != best)
++			at++;
++		v[at] = -FLT_MAX;
++		idx[kk] = at;
++	}
++}
++
++static inline int least(int a, int b) { return a < b ? a : b; }
++static inline int most(int a, int b) { return a > b ? a : b; }
++
++void mlow_add_pulse(const mlow_pulse *p, const float *fromNum, const float *fromDen, const int32_t *pos,
++		const float *sgn, float *num, float *den, const float *dAbs, const float *dSign, const float *phiFlip,
++		float *q, int32_t *best) {
++	int n = p->n, at = p->pos;
++	const float *phi = phiFlip + MLOW_SF; // phi[i - pos]
++	float two = 2 * p->sign, dDen = 0, dd[MLOW_SF] = {0};
++	if (p->sharp == 0) {
++		for (int i = 0; i < p->pulses; i++)
++			dDen += phi[pos[i] - at] * sgn[i];
++		dDen = dDen * two + phi[0];
++		for (int i = most(at - p->resp + 1, 0); i < least(at + p->resp, n); i++)
++			dd[i] = phi[i - at];
++	} else {
++		float g1 = 1, own = 0;
++		for (int a = at; a < n; a += p->lag, g1 *= p->sharp) {
++			for (int i = 0; i < p->pulses; i++) {
++				float g2 = g1;
++				for (int b = pos[i]; b < n; b += p->lag, g2 *= p->sharp)
++					dDen += g2 * phi[b - a] * sgn[i];
++			}
++			float g2 = g1;
++			for (int b = at; b < n; b += p->lag, g2 *= p->sharp)
++				own += g2 * phi[b - a];
++			int lo = most(a - p->resp + 1, 0), hi = least(a + p->resp, n);
++			g2 = g1;
++			for (int k = 0; k < n; k += p->lag, g2 *= p->sharp) {
++				int end = least(n, hi) - k;
++				for (int i = most(lo - k, 0); i < end; i++)
++					dd[i] += g2 * phi[i + k - a];
++			}
++		}
++		dDen = dDen * two + own;
++	}
++	float32x4_t add = vdupq_n_f32(dAbs[at]), all = vdupq_n_f32(dDen);
++	for (int i = 0; i < n; i += 4) { // n is a multiple of 4: the caller checks
++		float32x4_t a = vaddq_f32(vld1q_f32(fromNum + i), add);
++		float32x4_t b = vaddq_f32(vld1q_f32(fromDen + i), all);
++		b = vmlaq_f32(b, vmulq_n_f32(vld1q_f32(dSign + i), two), vld1q_f32(dd + i));
++		vst1q_f32(num + i, a);
++		vst1q_f32(den + i, b);
++		vst1q_f32(q + i, vmulq_f32(vmulq_f32(a, a), inverse(b)));
++	}
++	mlow_max_k(q, n, p->surv, best);
++}
+--- /dev/null
++++ b/mlow/native.go
+@@ -0,0 +1,90 @@
++//go:build cgo && (arm || arm64)
++
++package mlow
++
++/*
++#cgo CFLAGS: -O3
++#cgo arm CFLAGS: -mfpu=neon
++#cgo noescape mlow_fft
++#cgo nocallback mlow_fft
++#cgo noescape mlow_filt_ma
++#cgo nocallback mlow_filt_ma
++#cgo noescape mlow_symtoep
++#cgo nocallback mlow_symtoep
++#cgo noescape mlow_corr
++#cgo nocallback mlow_corr
++#cgo noescape mlow_upsamp
++#cgo nocallback mlow_upsamp
++#cgo noescape mlow_mean_sq
++#cgo nocallback mlow_mean_sq
++#cgo noescape mlow_ratio
++#cgo nocallback mlow_ratio
++#cgo noescape mlow_max_k
++#cgo nocallback mlow_max_k
++#cgo noescape mlow_add_pulse
++#cgo nocallback mlow_add_pulse
++#include "native.h"
++*/
++import "C"
++import "unsafe"
++
++// native: the loops in native.c stand in for the Go ones. A variable for the test that compares the two.
++var native = true
++
++// f is the C pointer to s, which must hold n values.
++func f(s []float32, n int) *C.float { return (*C.float)(&s[:n:n][0]) }
++
++func nativeFFT(pl *fftPlan, x []cpx) {
++	C.mlow_fft((*C.cpx)(unsafe.Pointer(&x[0])), C.int(len(x)), (*C.int32_t)(&pl.shape[0]), C.int(len(pl.stages)),
++		(*C.cpx)(unsafe.Pointer(&pl.w[0])))
++}
++
++func nativeFiltMa(x []float32, xBase, n int, coef []float32, coefLen int, y []float32) {
++	_ = x[xBase-coefLen+1]
++	C.mlow_filt_ma(f(x[xBase:], n), C.int(n), f(coef, coefLen), C.int(coefLen), f(y, n))
++}
++
++func nativeSymtoep(c []float32, l int, x, y []float32, n int) {
++	C.mlow_symtoep(f(c, 2*l), C.int(l), f(x, max(n, 2*l-2)), f(y, n), C.int(n))
++}
++
++// nativeCorr: c[i] = scale * (a . buf[at-i:]) over n values, for each of count lags; only where h > thres if h is given.
++func nativeCorr(a, buf []float32, at, n, count int, h []float32, thres, scale float32, c []float32) {
++	_ = buf[at-count+1]
++	var hp *C.float
++	if h != nil {
++		hp = f(h, count)
++	}
++	C.mlow_corr(f(a, n), f(buf[at:], n), C.int(n), C.int(count), hp, C.float(thres), C.float(scale), f(c, count))
++}
++
++func nativeUpsamp(buf []float32, xEnd, yEnd, length int) {
++	_, _, _ = buf[xEnd-length+1-3], buf[yEnd-2*length+1], buf[xEnd+4]
++	C.mlow_upsamp(f(buf, yEnd+1), C.int(xEnd), C.int(yEnd), C.int(length), (*C.float)(&peInterpolFiltC[0]))
++}
++
++func nativeMeanSq(e []float32, r, scale float32, n int, out []float32) {
++	C.mlow_mean_sq(f(e, n), C.float(r), C.float(scale), C.int(n), f(out, n))
++}
++
++func nativeRatio(a, b []float32, n int, out []float32) {
++	C.mlow_ratio(f(a, n), f(b, n), C.int(n), f(out, n))
++}
++
++func nativeMaxK(x []float32, k int) []int {
++	idx := make([]int32, k)
++	C.mlow_max_k(f(x, len(x)), C.int(len(x)), C.int(k), (*C.int32_t)(&idx[0]))
++	out := make([]int, k)
++	for i, v := range idx {
++		out[i] = int(v)
++	}
++	return out
++}
++
++func (e *CelpEncoder) nativeAddPulse(p *fcb, from, to *fcbState, lag int32, sharp float32, dAbs, dSign, q []float32, best []int32) {
++	n := e.fcbSubfrlen
++	cp := C.mlow_pulse{n: C.int32_t(n), resp: C.int32_t(e.percRespLen), pos: C.int32_t(p.posNew), pulses: C.int32_t(p.nPulses),
++		lag: C.int32_t(lag), surv: C.int32_t(len(best)), sign: C.float(p.signNew), sharp: C.float(sharp)}
++	C.mlow_add_pulse(&cp, f(from.num, n), f(from.den, n), (*C.int32_t)(&from.pulsePositions[0]), f(from.pulseSigns, 1),
++		f(to.num, n), f(to.den, n), f(dAbs, n), f(dSign, n), f(e.phiFlip, 2*smplMaxSfLen), f(q, n), (*C.int32_t)(&best[0]))
++}
+--- /dev/null
++++ b/mlow/native.h
+@@ -0,0 +1,18 @@
++#include <stdint.h>
++
++enum { MLOW_SF = 160, MLOW_RADIX = 8, MLOW_MAX_N = 4096 };
++
++typedef struct { float re, im; } cpx;
++typedef struct { int32_t n, resp, pos, pulses, lag, surv; float sign, sharp; } mlow_pulse;
++
++void mlow_fft(cpx *x, int n, const int32_t *shape, int stages, const cpx *w);
++void mlow_filt_ma(const float *x, int n, const float *coef, int len, float *y);
++void mlow_symtoep(const float *c, int l, const float *x, float *y, int n);
++void mlow_corr(const float *a, const float *b, int len, int count, const float *h, float thres, float scale, float *c);
++void mlow_upsamp(float *buf, int xEnd, int yEnd, int len, const float *f);
++void mlow_mean_sq(const float *e, float r, float scale, int n, float *out);
++void mlow_ratio(const float *a, const float *b, int n, float *out);
++void mlow_max_k(const float *x, int n, int k, int32_t *idx);
++void mlow_add_pulse(const mlow_pulse *p, const float *fromNum, const float *fromDen, const int32_t *pos,
++		const float *sgn, float *num, float *den, const float *dAbs, const float *dSign, const float *phiFlip,
++		float *q, int32_t *best);
+--- /dev/null
++++ b/mlow/native_off.go
+@@ -0,0 +1,16 @@
++//go:build !cgo || !(arm || arm64)
++
++package mlow
++
++const native = false
++
++func nativeFFT(*fftPlan, []cpx)                                                      {}
++func nativeFiltMa([]float32, int, int, []float32, int, []float32)                    {}
++func nativeSymtoep([]float32, int, []float32, []float32, int)                        {}
++func nativeCorr(_, _ []float32, _, _, _ int, _ []float32, _, _ float32, _ []float32) {}
++func nativeUpsamp([]float32, int, int, int)                                          {}
++func nativeMeanSq(_ []float32, _, _ float32, _ int, _ []float32)                     {}
++func nativeRatio(_, _ []float32, _ int, _ []float32)                                 {}
++func nativeMaxK([]float32, int) []int                                                { return nil }
++func (e *CelpEncoder) nativeAddPulse(_ *fcb, _, _ *fcbState, _ int32, _ float32, _, _, _ []float32, _ []int32) {
++}
+--- /dev/null
++++ b/mlow/native_test.go
+@@ -0,0 +1,200 @@
++//go:build cgo && (arm || arm64)
++
++package mlow
++
++import (
++	"math"
++	"math/rand"
++	"testing"
++)
++
++// near: got is want but for rounding, against the largest value around.
++func near(t *testing.T, what string, got, want []float32, tol float64) {
++	t.Helper()
++	var top float64
++	for _, w := range want {
++		top = max(top, math.Abs(float64(w)))
++	}
++	for i := range want {
++		if d := math.Abs(float64(got[i] - want[i])); !(d <= tol*top) {
++			t.Fatalf("%s[%d] = %v in C, %v in Go", what, i, got[i], want[i])
++		}
++	}
++}
++
++// both runs do in Go and in C on the same input and returns what it wrote.
++func both(do func(out []float32), n int) (inC, inGo []float32) {
++	defer func() { native = true }()
++	inC, inGo = make([]float32, n), make([]float32, n)
++	native = true
++	do(inC)
++	native = false
++	do(inGo)
++	return
++}
++
++func TestNativeMatchesGo(t *testing.T) {
++	r := rand.New(rand.NewSource(1))
++	noise := func(n int) []float32 {
++		s := make([]float32, n)
++		for i := range s {
++			s[i] = float32(r.NormFloat64())
++		}
++		return s
++	}
++	for _, n := range []int{2, 12, 512, 576, 7 * 16} {
++		x := noise(n)
++		c, g := both(func(o []float32) { rfftForwardOrdered(x, o) }, n)
++		near(t, "fft", c, g, 2e-6)
++		c, g = both(func(o []float32) { rfftBackwardOrdered(g, o) }, n)
++		near(t, "inverse fft", c, g, 2e-6)
++	}
++	for _, resp := range []int{10, 16, 31} {
++		for _, n := range []int{64, 80, 160, 93} {
++			e := &CelpEncoder{useMa9: resp == 10}
++			x, coef := noise(400), noise(2*resp)
++			for _, first := range []float32{1, 0.7} {
++				coef[0] = first
++				c, g := both(func(o []float32) { e.percFiltMa(x, 100, n, coef, resp, o) }, n)
++				near(t, "filter", c, g, 2e-6)
++			}
++			c, g := both(func(o []float32) { celpMultSymtoepl2(coef, resp, x, o, n) }, n)
++			near(t, "toeplitz", c, g, 2e-6)
++		}
++	}
++	buf := noise(1200)
++	for _, at := range [][3]int{{152, 305, 150}, {40, 41 + 32, 32}, {200, 900, 33}} {
++		c, g := both(func(o []float32) { copy(o, buf); peUpsampCCore(o, at[0], at[1], at[2]) }, len(buf))
++		near(t, "upsampling", c, g, 1e-6)
++	}
++	for _, n := range []int{33, 157, 64} {
++		e := noise(n)
++		for i := range e {
++			e[i] = e[i]*e[i] + 1e-9
++		}
++		root := float32(1.3)
++		got, want := make([]float32, n), make([]float32, n)
++		nativeMeanSq(e, root, 0.5, n, got)
++		for i := range want {
++			tmp := 0.5 * (float32(math.Sqrt(float64(e[i]+1e-30))) + root)
++			want[i] = 0.5 * tmp * tmp
++		}
++		near(t, "mean", got, want, 2e-6)
++		nativeRatio(buf, want, n, got)
++		for i := range want {
++			want[i] = buf[i] / want[i]
++		}
++		near(t, "ratio", got, want, 2e-6)
++	}
++	x := noise(333)
++	x[7], x[200] = 9, 9 // the lower index first
++	native = false
++	want := peGetMaxiK(x, 24)
++	native = true
++	for i, v := range peGetMaxiK(x, 24) {
++		if v != want[i] {
++			t.Fatalf("max %d is %d in C, %d in Go", i, v, want[i])
++		}
++	}
++}
++
++func TestNativeAddPulse(t *testing.T) {
++	r := rand.New(rand.NewSource(2))
++	defer func() { native = true }()
++	for round := 0; round < 300; round++ {
++		e := NewCelpEncoder(false, 10+r.Intn(22), 80, 4)
++		for i := range e.phiFlip {
++			e.phiFlip[i] = float32(r.NormFloat64() * 0.05)
++		}
++		e.phiFlip[smplMaxSfLen] = 1
++		dAbs, dSign := make([]float32, smplMaxSfLen), make([]float32, smplMaxSfLen)
++		for i := range dAbs {
++			dAbs[i], dSign[i] = r.Float32(), float32(1-2*r.Intn(2))
++		}
++		lag, sharp := int32(32+r.Intn(60)), float32(0)
++		if round%2 == 1 {
++			sharp = 0.6
++		}
++		pulses := r.Intn(6)
++		pos := int32(r.Intn(80))
++		var sc [2]*fcbSearchScratch
++		seed := r.Int63()
++		for k := range sc {
++			native = k == 0
++			in := rand.New(rand.NewSource(seed))
++			sc[k] = newFcbSearchScratch()
++			sc[k].clear()
++			st := &sc[k].fcbStates[0][0]
++			for i := 0; i < 80; i++ {
++				st.num[i], st.den[i] = in.Float32(), 40+in.Float32()
++			}
++			for i := 0; i < pulses; i++ {
++				st.pulsePositions[i], st.pulseSigns[i] = int32(in.Intn(80)), float32(1-2*in.Intn(2))
++			}
++			sc[k].fcbs[0] = fcb{posNew: pos, signNew: dSign[pos], nPulses: fcb{}.nPulses}
++			sc[k].fcbs[0].nPulses += int32(pulses)
++			e.addPulse(sc[k], 0, dAbs, dSign, 6, 1, lag, sharp)
++		}
++		near(t, "num", sc[0].fcbStates[1][1].num, sc[1].fcbStates[1][1].num, 1e-6)
++		near(t, "den", sc[0].fcbStates[1][1].den, sc[1].fcbStates[1][1].den, 1e-6)
++		near(t, "q", sc[0].qAdd, sc[1].qAdd, 2e-6)
++		if sc[0].fcbCandidatesSize != sc[1].fcbCandidatesSize {
++			t.Fatal("candidates differ")
++		}
++	}
++}
++
++// The stream need not be the same in C, only as good: decoded, it is as far from the input as the Go one's.
++func TestNativeSoundsTheSame(t *testing.T) {
++	defer func() { native = true }()
++	r := rand.New(rand.NewSource(3))
++	const frame, frames = 960, 100
++	pcm := make([]float32, frame*frames)
++	var ph float64
++	for i := range pcm {
++		at := float64(i) / 16000
++		ph += 2 * math.Pi * (140 + 50*math.Sin(3*at)) / 16000
++		var v float64
++		for h := 1.0; h < 20; h++ {
++			v += math.Sin(ph*h) / h * (1 + math.Sin(2*at*h))
++		}
++		pcm[i] = float32((v*0.1 + r.NormFloat64()*0.02) * (0.55 + 0.45*math.Sin(9*at)))
++	}
++	var bytes [2]int
++	var dist [2]float64
++	for k := range bytes {
++		native = k == 0
++		enc := NewMlowEncoder()
++		dec := NewMlowDecoder()
++		var out []float32
++		for i := 0; i < frames; i++ {
++			b, err := enc.Encode(pcm[i*frame : (i+1)*frame])
++			if err != nil {
++				t.Fatal(err)
++			}
++			bytes[k] += len(b)
++			out = append(out, dec.Decode(b)...)
++		}
++		// Spectral distance, frame by frame: a codec keeps the spectrum, not the waveform.
++		in, got := make([]float32, 512), make([]float32, 512)
++		n := 0
++		for at := 512; at+1024 < len(out); at += 512 {
++			rfftForwardOrdered(pcm[at:at+512], in)
++			rfftForwardOrdered(out[at:at+512], got)
++			for b := 2; b < 250; b += 8 {
++				var x, y float64
++				for j := 0; j < 8; j++ {
++					x += float64(in[b+j] * in[b+j])
++					y += float64(got[b+j] * got[b+j])
++				}
++				dist[k] += math.Abs(10 * math.Log10((x+1e-3)/(y+1e-3)))
++				n++
++			}
++		}
++		dist[k] /= float64(n)
++	}
++	t.Logf("C: %d bytes, %.3f dB; Go: %d bytes, %.3f dB", bytes[0], dist[0], bytes[1], dist[1])
++	if math.Abs(dist[0]-dist[1]) > 0.1 || math.Abs(float64(bytes[0]-bytes[1])) > 0.02*float64(bytes[1]) {
++		t.Fatal("not as good")
++	}
++}
+--- a/mlow/pitch_enc.go
++++ b/mlow/pitch_enc.go
+@@ -122,6 +122,10 @@ func peUpsampECore(buf []float32, xEnd, yEnd, length int) {
+ 
+ // peUpsampCCore: like upsamp_E but the interpolated sample uses the 8-tap filter.
+ func peUpsampCCore(buf []float32, xEnd, yEnd, length int) {
++	if native {
++		nativeUpsamp(buf, xEnd, yEnd, length)
++		return
++	}
+ 	xi := xEnd
+ 	yi := yEnd
+ 	for k := 0; k < length; k++ {
+@@ -172,6 +176,9 @@ func peGetMaxi(x []float32) int {
+ 
+ // peGetMaxiK is smpl_get_maxi_K: K highest indices in selection order (strict >, lowest-index-wins).
+ func peGetMaxiK(x []float32, k int) []int {
++	if native && k <= len(x) && len(x) <= 4096 {
++		return nativeMaxK(x, k)
++	}
+ 	taken := make([]bool, len(x))
+ 	out := make([]int, 0, k)
+ 	for c := 0; c < k; c++ {
+@@ -243,7 +250,10 @@ func peCalcCE2(c, e2, ltpbuf []float32, ltpbufLen, numsubfrs int) {
+ 	for sf := 0; sf < numsubfrs; sf++ {
+ 		tgt := ltpbuf[t : t+20]
+ 		reg0 := t - peMinpitchStage1
+-		for i := 0; i < peNumLagsStage1; i++ {
++		if native {
++			nativeCorr(tgt, ltpbuf, reg0, 20, peNumLagsStage1, nil, 0, 1, c[sf*peNumLagsStage1:])
++		}
++		for i := 0; !native && i < peNumLagsStage1; i++ {
+ 			r := ltpbuf[reg0-i : reg0-i+20]
+ 			c[sf*peNumLagsStage1+i] = peDotProd(tgt, r, 20)
+ 		}
+@@ -430,6 +440,10 @@ func SmplPitch(st *PitchEstState, ltpBuf []float32, f2 *[SmplFLen]float32, coded
+ 
+ 	numlags := numlags0
+ 	for sf := 0; sf < numsubfrs; sf++ {
++		if native {
++			nativeMeanSq(e1[sf*numlags:], float32(math.Sqrt(float64(e2[sf]+1e-30))), 1, numlags, e[sf*numlags:])
++			continue
++		}
+ 		sqrtE1 := sc.floats(numlags)
+ 		for i := 0; i < numlags; i++ {
+ 			sqrtE1[i] = float32(math.Sqrt(float64(e1[sf*numlags+i] + 1e-30)))
+@@ -459,6 +473,10 @@ func SmplPitch(st *PitchEstState, ltpBuf []float32, f2 *[SmplFLen]float32, coded
+ 
+ 	h := sc.floats(numlagsCoarse*numsubfrs*2 + 64)
+ 	for sf := 0; sf < numsubfrs; sf++ {
++		if native {
++			nativeRatio(c[sf*numlagsC+offsetC0:], e[sf*numlagsE+offsetE0:], numlagsCoarse, h[sf*numlagsCoarse:])
++			continue
++		}
+ 		for i := 0; i < numlagsCoarse; i++ {
+ 			cv := c[sf*numlagsC+offsetC0+i]
+ 			ev := e[sf*numlagsE+offsetE0+i]
+@@ -529,7 +547,11 @@ func SmplPitch(st *PitchEstState, ltpBuf []float32, f2 *[SmplFLen]float32, coded
+ 		e2[sf] = e2sf
+ 		sqrtE2 := float32(math.Sqrt(float64(e2sf + 1e-30)))
+ 		for block := 0; block < pitchNumBlocks; block++ {
+-			if uniqueblocks[sf]&mask != 0 {
++			if native && uniqueblocks[sf]&mask != 0 {
++				at := block * pePitchblock
++				nativeMeanSq(e1Fs[e1Ptr+at:], sqrtE2, 0.5, pePitchblock+1, e[ePtr+at:])
++				nativeCorr(ltpBufHp[ltpOff:], ltpBufHp, ltpOff-peMinpitchLen-at, 40, pePitchblock, h[hPtr+at:], hThres, 0.5, c[cPtr+at:])
++			} else if uniqueblocks[sf]&mask != 0 {
+ 				var sqrtE1 [pePitchblock + 1]float32
+ 				for i := 0; i < pePitchblock+1; i++ {
+ 					sqrtE1[i] = float32(math.Sqrt(float64(e1Fs[e1Ptr+block*pePitchblock+i] + 1e-30)))
+@@ -572,7 +594,10 @@ func SmplPitch(st *PitchEstState, ltpBuf []float32, f2 *[SmplFLen]float32, coded
+ 				} else {
+ 					peUpsampCCore(c, cin+pePitchblock-1, cout+2*pePitchblock-1, pePitchblock)
+ 				}
+-				for i := 0; i < 2*pePitchblock; i++ {
++				if native {
++					nativeRatio(c[cout:], e[eout:], 2*pePitchblock, h[hPtr+block*2*pePitchblock:])
++				}
++				for i := 0; !native && i < 2*pePitchblock; i++ {
+ 					h[hPtr+block*2*pePitchblock+i] = c[cout+i] / e[eout+i]
+ 				}
+ 			}

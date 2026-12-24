@@ -1,13 +1,14 @@
-Ours; applied by scripts/hypermeow-work.sh last. When a call's media ends, one line says how its audio
+Ours; applied by scripts/hypermeow-work.sh after meowcaller-prst.patch. When a call's media ends, one line says how its audio
 went (audio_stats.go): packets lost and late, the decoder's time, silent microphone frames, and what the
 peer lost of ours. A late or lost packet and a slow decoder sound alike, and nothing else tells them apart.
 
 --- /dev/null
 +++ b/audio_stats.go
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,102 @@
 +package meowcaller
 +
 +import (
++	"context"
 +	"sync/atomic"
 +	"time"
 +
@@ -22,17 +23,38 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
 +	ts                 uint32
 +	base               time.Time // when ts zero would have arrived with the least delay seen
 +	got, lost, pauses  int       // pauses: timestamps skipped with no packet missing
-+	late60, late120    int       // arrived that many ms or more behind the fastest packet
++	samples            int       // decoded; a video call's packets hold two or three frames each
++	lastSamples        int
++	late60, late120    int // arrived that many ms or more behind the fastest packet
 +	maxLate, maxDecode time.Duration
 +	decode             time.Duration
 +	txFrames, txSilent atomic.Int64 // silent: every sample zero, the microphone had nothing ready
 +	peerLost           uint32       // of ours, from the peer's last report
 +	peerJitter         uint32
++	stalls             atomic.Int64 // times this process was held up over 40 ms, by watch
++	maxStall           atomic.Int64 // ms
++}
++
++// watch sleeps 20 ms at a time and counts the wake-ups that come late: packets late along with those were held
++// up in this phone, late without them they were late on the way.
++func (s *audioStats) watch(ctx context.Context) {
++	const nap = 20 * time.Millisecond
++	for ctx.Err() == nil {
++		t := time.Now()
++		time.Sleep(nap)
++		if late := time.Since(t) - nap; late > 2*nap {
++			s.stalls.Add(1)
++			s.maxStall.Store(max(s.maxStall.Load(), late.Milliseconds()))
++		}
++	}
 +}
 +
 +// packet takes a decoded packet no older than the last one.
-+func (s *audioStats) packet(seq uint16, ts uint32, at time.Time, decode time.Duration) {
++func (s *audioStats) packet(seq uint16, ts uint32, samples int, at time.Time, decode time.Duration) {
 +	s.got++
++	s.samples += samples
++	last := s.lastSamples
++	s.lastSamples = samples
 +	s.decode += decode
 +	s.maxDecode = max(s.maxDecode, decode)
 +	if !s.started {
@@ -46,7 +68,7 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
 +		return
 +	}
 +	s.lost += missed
-+	if int(step) > (missed+1)*FrameSamples {
++	if int(step) > (missed+1)*last {
 +		s.pauses++
 +	}
 +	s.base = s.base.Add(time.Duration(step) * time.Second / SampleRate) // when this one was due
@@ -77,9 +99,11 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
 +func (s *audioStats) log(log zerolog.Logger, callID string, reordered uint64) {
 +	log.Info().Str("call_id", callID).
 +		Int("got", s.got).Int("lost", s.lost).Uint64("behind_newer", reordered).Int("pauses", s.pauses).
++		Int("pcm_ms", s.samples*1000/SampleRate).
 +		Int("late60", s.late60).Int("late120", s.late120).Int64("max_late_ms", s.maxLate.Milliseconds()).
 +		Int64("decode_ms", s.decode.Milliseconds()).Int64("max_decode_ms", s.maxDecode.Milliseconds()).
 +		Int64("tx", s.txFrames.Load()).Int64("tx_silent", s.txSilent.Load()).
++		Int64("stalls", s.stalls.Load()).Int64("max_stall_ms", s.maxStall.Load()).
 +		Uint32("peer_lost", s.peerLost).Uint32("peer_jitter_ms", s.peerJitter/(SampleRate/1000)).
 +		Msg("call audio stats")
 +}
@@ -97,7 +121,7 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
 +	var s audioStats
 +	t0 := time.Unix(100, 0)
 +	in := func(seq uint16, frame, ms int) {
-+		s.packet(seq, uint32(frame*FrameSamples), t0.Add(time.Duration(ms)*time.Millisecond), time.Millisecond)
++		s.packet(seq, uint32(frame*FrameSamples), FrameSamples, t0.Add(time.Duration(ms)*time.Millisecond), time.Millisecond)
 +	}
 +	in(65534, 0, 0)
 +	in(65535, 1, 60)
@@ -107,7 +131,7 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
 +	in(4, 10, 600) // a pause: four frames never sent
 +	in(5, 11, 650) // earlier than any: the new fastest
 +	in(6, 12, 770) // 60 ms late against it
-+	if s.got != 8 || s.lost != 1 || s.pauses != 1 || s.late60 != 3 || s.late120 != 1 || s.maxLate != 130*time.Millisecond {
++	if s.got != 8 || s.lost != 1 || s.samples != 8*FrameSamples || s.pauses != 1 || s.late60 != 3 || s.late120 != 1 || s.maxLate != 130*time.Millisecond {
 +		t.Errorf("%+v", &s)
 +	}
 +	s.sent(make([]float32, FrameSamples))
@@ -118,15 +142,16 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
 +}
 --- a/engine_media.go
 +++ b/engine_media.go
-@@ -572,6 +572,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+@@ -572,6 +572,8 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  		}
  	}
  	audioPlayout := newAudioPlayoutBuffer()
 +	var stats audioStats // hyperberry patch: logged when the call ends
++	go stats.watch(ctx)
  	var audioPlayoutMu sync.Mutex
  	var groupMixing atomic.Bool
  	defer func() {
-@@ -840,6 +841,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+@@ -840,6 +842,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  					frame = f
  				}
  			}
@@ -134,7 +159,7 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
  			payload, err := enc.Encode(frame)
  			if err != nil {
  				continue
-@@ -1234,6 +1236,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+@@ -1234,6 +1237,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  	var rtpIn, rtpSeen, unprotectFail, rtpInspect, vidIn, appDataIn, appDataUnprotectFail, videoUnprotectFail, videoFrameIn, videoSinkMissing, rtcpIn, rtcpAuthFail, groupForwardingInvalid uint64
  	lateAudio := newLateAudioFilter()
  	var lateAudioDropped uint64
@@ -142,7 +167,17 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
  	var lastTxFeedbackLog time.Time // wa-poc patch
  	var rtcpCensus rtp.RtcpCensus   // wa-poc patch
  	var lastCensusLog time.Time     // wa-poc patch
-@@ -1364,6 +1367,9 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+@@ -1358,20 +1362,27 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 			}
+ 			if now := time.Now(); now.Sub(lastCensusLog) > 10*time.Second {
+ 				lastCensusLog = now
+-				log.Info().Str("types", rtcpCensus.String()).Msg("peer rtcp census")
++				log.Info().Str("types", rtcpCensus.String()).
++					Int("got", stats.got).Int("late120", stats.late120).Int64("max_late_ms", stats.maxLate.Milliseconds()).
++					Int64("stalls", stats.stalls.Load()).Int64("max_stall_ms", stats.maxStall.Load()).
++					Msg("peer rtcp census")
+ 			}
+ 			for _, sample := range rtcpCensus.TakeSamples() { // hyperberry: the raw feedback
  				log.Info().Str("packet", sample).Msg("peer rtcp sample")
  			}
  			// wa-poc patch: log how the peer is receiving our video (loss, jitter, keyframe asks).
@@ -150,9 +185,19 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
 +				stats.peerLost, stats.peerJitter = uint32(max(rb.CumulativeLost, 0)), rb.Jitter
 +			}
  			if rb, ok := rtp.FindReportBlock(plain, videoSelfSsrc); ok {
- 				if now := time.Now(); now.Sub(lastTxFeedbackLog) > 10*time.Second {
+-				if now := time.Now(); now.Sub(lastTxFeedbackLog) > 10*time.Second {
++				if now := time.Now(); now.Sub(lastTxFeedbackLog) > 5*time.Second {
  					lastTxFeedbackLog = now
-@@ -1628,6 +1634,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+ 					log.Info().
+ 						Float64("lost_pct", float64(rb.FractionLost)*100/256).
+ 						Int32("lost_total", rb.CumulativeLost).
+ 						Float64("jitter_ms", float64(rb.Jitter)/90).
+ 						Int("keyframe_requests", txKeyframeRequests).
++						Uint32("audio_lost_total", stats.peerLost).
+ 						Msg("video tx feedback from peer")
+ 				}
+ 			}
+@@ -1628,6 +1639,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  			e.c.diag.Emit("rtp", map[string]any{"event": "late_dropped", "ssrc": vh.Ssrc, "seq": vh.SequenceNumber})
  			continue
  		}
@@ -160,11 +205,11 @@ peer lost of ours. A late or lost packet and a slow decoder sound alike, and not
  		audio, ok := audioReceivers.DecodeAudio(pkt)
  		if census.active() && ok {
  			census.audio++
-@@ -1640,6 +1647,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
+@@ -1640,6 +1652,7 @@ func (e *engine) runMedia(ctx context.Context, callID string, call *Call, callKe
  			continue
  		}
  		lateAudio.accept(vh.Ssrc, vh.SequenceNumber)
-+		stats.packet(vh.SequenceNumber, audio.Timestamp, arrived, time.Since(arrived))
++		stats.packet(vh.SequenceNumber, audio.Timestamp, len(audio.PCM), arrived, time.Since(arrived))
  		audioReception.Observe(audio.SSRC, vh.SequenceNumber, audio.Timestamp, uint64(time.Now().UnixMilli()), SampleRate)
  		e.c.diag.Emit("rtp", map[string]any{
  			"event": "in", "ssrc": audio.SSRC, "seq": vh.SequenceNumber,

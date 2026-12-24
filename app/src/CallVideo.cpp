@@ -47,7 +47,9 @@ static const Step Steps[] = {
 };
 static const int StepCount = 3;
 static const int PortraitWidth = 352, PortraitHeight = 640; // the camera's own 9:16 size
-static const int StartStep = 1;         // or the cap, if that is smaller
+// The smallest first, up when the peer allows it: at 640x480 the first 15 s of two calls lost 20 and more of our voice packets,
+// next to none once at 320x240 (Classic, 2026-12-22).
+static const int StartStep = 2;
 static const int StepDownMs = 2000;     // the allowance below the floor this long
 // Android's allowance starts low and ramps up about 35 % every 5 s, so no step down in the first
 // WarmupMs after the call's first allowance (the bit rate follows it all the same).
@@ -55,6 +57,10 @@ static const int WarmupMs = 10000;
 static const int StepUpMs = 4000;       // the allowance at the entry this long
 static const int StepHoldMs = 8000;     // between two changes of size; the first change after a start isn't held
 static const int MinBitrate = 100000;
+// Until the first allowance, about 7 s in: what Android's first one was. 400 kbit/s, 2/3 of the step's cap, lost packets of
+// the video and, it seems, of the voice beside it (Classic, 2026-12-22).
+static const int StartBitrate = 160000;
+static const int KeyframeEveryMs = 1000; // the peer asks again until one arrives: 22 IDRs in 10 s, each a burst
 static const int RateEveryMs = 2000;    // the camera's bit rate is changed at most this often,
 static const int RatePercent = 15;      // and only when the allowance moved it this much
 static const int SummaryTicks = 20;     // one `call video:` line per 10 s
@@ -292,12 +298,11 @@ bool CallVideo::openTile(int tile, bool midStream)
     return true;
 }
 
-// Before any allowance, 2/3 of the step's cap.
 static int bitrateFor(int step, int target)
 {
     const int cap = Steps[step].capBps;
     if (target <= 0)
-        return cap * 2 / 3;
+        return StartBitrate;
     return qMax(MinBitrate, qMin(target, cap));
 }
 
@@ -319,7 +324,7 @@ void CallVideo::cameraLoop()
     bool midEncodeRefused = false;      // the phone won't take a bit rate while encoding: not tried again this call
     qint64 lowSince = -1, highSince = -1; // since when the allowance is below the floor / at the entry; -1: it isn't
     qint64 firstTargetAt = -1;
-    qint64 changedAt = -StepHoldMs, rateAt = 0;
+    qint64 changedAt = -StepHoldMs, rateAt = 0, keyframeAt = -KeyframeEveryMs;
     int cooldown = 0; // polls left before another try after a failure
     while (!m_stopping) {
         const qint64 now = clock.elapsed();
@@ -399,8 +404,10 @@ void CallVideo::cameraLoop()
                 }
             }
         }
-        if (m_keyframeWanted.fetchAndStoreOrdered(0) && m_encoder.isRunning())
+        if (now - keyframeAt >= KeyframeEveryMs && m_keyframeWanted.fetchAndStoreOrdered(0) && m_encoder.isRunning()) {
+            keyframeAt = now;
             m_encoder.requestKeyframe();
+        }
         usleep(PollMs * 1000);
     }
     m_encoder.stop(); // returns once no callback runs

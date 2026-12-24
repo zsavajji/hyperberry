@@ -69,12 +69,32 @@ func mem(label string) {
 
 func main() {
 	prof := flag.String("cpuprofile", "", "write the encode's CPU profile here")
+	pace := flag.Int("pace", 0, "encode and decode this many seconds a frame every 60 ms, as a call does, and nothing else")
 	flag.Parse() // -h prints usage and exits 0, which is all push-engine.sh asks of a binary
 	fmt.Printf("GOMAXPROCS %d\n", runtime.GOMAXPROCS(0))
 	pcm := voice(rate * seconds)
 	mem("before codec")
 	enc, dec := mlow.NewMlowEncoder(), mlow.NewMlowDecoder()
 	mem("after codec")
+
+	if *pace > 0 {
+		var worst, busy time.Duration
+		tick := time.NewTicker(60 * time.Millisecond)
+		for i := 0; i < *pace*1000/60; i++ {
+			<-tick.C
+			t := time.Now()
+			b, err := enc.Encode(pcm[i*frame : (i+1)*frame])
+			if err != nil {
+				panic(err)
+			}
+			dec.Decode(b)
+			d := time.Since(t)
+			busy += d
+			worst = max(worst, d)
+		}
+		fmt.Printf("paced: %.1f ms a frame, worst %.1f\n", busy.Seconds()*1000/float64(*pace*1000/60), worst.Seconds()*1000)
+		return
+	}
 
 	var frames [][]byte
 	var bytes int

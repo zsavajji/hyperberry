@@ -3,6 +3,7 @@
 #include <bb/data/JsonDataAccess>
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <errno.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -44,6 +45,11 @@ bool connectLoopback(int fd, int port)
     addr.sin_family = AF_INET;
     addr.sin_port = htons(port);
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    // Without it a frame waits for the engine's ACK of the last one, up to 200 ms when the engine sends nothing back (a silent
+    // peer): the microphone's frames came in clumps, 8 % of them lost and as many gaps sent (Classic, 2026-12-22).
+    const int on = 1;
+    if (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof on) != 0)
+        qWarning("link: TCP_NODELAY failed, errno %d", errno);
     return ::connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof addr) == 0;
 }
 

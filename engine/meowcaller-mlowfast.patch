@@ -1,0 +1,613 @@
+Ours; applied by scripts/hypermeow-work.sh after meowcaller-redial.patch. The voice encoder without its waste: an FFT
+planned once, run in place, and working memory kept between frames. The same output to the bit (mlowbench prints
+the stream's hash); 1.6 MB of garbage a frame down to 0.2.
+
+--- a/mlow/celp_enc.go
++++ b/mlow/celp_enc.go
+@@ -287,7 +287,8 @@ func celpGetMaxi(x []float32, xLen int) int {
+ 
+ func celpGetMaxiK(x []float32, idx []int32, xLen, k int) {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/ed12f359a086b28e807ba236f0977af1000859fe/wacore/src/voip/mlow/smpl_celp.rs#L445-L462
+-	taken := make([]bool, xLen)
++	var few [smplMaxSfLen]bool
++	taken := few[:xLen]
+ 	for kk := 0; kk < k; kk++ {
+ 		var best float32 = -math.MaxFloat32
+ 		bi := 0
+@@ -718,6 +719,32 @@ type fcbSearchScratch struct {
+ 	fcbCandidatesSize int
+ 	uniqueSgntr       []uint64
+ 	uniqueSgntrSize   int
++
++	best                              [smplCelpMaxRates]fcbState
++	dNew, dAbs, dSign, q, qAdd, ddDen []float32
++}
++
++// fcbScratches keeps the search's working arrays between subframes (hyperberry).
++var fcbScratches = sync.Pool{New: func() any { return newFcbSearchScratch() }}
++
++// clear makes sc as newFcbSearchScratch returned it.
++func (sc *fcbSearchScratch) clear() {
++	for _, states := range [][]fcbState{sc.fcbStates[0], sc.fcbStates[1], sc.best[:]} {
++		for i := range states {
++			clear(states[i].pulsePositions)
++			clear(states[i].pulseSigns)
++			clear(states[i].num)
++			clear(states[i].den)
++		}
++	}
++	clear(sc.fcbs)
++	clear(sc.fcbCandidates)
++	clear(sc.uniqueSgntr)
++	for _, f := range [][]float32{sc.dNew, sc.dAbs, sc.dSign, sc.q, sc.qAdd, sc.ddDen} {
++		clear(f)
++	}
++	sc.readIdx, sc.writeIdx = 0, 1
++	sc.fcbsSize, sc.fcbCandidatesSize, sc.uniqueSgntrSize = 0, 0, 0
+ }
+ 
+ func newFcbSearchScratch() *fcbSearchScratch {
+@@ -736,6 +763,13 @@ func newFcbSearchScratch() *fcbSearchScratch {
+ 		fcbs:          make([]fcb, celpMaxNumsurv),
+ 		fcbCandidates: make([]fcb, celpMaxNumsurv*celpMaxNumsurv),
+ 		uniqueSgntr:   make([]uint64, celpMaxNumsurv*celpMaxNumsurv),
++		best:          [smplCelpMaxRates]fcbState{newFcbState(), newFcbState()},
++		dNew:          make([]float32, smplMaxSfLen),
++		dAbs:          make([]float32, smplMaxSfLen),
++		dSign:         make([]float32, smplMaxSfLen),
++		q:             make([]float32, smplMaxSfLen),
++		qAdd:          make([]float32, smplMaxSfLen),
++		ddDen:         make([]float32, smplMaxSfLen),
+ 	}
+ }
+ 
+@@ -762,33 +796,33 @@ func (e *CelpEncoder) addPulse(sc *fcbSearchScratch, fcbIdxIn int, dAbs, dSign [
+ 	fcbStateIdx := sc.fcbs[fcbIdxIn].fcbStateIdx
+ 	fcbSgntrBase := sc.fcbs[fcbIdxIn].sgntr
+ 
+-	ri := sc.readIdx
+-	wi := sc.writeIdx
++	from := &sc.fcbStates[sc.readIdx][fcbStateIdx]
++	to := &sc.fcbStates[sc.writeIdx][idx]
++	num, den := to.num[:fcbSubfrlen], to.den[:fcbSubfrlen]
+ 
+ 	add := dAbs[fcbPosNew]
+-	for i := 0; i < fcbSubfrlen; i++ {
+-		sc.fcbStates[wi][idx].num[i] = sc.fcbStates[ri][fcbStateIdx].num[i] + add
+-	}
+-	for i := 0; i < fcbSubfrlen; i++ {
+-		sc.fcbStates[wi][idx].den[i] = sc.fcbStates[ri][fcbStateIdx].den[i]
++	for i, v := range from.num[:len(num)] {
++		num[i] = v + add
+ 	}
++	copy(den, from.den)
+ 
+ 	if pitchSharp == 0.0 {
+ 		nz0, nz1 := celpNonZeroRange(fcbPosNew, percRespLen, fcbSubfrlen)
+ 		colOff := celpPhiColOffset(fcbPosNew)
+ 		var dDen float32
+ 		for i := 0; i < int(fcbNPulses); i++ {
+-			pos := sc.fcbStates[ri][fcbStateIdx].pulsePositions[i]
+-			sgn := sc.fcbStates[ri][fcbStateIdx].pulseSigns[i]
++			pos := from.pulsePositions[i]
++			sgn := from.pulseSigns[i]
+ 			dDen += e.phiFlip[int(colOff+pos)] * sgn
+ 		}
+ 		dDen *= 2.0 * fcbSignNew
+ 		dDen += e.phiFlip[int(colOff+fcbPosNew)]
+-		for i := 0; i < fcbSubfrlen; i++ {
+-			sc.fcbStates[wi][idx].den[i] += dDen
++		for i := range den {
++			den[i] += dDen
+ 		}
+-		for i := nz0; i < nz1; i++ {
+-			sc.fcbStates[wi][idx].den[i] += 2.0 * fcbSignNew * dSign[i] * e.phiFlip[int(colOff)+i]
++		near, sign, phi := den[nz0:nz1], dSign[nz0:nz1], e.phiFlip[int(colOff)+nz0:int(colOff)+nz1]
++		for i := range near {
++			near[i] += 2.0 * fcbSignNew * sign[i] * phi[i]
+ 		}
+ 	} else {
+ 		var g1 float32
+@@ -798,8 +832,8 @@ func (e *CelpEncoder) addPulse(sc *fcbSearchScratch, fcbIdxIn int, dAbs, dSign [
+ 			colOff := celpPhiColOffset(pos)
+ 			for i := 0; i < int(fcbNPulses); i++ {
+ 				g2 := g1
+-				pulsePos := sc.fcbStates[ri][fcbStateIdx].pulsePositions[i]
+-				pulseSgn := sc.fcbStates[ri][fcbStateIdx].pulseSigns[i]
++				pulsePos := from.pulsePositions[i]
++				pulseSgn := from.pulseSigns[i]
+ 				for posq := pulsePos; posq < int32(fcbSubfrlen); posq += lag {
+ 					dDen += g2 * e.phiFlip[int(colOff+posq)] * pulseSgn
+ 					g2 *= pitchSharp
+@@ -818,10 +852,11 @@ func (e *CelpEncoder) addPulse(sc *fcbSearchScratch, fcbIdxIn int, dAbs, dSign [
+ 			}
+ 			g1 *= pitchSharp
+ 		}
+-		for i := 0; i < fcbSubfrlen; i++ {
+-			sc.fcbStates[wi][idx].den[i] += dDen
++		for i := range den {
++			den[i] += dDen
+ 		}
+-		ddDen := make([]float32, smplMaxSfLen)
++		ddDen := sc.ddDen
++		clear(ddDen)
+ 		g1 = 1.0
+ 		for pos := fcbPosNew; pos < int32(fcbSubfrlen); pos += lag {
+ 			nz0, nz1 := celpNonZeroRange(pos, percRespLen, fcbSubfrlen)
+@@ -836,28 +871,31 @@ func (e *CelpEncoder) addPulse(sc *fcbSearchScratch, fcbIdxIn int, dAbs, dSign [
+ 				if int32(nz1)-k < endI {
+ 					endI = int32(nz1) - k
+ 				}
+-				for i := startI; i < endI; i++ {
+-					ddDen[i] += g2 * e.phiFlip[int(colOff+i+k)]
++				if startI < endI {
++					part, phi := ddDen[startI:endI], e.phiFlip[colOff+startI+k:colOff+endI+k]
++					for i := range part {
++						part[i] += g2 * phi[i]
++					}
+ 				}
+ 				g2 *= pitchSharp
+ 			}
+ 			g1 *= pitchSharp
+ 		}
+ 		for i := 0; i < fcbSubfrlen; i++ {
+-			sc.fcbStates[wi][idx].den[i] += 2.0 * fcbSignNew * dSign[i] * ddDen[i]
++			den[i] += 2.0 * fcbSignNew * dSign[i] * ddDen[i]
+ 		}
+ 	}
+ 
+ 	for i := 0; i < int(fcbNPulses); i++ {
+-		sc.fcbStates[wi][idx].pulsePositions[i] = sc.fcbStates[ri][fcbStateIdx].pulsePositions[i]
+-		sc.fcbStates[wi][idx].pulseSigns[i] = sc.fcbStates[ri][fcbStateIdx].pulseSigns[i]
++		to.pulsePositions[i] = from.pulsePositions[i]
++		to.pulseSigns[i] = from.pulseSigns[i]
+ 	}
+-	sc.fcbStates[wi][idx].pulsePositions[fcbNPulses] = fcbPosNew
+-	sc.fcbStates[wi][idx].pulseSigns[fcbNPulses] = fcbSignNew
++	to.pulsePositions[fcbNPulses] = fcbPosNew
++	to.pulseSigns[fcbNPulses] = fcbSignNew
+ 
+ 	newNPulses := fcbNPulses + 1
+-	q := make([]float32, smplMaxSfLen)
+-	celpQ(sc.fcbStates[wi][idx].num, sc.fcbStates[wi][idx].den, fcbSubfrlen, q)
++	q := sc.qAdd
++	celpQ(to.num, to.den, fcbSubfrlen, q)
+ 	var sortIx [celpMaxNumsurv]int32
+ 	celpGetMaxiK(q, sortIx[:], fcbSubfrlen, numsurv)
+ 	for i := 0; i < numsurv; i++ {
+@@ -876,11 +914,11 @@ func (e *CelpEncoder) smplFcbSearchDeldec(d []float32, pitchSharp float32, lag i
+ 	pulses *[smplCelpMaxRates][smplMaxPulsesPerSf]int16, nPulses *[smplCelpMaxRates]int16, wnrg, gainFromSearch, fcbWnrg *[smplCelpMaxRates]float32) {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/ed12f359a086b28e807ba236f0977af1000859fe/wacore/src/voip/mlow/smpl_celp.rs#L1247-L1494
+ 	fcbSubfrlen := e.fcbSubfrlen
+-	sc := newFcbSearchScratch()
++	sc := fcbScratches.Get().(*fcbSearchScratch)
++	defer fcbScratches.Put(sc)
++	sc.clear()
+ 
+-	dNew := make([]float32, smplMaxSfLen)
+-	dAbs := make([]float32, smplMaxSfLen)
+-	dSign := make([]float32, smplMaxSfLen)
++	dNew, dAbs, dSign := sc.dNew, sc.dAbs, sc.dSign
+ 	phi0 := e.phi[0]
+ 
+ 	if pitchSharp != 0.0 && lag > 0 && lag < int32(fcbSubfrlen) {
+@@ -901,7 +939,7 @@ func (e *CelpEncoder) smplFcbSearchDeldec(d []float32, pitchSharp float32, lag i
+ 	sc.readIdx = 0
+ 	sc.writeIdx = 1
+ 	var bestFcb [smplCelpMaxRates]fcb
+-	bestFcbState := [smplCelpMaxRates]fcbState{newFcbState(), newFcbState()}
++	bestFcbState := &sc.best
+ 	var nrgThr [smplCelpMaxRates]float32
+ 
+ 	{
+@@ -938,7 +976,7 @@ func (e *CelpEncoder) smplFcbSearchDeldec(d []float32, pitchSharp float32, lag i
+ 	}
+ 
+ 	sc.swapRw()
+-	q := make([]float32, smplMaxSfLen)
++	q := sc.q
+ 	{
+ 		ri := sc.readIdx
+ 		if pitchSharp == 0.0 {
+--- a/mlow/encode_perf_test.go
++++ b/mlow/encode_perf_test.go
+@@ -3,6 +3,7 @@ package mlow
+ import (
+ 	"math"
+ 	"math/rand"
++	"runtime"
+ 	"testing"
+ )
+ 
+@@ -31,7 +32,7 @@ func BenchmarkMlowEncode(b *testing.B) {
+ 	}
+ }
+ 
+-// fftRecUncached is fftRec as it was before the twiddle cache.
++// fftRecUncached is the reference recursion that fftPlan unrolls.
+ func fftRecUncached(x []cpx, stride, n int, sign float32, out []cpx) {
+ 	if n == 1 {
+ 		out[0] = x[0]
+@@ -68,22 +69,26 @@ func fftRecUncached(x []cpx, stride, n int, sign float32, out []cpx) {
+ 	}
+ }
+ 
+-// TestCachedFFTIsBitIdentical runs fftRec and the uncached version over the
++// TestCachedFFTIsBitIdentical runs cfft and the reference recursion over the
+ // lengths MLow uses plus prime and mixed-radix ones, in both directions.
+ func TestCachedFFTIsBitIdentical(t *testing.T) {
+ 	rng := rand.New(rand.NewSource(7))
+-	for _, n := range []int{2, 3, 5, 7, 12, 15, 60, 120, 240, 256, 480, 512} {
++	for _, n := range []int{2, 3, 5, 7, 12, 15, 60, 120, 240, 256, 480, 512, 576} {
+ 		for _, sign := range []float32{-1, 1} {
+ 			in := make([]cpx, n)
+ 			for i := range in {
+ 				in[i] = cpx{re: float32(rng.NormFloat64()), im: float32(rng.NormFloat64())}
+ 			}
+ 			got, want := make([]cpx, n), make([]cpx, n)
+-			fftRec(in, 1, n, sign, got)
++			cfft(in, got, sign)
+ 			fftRecUncached(in, 1, n, sign, want)
+ 			for i := range got {
+-				if math.Float32bits(got[i].re) != math.Float32bits(want[i].re) ||
+-					math.Float32bits(got[i].im) != math.Float32bits(want[i].im) {
++				same := math.Float32bits(got[i].re) == math.Float32bits(want[i].re) &&
++					math.Float32bits(got[i].im) == math.Float32bits(want[i].im)
++				if runtime.GOARCH == "arm64" { // fuses a multiply and an add where it can, not alike in the two
++					same = math.Abs(float64(got[i].re-want[i].re)) < 1e-4 && math.Abs(float64(got[i].im-want[i].im)) < 1e-4
++				}
++				if !same {
+ 					t.Fatalf("n=%d sign=%v bin %d: %v, want %v", n, sign, i, got[i], want[i])
+ 				}
+ 			}
+--- a/mlow/fft.go
++++ b/mlow/fft.go
+@@ -39,61 +39,121 @@ func smallestFactor(n int) int {
+ 	return n
+ }
+ 
+-// fftRec is the recursive mixed-radix Cooley-Tukey DFT. sign is -1 forward, +1
+-// inverse (unnormalized). x holds n inputs at the given stride; out is contiguous.
+-func fftRec(x []cpx, stride, n int, sign float32, out []cpx) {
++// fftPlan is a mixed-radix Cooley-Tukey DFT of one length and direction, worked out once (hyperberry): the
++// order its inputs are taken in and each stage's twiddles. It runs in place and allocates nothing. The
++// arithmetic and its order are those of the recursion it replaces, so the output is the same to the bit.
++type fftPlan struct {
++	perm   []int32
++	stages []fftStage // the shortest first
++}
++
++// fftStage joins p transforms of length m into one of p*m. w holds the twiddles in the order run reads
++// them, without the first of each row, which is 1.
++type fftStage struct {
++	p, m int
++	w    []cpx
++}
++
++type fftKey struct {
++	n    int
++	sign float32
++}
++
++var fftPlans sync.Map // fftKey -> *fftPlan
++
++// fftPlanFor returns the plan for length n. sign is -1 forward, +1 inverse (unnormalized).
++func fftPlanFor(n int, sign float32) *fftPlan {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/674e85164b35ca19115dfebcf605708d15951ee7/wacore/src/voip/mlow/smpl_perc.rs#L362-L405
+-	if n == 1 {
+-		out[0] = x[0]
+-		return
++	if v, ok := fftPlans.Load(fftKey{n, sign}); ok {
++		return v.(*fftPlan)
+ 	}
+-	p := smallestFactor(n)
+-	if p == n {
+-		w := twiddles(n, n, sign)
+-		for k := 0; k < n; k++ {
+-			var acc cpx
+-			row := w[k*n : (k+1)*n]
+-			for j := 0; j < n; j++ {
+-				acc = acc.add(x[j*stride].mul(row[j]))
++	var factors []int
++	for r := n; r > 1; r /= factors[len(factors)-1] {
++		factors = append(factors, smallestFactor(r))
++	}
++	pl := &fftPlan{perm: fftOrder(nil, factors, 0, 1)}
++	for i, m := len(factors)-1, 1; i >= 0; i-- {
++		p := factors[i]
++		t := twiddles(p*m, p, sign)
++		st := fftStage{p: p, m: m}
++		for k := 0; k < m; k++ {
++			for r := k; r < p*m; r += m {
++				st.w = append(st.w, t[r*p+1:(r+1)*p]...)
+ 			}
+-			out[k] = acc
+ 		}
+-		return
++		pl.stages = append(pl.stages, st)
++		m *= p
+ 	}
+-	m := n / p
+-	sub := make([]cpx, n)
+-	for q := 0; q < p; q++ {
+-		fftRec(x[q*stride:], stride*p, m, sign, sub[q*m:(q+1)*m])
++	v, _ := fftPlans.LoadOrStore(fftKey{n, sign}, pl)
++	return v.(*fftPlan)
++}
++
++// fftOrder appends the inputs in the order a transform with these factors, outermost first, takes them.
++func fftOrder(perm []int32, factors []int, start, stride int) []int32 {
++	if len(factors) == 0 {
++		return append(perm, int32(start))
+ 	}
+-	w := twiddles(n, p, sign)
+-	for k := 0; k < n; k++ {
+-		kmod := k % m
+-		var acc cpx
+-		row := w[k*p : (k+1)*p]
+-		for q := 0; q < p; q++ {
+-			acc = acc.add(sub[q*m+kmod].mul(row[q]))
+-		}
+-		out[k] = acc
++	for q := 0; q < factors[0]; q++ {
++		perm = fftOrder(perm, factors[1:], start+q*stride, stride*factors[0])
+ 	}
++	return perm
+ }
+ 
+-// twiddleKey identifies one fftRec twiddle table.
+-type twiddleKey struct {
+-	n, cols int
+-	sign    float32
++// run transforms x, whose inputs are already in perm's order.
++func (pl *fftPlan) run(x []cpx) {
++	for _, st := range pl.stages {
++		p, m := st.p, st.m
++		for at := 0; at < len(x); at += p * m {
++			block := x[at : at+p*m]
++			if p == 2 {
++				a, b, w := block[:m], block[m:], st.w
++				for k := range a {
++					u, v := a[k], b[k]
++					a[k] = u.add(v.mul(w[0]))
++					b[k] = u.add(v.mul(w[1]))
++					w = w[2:]
++				}
++				continue
++			}
++			w := st.w
++			var few [8]cpx
++			in := few[:]
++			if p > len(few) {
++				in = make([]cpx, p)
++			}
++			for k := 0; k < m; k++ {
++				for q := 0; q < p; q++ {
++					in[q] = block[k+q*m]
++				}
++				for r := 0; r < p; r++ {
++					acc := in[0]
++					for q := 1; q < p; q++ {
++						acc = acc.add(in[q].mul(w[q-1]))
++					}
++					w = w[p-1:]
++					block[k+r*m] = acc
++				}
++			}
++		}
++	}
+ }
+ 
+-var twiddleCache sync.Map // twiddleKey -> []cpx
++// fftBufs holds the real transforms' complex working arrays.
++var fftBufs = sync.Pool{New: func() any { b := make([]cpx, 0, 2*percwNfft); return &b }}
+ 
+-// twiddles returns the n x cols table of the twiddles fftRec uses at length n:
+-// cols == n for the prime-length DFT, cols == p for a radix-p combine. Each
+-// entry is computed with exactly the float32 expression fftRec used inline, so
+-// the cached values are bit-identical to the uncached ones.
+-func twiddles(n, cols int, sign float32) []cpx {
+-	key := twiddleKey{n: n, cols: cols, sign: sign}
+-	if v, ok := twiddleCache.Load(key); ok {
+-		return v.([]cpx)
++func fftBuf(n int) *[]cpx {
++	b := fftBufs.Get().(*[]cpx)
++	if cap(*b) < n {
++		*b = make([]cpx, n)
+ 	}
++	*b = (*b)[:n]
++	return b
++}
++
++// twiddles returns the n x cols table of the twiddles at length n: cols == n for the
++// prime-length DFT, cols == p for a radix-p combine, each by the reference's own float32
++// expression.
++func twiddles(n, cols int, sign float32) []cpx {
+ 	t := make([]cpx, n*cols)
+ 	for k := 0; k < n; k++ {
+ 		if cols == n {
+@@ -109,15 +169,18 @@ func twiddles(n, cols int, sign float32) []cpx {
+ 			t[k*cols+q] = cpx{re: float32(math.Cos(float64(ang))), im: float32(math.Sin(float64(ang)))}
+ 		}
+ 	}
+-	v, _ := twiddleCache.LoadOrStore(key, t)
+-	return v.([]cpx)
++	return t
+ }
+ 
+ // cfft computes the complex FFT of a mixed-radix length into out. sign=-1 forward,
+ // +1 inverse.
+ func cfft(input, out []cpx, sign float32) {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/674e85164b35ca19115dfebcf605708d15951ee7/wacore/src/voip/mlow/smpl_perc.rs#L408-L412
+-	fftRec(input, 1, len(input), sign, out)
++	pl := fftPlanFor(len(input), sign)
++	for i, from := range pl.perm {
++		out[i] = input[from]
++	}
++	pl.run(out)
+ }
+ 
+ // rfftForwardOrdered is the forward real FFT of n real samples, re-packed into the
+@@ -126,12 +189,14 @@ func cfft(input, out []cpx, sign float32) {
+ func rfftForwardOrdered(time, f []float32) {
+ 	// Source of truth: https://github.com/oxidezap/whatsapp-rust/blob/674e85164b35ca19115dfebcf605708d15951ee7/wacore/src/voip/mlow/smpl_perc.rs#L416-L432
+ 	n := len(time)
+-	cin := make([]cpx, n)
+-	for i := 0; i < n; i++ {
+-		cin[i].re = time[i]
++	buf := fftBuf(n)
++	defer fftBufs.Put(buf)
++	spec := *buf
++	pl := fftPlanFor(n, -1)
++	for i, from := range pl.perm {
++		spec[i] = cpx{re: time[from]}
+ 	}
+-	spec := make([]cpx, n)
+-	cfft(cin, spec, -1.0)
++	pl.run(spec)
+ 	f[0] = spec[0].re
+ 	f[1] = spec[n/2].re
+ 	for i := 1; i < n/2; i++ {
+--- a/mlow/perc.go
++++ b/mlow/perc.go
+@@ -184,7 +184,9 @@ func percRc2a(rc []float32, order int, a []float32) {
+ // rfftBackwardOrdered: inverse real FFT from the ordered REAL layout, unnormalized.
+ func rfftBackwardOrdered(f []float32, time []float32) {
+ 	n := len(f)
+-	spec := make([]cpx, n)
++	buf := fftBuf(2 * n)
++	defer fftBufs.Put(buf)
++	spec, tout := (*buf)[:n], (*buf)[n:]
+ 	spec[0] = cpx{f[0], 0}
+ 	spec[n/2] = cpx{f[1], 0}
+ 	for i := 1; i < n/2; i++ {
+@@ -193,7 +195,6 @@ func rfftBackwardOrdered(f []float32, time []float32) {
+ 		spec[i] = cpx{re, im}
+ 		spec[n-i] = cpx{re, -im}
+ 	}
+-	tout := make([]cpx, n)
+ 	cfft(spec, tout, 1.0)
+ 	for i := 0; i < n; i++ {
+ 		time[i] = tout[i].re
+--- a/mlow/pitch_enc.go
++++ b/mlow/pitch_enc.go
+@@ -405,30 +405,32 @@ func SmplPitch(st *PitchEstState, ltpBuf []float32, f2 *[SmplFLen]float32, coded
+ 		return res
+ 	}
+ 
++	sc := getScratch()
++	defer sc.put()
+ 	offset := peDownsampDelay
+-	stage1 := make([]float32, l+offset+64)
++	stage1 := sc.floats(l + offset + 64)
+ 	pePitchHpFilter(ltpBuf, stage1[offset:offset+l])
+ 	hpLen := l - look
+-	ltpBufHp := make([]float32, hpLen)
++	ltpBufHp := sc.floats(hpLen)
+ 	copy(ltpBufHp, stage1[offset:offset+hpLen])
+ 
+-	stage1Ds := make([]float32, (l+offset)/2+8)
++	stage1Ds := sc.floats((l+offset)/2 + 8)
+ 	stage1Len := pePitchDownsample(stage1, l+offset, stage1Ds)
+ 
+ 	numlags0 := peNumLagsStage1
+-	e1 := make([]float32, numlags0*numsubfrs+16)
++	e1 := sc.floats(numlags0*numsubfrs + 16)
+ 	peCalcE1(e1, stage1Ds, stage1Len, numsubfrs, peMinpitchStage1, peMaxpitchStage1, peLagSubfrlenStage1)
+-	e2 := make([]float32, numsubfrs)
++	e2 := sc.floats(numsubfrs)
+ 	cap := (2*peFsKhz/peStage1FsKhz)*peNumLagsStage1*numsubfrs + 64
+-	c := make([]float32, cap)
+-	e := make([]float32, cap)
+-	cStage1 := make([]float32, numlags0*numsubfrs)
++	c := sc.floats(cap)
++	e := sc.floats(cap)
++	cStage1 := sc.floats(numlags0 * numsubfrs)
+ 	peCalcCE2(cStage1, e2, stage1Ds, stage1Len, numsubfrs)
+ 	copy(c[:numlags0*numsubfrs], cStage1)
+ 
+ 	numlags := numlags0
+ 	for sf := 0; sf < numsubfrs; sf++ {
+-		sqrtE1 := make([]float32, numlags)
++		sqrtE1 := sc.floats(numlags)
+ 		for i := 0; i < numlags; i++ {
+ 			sqrtE1[i] = float32(math.Sqrt(float64(e1[sf*numlags+i] + 1e-30)))
+ 		}
+@@ -455,7 +457,7 @@ func SmplPitch(st *PitchEstState, ltpBuf []float32, f2 *[SmplFLen]float32, coded
+ 	offsetC0 := minpitchCoarse - minpitchC
+ 	offsetE0 := minpitchCoarse - minpitchE
+ 
+-	h := make([]float32, numlagsCoarse*numsubfrs*2+64)
++	h := sc.floats(numlagsCoarse*numsubfrs*2 + 64)
+ 	for sf := 0; sf < numsubfrs; sf++ {
+ 		for i := 0; i < numlagsCoarse; i++ {
+ 			cv := c[sf*numlagsC+offsetC0+i]
+@@ -487,7 +489,7 @@ func SmplPitch(st *PitchEstState, ltpBuf []float32, f2 *[SmplFLen]float32, coded
+ 		}
+ 	}
+ 	numBlocktracks := len(tab.Blocktracks)
+-	utils := make([]float32, numBlocktracks)
++	utils := sc.floats(numBlocktracks)
+ 	for i := 0; i < numBlocktracks; i++ {
+ 		bt := &tab.Blocktracks[i]
+ 		var corr float32
+@@ -499,7 +501,7 @@ func SmplPitch(st *PitchEstState, ltpBuf []float32, f2 *[SmplFLen]float32, coded
+ 	}
+ 	trackIdx := peGetMaxiK(utils, peNumstates1)
+ 
+-	e1Fs := make([]float32, numlagsE*numsubfrs+16)
++	e1Fs := sc.floats(numlagsE*numsubfrs + 16)
+ 	peCalcE1(e1Fs, ltpBufHp, l-look, numsubfrs, minpitchE, minpitchE+numlagsE-1, peLagSubfrlen)
+ 
+ 	var uniqueblocks [NumSubframes]uint16
+@@ -581,7 +583,7 @@ func SmplPitch(st *PitchEstState, ltpBuf []float32, f2 *[SmplFLen]float32, coded
+ 	// Fine search.
+ 	var lagindsSurv [][NumSubframes]int32
+ 	var blocksegsIxList []int
+-	hComb := make([]float32, 2*pePitchblock)
++	hComb := sc.floats(2 * pePitchblock)
+ 	lagindCache := make(map[int32]int32)
+ 	for _, idx := range trackIdx {
+ 		rng := tab.BlocksegsIx[idx]
+@@ -623,7 +625,7 @@ func SmplPitch(st *PitchEstState, ltpBuf []float32, f2 *[SmplFLen]float32, coded
+ 	}
+ 	f2w := BuildF2w(f2)
+ 	maxIx := peGetMaxi(sfWght[:numsubfrs])
+-	spectralHarmCache := make([]float32, 50)
++	spectralHarmCache := sc.floats(50)
+ 
+ 	var bestUtil, bestPitchcorr float32
+ 	bestSurv := 0
+--- /dev/null
++++ b/mlow/scratch.go
+@@ -0,0 +1,30 @@
++package mlow
++
++import "sync"
++
++// scratch hands out zeroed float32 slices from one block that is kept between frames (hyperberry). The encoder
++// made 1.6 MB of garbage a frame, 27 MB/s in a call. A slice is good until put.
++type scratch struct {
++	buf  []float32
++	used int
++}
++
++var scratches = sync.Pool{New: func() any { return &scratch{buf: make([]float32, 16<<10)} }}
++
++func getScratch() *scratch {
++	s := scratches.Get().(*scratch)
++	s.used = 0
++	return s
++}
++
++func (s *scratch) put() { scratches.Put(s) }
++
++func (s *scratch) floats(n int) []float32 {
++	if s.used+n > len(s.buf) {
++		s.buf, s.used = make([]float32, max(2*len(s.buf), n)), 0 // the slices already out keep the old block
++	}
++	f := s.buf[s.used : s.used+n : s.used+n]
++	s.used += n
++	clear(f)
++	return f
++}

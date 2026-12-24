@@ -2,6 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime/pprof"
 	"strings"
 	"time"
 
@@ -212,6 +215,7 @@ func (c *Calls) phase(cs *callState, p meowcaller.CallPhase) {
 		cs.state = st
 		if st == "active" {
 			cs.since = time.Now().UnixMilli()
+			profileCall(c.srv.dir)
 			if cs.vid.voiceOnly {
 				go c.voiceOnly(cs)
 			}
@@ -248,6 +252,13 @@ func (c *Calls) giveUp(cs *callState, at time.Time) {
 	c.finish(cs, "hangup")
 }
 
+// profileCall writes the call's CPU profile to data/logs/call.prof, only if that file is already there.
+func profileCall(dir string) {
+	if f, err := os.OpenFile(filepath.Join(dir, "logs", "call.prof"), os.O_WRONLY|os.O_TRUNC, 0); err == nil {
+		pprof.StartCPUProfile(f) // StopCPUProfile writes it; the file is closed with the garbage
+	}
+}
+
 // finish is idempotent: meowcaller's callback and our own request both come here.
 func (c *Calls) finish(cs *callState, raw string) {
 	c.mu.Lock()
@@ -263,6 +274,7 @@ func (c *Calls) finish(cs *callState, raw string) {
 	if reason == "" {
 		reason = callReason(raw)
 	}
+	pprof.StopCPUProfile()
 	c.log.Infof("call %s ended: %s (meowcaller: %q), %d microphone gaps", cs.id, reason, raw, cs.mic.gaps())
 	c.stopRing(cs)
 	active := cs.since > 0

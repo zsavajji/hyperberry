@@ -12,6 +12,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include <QDebug>
+#include <QElapsedTimer>
 #include <QMetaObject>
 
 // AUDIO_TYPE_VOICE routes to the earpiece and the voice microphone path; AUDIO_TYPE_VIDEO_CHAT is
@@ -25,10 +26,17 @@ static const int SampleRate = 16000;
 // granted fragment at a time. Up to 8 queued (256 ms) absorb a burst of late packets.
 static const int FragAsk = 1024;
 static const int FragsMax = 8;
-// Two frames (120 ms) are in before playback starts, and again after it ran dry; more than four
-// waiting and the oldest go, so the delay can't grow through a call.
-static const int Prime = 2 * FrameBytes;
-static const int Keep = 4 * FrameBytes;
+// Playback starts, and starts again after it ran dry, with this much silence ahead of the first frame (120 ms): what a
+// packet may then be late by. Waiting for two frames instead left nothing in a video call, whose packets carry two or
+// three frames each: a hole at the start of every spurt of speech.
+static const int Lead = 2 * FrameBytes;
+// A hole in speech adds a frame to the lead, up to 240 ms; CalmMs without one takes a frame off again.
+static const int LeadMost = 4 * FrameBytes;
+static const int CalmMs = 10000;
+// More than this waiting and the oldest go, so the delay can't grow through a call.
+static const int Keep = 6 * FrameBytes;
+// Dry with the last frame this recent, it was a hole in speech; longer, the peer was silent and sent nothing.
+static const int HoleMs = 400;
 // A PCM that fails this many reads/writes in a row is given up on, ending that side's audio.
 static const int MaxErrors = 50;
 
@@ -309,15 +317,20 @@ void CallAudio::session()
         char frame[FrameBytes];
         QByteArray acc;
         bool primed = false;
-        int errors = 0, underruns = 0, dropped = 0;
+        int errors = 0, underruns = 0, holes = 0, dropped = 0;
+        int lead = Lead, leadTop = Lead;
+        QElapsedTimer last, calm; // since the frame before this one; since the last hole or change of lead
+        last.start();
+        calm.start();
         while (!m_stopping && LinkIo::recvAll(m_fd, frame, FrameBytes)) { // false: the engine closed it, or stop()
+            const qint64 waited = last.restart();
             acc.append(frame, FrameBytes);
             if (acc.size() > Keep) {
-                dropped += acc.size() - Prime;
-                acc.remove(0, acc.size() - Prime);
+                dropped += acc.size() - Lead;
+                acc.remove(0, acc.size() - Lead);
             }
-            if (!primed && acc.size() < Prime)
-                continue;
+            if (!primed)
+                acc.prepend(QByteArray(lead, 0));
             primed = true;
             while (acc.size() >= frag && !m_stopping) {
                 const ssize_t n = snd_pcm_plugin_write(h, acc.constData(), frag);
@@ -326,7 +339,7 @@ void CallAudio::session()
                     errors = 0;
                     continue;
                 }
-                // Ran dry or the device changed: start again once two frames are in, keeping what hasn't played.
+                // Ran dry or the device changed: start again at once, keeping what hasn't played.
                 int what = 0;
                 const bool ok = recover(h, SND_PCM_CHANNEL_PLAYBACK, &what);
                 underruns++;
@@ -334,12 +347,25 @@ void CallAudio::session()
                     qWarning("call audio: playback write gave %d of %d, status %d, errno %d", int(n), frag, what, errno);
                 if (errors > MaxErrors || !ok)
                     goto done;
-                primed = false;
-                break;
+                if (errors > 1) { // not just dry: try again with the next frame
+                    primed = false;
+                    break;
+                }
+                if (waited < HoleMs) {
+                    holes++;
+                    lead = qMin(lead + FrameBytes, LeadMost);
+                    leadTop = qMax(leadTop, lead);
+                    calm.restart();
+                } else if (lead > Lead && calm.elapsed() > CalmMs) {
+                    lead -= FrameBytes;
+                    calm.restart();
+                }
+                acc.prepend(QByteArray(lead, 0));
             }
         }
 done:
-        qDebug("call audio: playback ran dry %d times; %d bytes dropped to keep the delay down", underruns, dropped);
+        qDebug("call audio: playback ran dry %d times, %d of them in speech, lead up to %d ms; %d bytes dropped to keep the delay down",
+               underruns, holes, leadTop / 32, dropped);
     }
     m_stopping = 1;
     ::shutdown(m_fd, SHUT_RDWR); // wakes the capture thread's send/read
