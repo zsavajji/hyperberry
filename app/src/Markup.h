@@ -54,7 +54,11 @@ inline QString span(const QString &s, int from, int to, bool &styled)
         styled = true;
         // Mono keeps its marks and text as typed; the others nest.
         const QString inner = c == '`' ? escaped(s.mid(i + n, k - i - n)) : span(s, i + n, k, styled);
-        out += QString("<%1>%2</%1>").arg(QString::fromLatin1(tag)).arg(inner);
+        // In the body's fonts (ChatPane's emoji style) a Label draws an <i> upright once anything follows it, the time's blanks too, and a <b>
+        // smeared and too wide; a span of sans-serif gets the real faces, any list with HBEmoji in it doesn't. Measured by width, debug/italic.
+        // ponytail: an emoji inside either is the phone's own, not ours; close the span around emoji if that shows.
+        const QString made = QString("<%1>%2</%1>").arg(QString::fromLatin1(tag)).arg(inner);
+        out += c == '_' || c == '*' ? "<span style=\"font-family:sans-serif\">" + made + "</span>" : made;
         i = k + n;
     }
     return out;

@@ -5,6 +5,12 @@
 #include <assert.h>
 #include <stdio.h>
 
+// Bold and italics name their font (Markup.h).
+#define I "<span style=\"font-family:sans-serif\"><i>"
+#define J "</i></span>"
+#define B "<span style=\"font-family:sans-serif\"><b>"
+#define C "</b></span>"
+
 static void check(const char *in, const char *want)
 {
     const QString got = Markup::html(QString::fromUtf8(in));
@@ -16,15 +22,15 @@ static void check(const char *in, const char *want)
 
 int main()
 {
-    check("*bold*", "<b>bold</b>");
-    check("a *b* c", "a <b>b</b> c");
-    check("_it_ ~gone~ `mono`", "<i>it</i> <s>gone</s> <tt>mono</tt>");
+    check("*bold*", "" B "bold" C "");
+    check("a *b* c", "a " B "b" C " c");
+    check("_it_ ~gone~ `mono`", "" I "it" J " <s>gone</s> <tt>mono</tt>");
     check("```x\ny```", "<tt>x<br/>y</tt>");
-    check("*_both_*", "<b><i>both</i></b>");
-    check("(*x*) and *y*.", "(<b>x</b>) and <b>y</b>.");
-    check("a < b *x* & c", "a &lt; b <b>x</b> &amp; c");
+    check("*_both_*", "" B "" I "both" J "" C "");
+    check("(*x*) and *y*.", "(" B "x" C ") and " B "y" C ".");
+    check("a < b *x* & c", "a &lt; b " B "x" C " &amp; c");
     check("`*kept*`", "<tt>*kept*</tt>");
-    check("*two*\n*lines*", "<b>two</b><br/><b>lines</b>");
+    check("*two*\n*lines*", "" B "two" C "<br/>" B "lines" C "");
     // Not a style: nothing comes back and the Label shows the plain text.
     check("2*3*4", "");
     check("* a *", "");
@@ -33,7 +39,7 @@ int main()
     check("**", "");
     check("no marks at all", "");
     // A mention (a private-use char) is one word to the styles.
-    check("*\xEE\x80\x80*", "<b>\xEE\x80\x80</b>");
+    check("*\xEE\x80\x80*", "" B "\xEE\x80\x80" C "");
     // The composer's side: what marked() makes, html() styles.
     assert(Markup::marked("word", "*") == "*word*");
     assert(Markup::marked(" word ", "*") == " *word* ");
