@@ -165,6 +165,7 @@ func (t *storeTx) revokeMessage(chat, id string) {
 		t.changed(chat, id)
 		t.exec("DELETE FROM reactions WHERE chat = ? AND msg = ?", chat, id)
 		t.exec("DELETE FROM poll_votes WHERE chat = ? AND msg = ?", chat, id)
+		t.exec("DELETE FROM receipts WHERE chat = ? AND msg = ?", chat, id)
 		t.refreshLast(chat, id, true)
 	}
 }

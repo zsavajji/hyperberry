@@ -111,7 +111,10 @@ public:
     // The starred messages, newest first, each a map of chat (its jid), id, chatName, sender (the sender's name, "You"
     // for ours, in a group; "" elsewhere), text (Pins::summary's line) and time (as a chat's row has it); deleted ones are left out.
     Q_INVOKABLE QVariantList starred();
-    Q_INVOKABLE QString reactionsText(const QString &jid, const QString &id);
+    // Who reacted to a message, oldest first: jid ("" for us), name, initials, color, photo and emoji.
+    Q_INVOKABLE QVariantList reactors(const QString &jid, const QString &id);
+    // How far a message of ours got: lines (line, time) and, in a group, the people under theirs (as reactors, with time).
+    Q_INVOKABLE QVariantList receipts(const QString &jid, const QString &id);
     // Shows only the chats whose name has a word starting with text; "" shows all.
     Q_INVOKABLE void setFilter(const QString &text);
     // An All model reads only when asked: the Send to page asks while it is open.

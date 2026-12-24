@@ -273,6 +273,34 @@
 <context>
     <name>ChatListModel</name>
     <message>
+        <source>Sent</source>
+        <translation>Đã gửi</translation>
+    </message>
+    <message>
+        <source>Delivered</source>
+        <translation>Đã nhận</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Đã đọc</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>Đã phát</translation>
+    </message>
+    <message>
+        <source>Played by (%1)</source>
+        <translation>Đã phát bởi (%1)</translation>
+    </message>
+    <message>
+        <source>Read by (%1)</source>
+        <translation>Đã đọc bởi (%1)</translation>
+    </message>
+    <message>
+        <source>Delivered to (%1)</source>
+        <translation>Đã nhận (%1)</translation>
+    </message>
+    <message>
         <location filename="../src/ChatListModel.cpp" line="31" />
         <source>Unnamed group</source>
         <translation>Nhóm không tên</translation>
@@ -1086,6 +1114,10 @@
 </context>
 <context>
     <name>MessageItem</name>
+    <message>
+        <source>Message info</source>
+        <translation>Thông tin tin nhắn</translation>
+    </message>
     <message>
         <source>Forward</source>
         <translation>Chuyển tiếp</translation>
@@ -3204,6 +3236,25 @@ Sau khi cài, HyperBerry đóng một lần: hãy mở lại.</translation>
     <message>
         <source>Monospace</source>
         <translation>Đơn cách</translation>
+    </message>
+</context>
+<context>
+    <name>MessageInfoPage</name>
+    <message>
+        <source>Message info</source>
+        <translation>Thông tin tin nhắn</translation>
+    </message>
+    <message>
+        <source>Reactions (%1)</source>
+        <translation>Cảm xúc (%1)</translation>
+    </message>
+    <message>
+        <source>No reactions</source>
+        <translation>Chưa có cảm xúc</translation>
+    </message>
+    <message>
+        <source>Not sent yet</source>
+        <translation>Chưa gửi</translation>
     </message>
 </context>
 </TS>

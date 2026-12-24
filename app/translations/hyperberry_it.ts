@@ -274,6 +274,34 @@
 <context>
     <name>ChatListModel</name>
     <message>
+        <source>Sent</source>
+        <translation>Inviato</translation>
+    </message>
+    <message>
+        <source>Delivered</source>
+        <translation>Consegnato</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Letto</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>Riprodotto</translation>
+    </message>
+    <message>
+        <source>Played by (%1)</source>
+        <translation>Riprodotto da (%1)</translation>
+    </message>
+    <message>
+        <source>Read by (%1)</source>
+        <translation>Letto da (%1)</translation>
+    </message>
+    <message>
+        <source>Delivered to (%1)</source>
+        <translation>Consegnato a (%1)</translation>
+    </message>
+    <message>
         <location filename="../src/ChatListModel.cpp" line="31"/>
         <source>Unnamed group</source>
         <translation>Gruppo senza nome</translation>
@@ -1088,6 +1116,10 @@
 </context>
 <context>
     <name>MessageItem</name>
+    <message>
+        <source>Message info</source>
+        <translation>Info messaggio</translation>
+    </message>
     <message>
         <source>Forward</source>
         <translation>Inoltra</translation>
@@ -3207,6 +3239,25 @@ Dopo l&apos;installazione HyperBerry si chiude una volta: riaprila.</translation
     <message>
         <source>Monospace</source>
         <translation>Monospazio</translation>
+    </message>
+</context>
+<context>
+    <name>MessageInfoPage</name>
+    <message>
+        <source>Message info</source>
+        <translation>Info messaggio</translation>
+    </message>
+    <message>
+        <source>Reactions (%1)</source>
+        <translation>Reazioni (%1)</translation>
+    </message>
+    <message>
+        <source>No reactions</source>
+        <translation>Nessuna reazione</translation>
+    </message>
+    <message>
+        <source>Not sent yet</source>
+        <translation>Non ancora inviato</translation>
     </message>
 </context>
 </TS>

@@ -273,6 +273,34 @@
 <context>
     <name>ChatListModel</name>
     <message>
+        <source>Sent</source>
+        <translation>Terkirim</translation>
+    </message>
+    <message>
+        <source>Delivered</source>
+        <translation>Diterima</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Dibaca</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>Diputar</translation>
+    </message>
+    <message>
+        <source>Played by (%1)</source>
+        <translation>Diputar oleh (%1)</translation>
+    </message>
+    <message>
+        <source>Read by (%1)</source>
+        <translation>Dibaca oleh (%1)</translation>
+    </message>
+    <message>
+        <source>Delivered to (%1)</source>
+        <translation>Diterima oleh (%1)</translation>
+    </message>
+    <message>
         <location filename="../src/ChatListModel.cpp" line="31" />
         <source>Unnamed group</source>
         <translation>Grup tanpa nama</translation>
@@ -1086,6 +1114,10 @@
 </context>
 <context>
     <name>MessageItem</name>
+    <message>
+        <source>Message info</source>
+        <translation>Info pesan</translation>
+    </message>
     <message>
         <source>Forward</source>
         <translation>Teruskan</translation>
@@ -3204,6 +3236,25 @@ Setelah pemasangan, HyperBerry menutup satu kali: buka lagi.</translation>
     <message>
         <source>Monospace</source>
         <translation>Monospace</translation>
+    </message>
+</context>
+<context>
+    <name>MessageInfoPage</name>
+    <message>
+        <source>Message info</source>
+        <translation>Info pesan</translation>
+    </message>
+    <message>
+        <source>Reactions (%1)</source>
+        <translation>Reaksi (%1)</translation>
+    </message>
+    <message>
+        <source>No reactions</source>
+        <translation>Tidak ada reaksi</translation>
+    </message>
+    <message>
+        <source>Not sent yet</source>
+        <translation>Belum terkirim</translation>
     </message>
 </context>
 </TS>

@@ -440,7 +440,6 @@ Page {
                         }
                     }
                     onReactRequested: page.reactBar().open(msg)
-                    onReactionsRequested: page.reactBar().who(id)
                     onVotersRequested: page.reactBar().say(text)
                     onVoiceToggled: page.player().toggle(id)
                     onVoiceSought: page.player().seek(id, ms)

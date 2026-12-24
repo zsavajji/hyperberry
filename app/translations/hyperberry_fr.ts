@@ -274,6 +274,34 @@
 <context>
     <name>ChatListModel</name>
     <message>
+        <source>Sent</source>
+        <translation>Envoyé</translation>
+    </message>
+    <message>
+        <source>Delivered</source>
+        <translation>Distribué</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Lu</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>Écouté</translation>
+    </message>
+    <message>
+        <source>Played by (%1)</source>
+        <translation>Écouté par (%1)</translation>
+    </message>
+    <message>
+        <source>Read by (%1)</source>
+        <translation>Lu par (%1)</translation>
+    </message>
+    <message>
+        <source>Delivered to (%1)</source>
+        <translation>Distribué à (%1)</translation>
+    </message>
+    <message>
         <location filename="../src/ChatListModel.cpp" line="31" />
         <source>Unnamed group</source>
         <translation>Groupe sans nom</translation>
@@ -1088,6 +1116,10 @@
 </context>
 <context>
     <name>MessageItem</name>
+    <message>
+        <source>Message info</source>
+        <translation>Infos du message</translation>
+    </message>
     <message>
         <source>Forward</source>
         <translation>Transférer</translation>
@@ -3207,6 +3239,25 @@ Après l&apos;installation, HyperBerry se ferme une fois : rouvrez-le.</translat
     <message>
         <source>Monospace</source>
         <translation>Monospace</translation>
+    </message>
+</context>
+<context>
+    <name>MessageInfoPage</name>
+    <message>
+        <source>Message info</source>
+        <translation>Infos du message</translation>
+    </message>
+    <message>
+        <source>Reactions (%1)</source>
+        <translation>Réactions (%1)</translation>
+    </message>
+    <message>
+        <source>No reactions</source>
+        <translation>Aucune réaction</translation>
+    </message>
+    <message>
+        <source>Not sent yet</source>
+        <translation>Pas encore envoyé</translation>
     </message>
 </context>
 </TS>

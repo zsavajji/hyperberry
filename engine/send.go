@@ -360,6 +360,7 @@ func (st *Store) receipt(ctx context.Context, t *storeTx, cli *whatsmeow.Client,
 		}
 		return
 	}
+	st.keepReceipt(ctx, t, cli, key, e)
 	state := 0
 	switch e.Type {
 	case types.ReceiptTypeDelivered:

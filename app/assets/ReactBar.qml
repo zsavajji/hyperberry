@@ -37,10 +37,7 @@ Container {
         }
         close()
     }
-    function who(id) {
-        say(chats.reactionsText(jid, id))
-    }
-    // The who-reacted toast with any text: who voted for a poll's option, a vote that didn't go.
+    // A toast: who voted for a poll's option, a vote that didn't go.
     function say(text) {
         whoToast.body = text
         whoToast.show()

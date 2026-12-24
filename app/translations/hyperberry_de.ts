@@ -274,6 +274,34 @@
 <context>
     <name>ChatListModel</name>
     <message>
+        <source>Sent</source>
+        <translation>Gesendet</translation>
+    </message>
+    <message>
+        <source>Delivered</source>
+        <translation>Zugestellt</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Gelesen</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>Abgespielt</translation>
+    </message>
+    <message>
+        <source>Played by (%1)</source>
+        <translation>Abgespielt von (%1)</translation>
+    </message>
+    <message>
+        <source>Read by (%1)</source>
+        <translation>Gelesen von (%1)</translation>
+    </message>
+    <message>
+        <source>Delivered to (%1)</source>
+        <translation>Zugestellt an (%1)</translation>
+    </message>
+    <message>
         <location filename="../src/ChatListModel.cpp" line="31" />
         <source>Unnamed group</source>
         <translation>Gruppe ohne Namen</translation>
@@ -1088,6 +1116,10 @@
 </context>
 <context>
     <name>MessageItem</name>
+    <message>
+        <source>Message info</source>
+        <translation>Nachrichteninfo</translation>
+    </message>
     <message>
         <source>Forward</source>
         <translation>Weiterleiten</translation>
@@ -3207,6 +3239,25 @@ Nach der Installation schließt sich HyperBerry einmal: Öffne es dann wieder.</
     <message>
         <source>Monospace</source>
         <translation>Monospace</translation>
+    </message>
+</context>
+<context>
+    <name>MessageInfoPage</name>
+    <message>
+        <source>Message info</source>
+        <translation>Nachrichteninfo</translation>
+    </message>
+    <message>
+        <source>Reactions (%1)</source>
+        <translation>Reaktionen (%1)</translation>
+    </message>
+    <message>
+        <source>No reactions</source>
+        <translation>Keine Reaktionen</translation>
+    </message>
+    <message>
+        <source>Not sent yet</source>
+        <translation>Noch nicht gesendet</translation>
     </message>
 </context>
 </TS>

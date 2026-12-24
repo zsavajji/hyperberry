@@ -142,6 +142,13 @@ UPDATE messages SET sticker = json_extract(media, '$.fileSha256') WHERE kind = 5
 CREATE INDEX messages_sticker ON messages(sticker);
 CREATE TABLE sticker_faves(hash TEXT PRIMARY KEY, media TEXT NOT NULL, width INTEGER, height INTEGER, ts INTEGER NOT NULL);
 INSERT OR REPLACE INTO engine_state SELECT 'appstate_resync', 1 WHERE EXISTS (SELECT 1 FROM chats);`,
+	// One row per message of ours and person, keyed as reactions; the times are WhatsApp's, NULL until that receipt comes.
+	`CREATE TABLE receipts(
+  chat TEXT NOT NULL, msg TEXT NOT NULL,
+  sender TEXT NOT NULL,
+  sender_name TEXT,
+  delivered INTEGER, read INTEGER, played INTEGER,
+  PRIMARY KEY(chat, msg, sender));`,
 }
 
 // openChats opens chats.db in WAL mode and migrates it to the newest schema.

@@ -275,6 +275,34 @@
 <context>
     <name>ChatListModel</name>
     <message>
+        <source>Sent</source>
+        <translation>Надіслано</translation>
+    </message>
+    <message>
+        <source>Delivered</source>
+        <translation>Доставлено</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Прочитано</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>Прослухано</translation>
+    </message>
+    <message>
+        <source>Played by (%1)</source>
+        <translation>Прослухали (%1)</translation>
+    </message>
+    <message>
+        <source>Read by (%1)</source>
+        <translation>Прочитали (%1)</translation>
+    </message>
+    <message>
+        <source>Delivered to (%1)</source>
+        <translation>Доставлено (%1)</translation>
+    </message>
+    <message>
         <location filename="../src/ChatListModel.cpp" line="31" />
         <source>Unnamed group</source>
         <translation>Група без назви</translation>
@@ -1090,6 +1118,10 @@
 </context>
 <context>
     <name>MessageItem</name>
+    <message>
+        <source>Message info</source>
+        <translation>Дані про повідомлення</translation>
+    </message>
     <message>
         <source>Forward</source>
         <translation>Переслати</translation>
@@ -3210,6 +3242,25 @@ After the install, HyperBerry closes once: open it again.</source>
     <message>
         <source>Monospace</source>
         <translation>Моноширинний</translation>
+    </message>
+</context>
+<context>
+    <name>MessageInfoPage</name>
+    <message>
+        <source>Message info</source>
+        <translation>Дані про повідомлення</translation>
+    </message>
+    <message>
+        <source>Reactions (%1)</source>
+        <translation>Реакції (%1)</translation>
+    </message>
+    <message>
+        <source>No reactions</source>
+        <translation>Немає реакцій</translation>
+    </message>
+    <message>
+        <source>Not sent yet</source>
+        <translation>Ще не надіслано</translation>
     </message>
 </context>
 </TS>

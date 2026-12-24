@@ -274,6 +274,34 @@
 <context>
     <name>ChatListModel</name>
     <message>
+        <source>Sent</source>
+        <translation>भेजा गया</translation>
+    </message>
+    <message>
+        <source>Delivered</source>
+        <translation>डिलीवर हुआ</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>पढ़ा गया</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>चलाया गया</translation>
+    </message>
+    <message>
+        <source>Played by (%1)</source>
+        <translation>इन्होंने चलाया (%1)</translation>
+    </message>
+    <message>
+        <source>Read by (%1)</source>
+        <translation>इन्होंने पढ़ा (%1)</translation>
+    </message>
+    <message>
+        <source>Delivered to (%1)</source>
+        <translation>इन्हें डिलीवर हुआ (%1)</translation>
+    </message>
+    <message>
         <location filename="../src/ChatListModel.cpp" line="31" />
         <source>Unnamed group</source>
         <translation>बिना नाम का ग्रुप</translation>
@@ -1088,6 +1116,10 @@
 </context>
 <context>
     <name>MessageItem</name>
+    <message>
+        <source>Message info</source>
+        <translation>मैसेज की जानकारी</translation>
+    </message>
     <message>
         <source>Forward</source>
         <translation>फ़ॉरवर्ड करें</translation>
@@ -3207,6 +3239,25 @@ After the install, HyperBerry closes once: open it again.</source>
     <message>
         <source>Monospace</source>
         <translation>मोनोस्पेस</translation>
+    </message>
+</context>
+<context>
+    <name>MessageInfoPage</name>
+    <message>
+        <source>Message info</source>
+        <translation>मैसेज की जानकारी</translation>
+    </message>
+    <message>
+        <source>Reactions (%1)</source>
+        <translation>रिएक्शन (%1)</translation>
+    </message>
+    <message>
+        <source>No reactions</source>
+        <translation>कोई रिएक्शन नहीं</translation>
+    </message>
+    <message>
+        <source>Not sent yet</source>
+        <translation>अभी नहीं भेजा गया</translation>
     </message>
 </context>
 </TS>

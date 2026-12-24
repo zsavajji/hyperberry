@@ -66,6 +66,16 @@ Container {
             textStyle.fontSizeValue: row.ListItem.view.smallSize
             textStyle.color: ui.palette.secondaryTextOnPlain
         }
+        // A reaction (MessageInfoPage).
+        Label {
+            visible: !!row.contact.emoji
+            verticalAlignment: VerticalAlignment.Center
+            text: row.contact.emoji ? row.contact.emoji : ""
+            textFormat: TextFormat.Plain
+            textStyle.base: row.ListItem.view.emojiStyle
+            textStyle.fontSize: FontSize.PercentageValue
+            textStyle.fontSizeValue: row.ListItem.view.bodySize
+        }
         ImageView {
             visible: !!row.contact.chosen
             verticalAlignment: VerticalAlignment.Center

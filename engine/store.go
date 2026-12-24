@@ -369,6 +369,7 @@ func (st *Store) clear() {
 		t.exec("DELETE FROM messages")
 		t.exec("DELETE FROM reactions")
 		t.exec("DELETE FROM poll_votes")
+		t.exec("DELETE FROM receipts")
 		t.exec("DELETE FROM stories")
 		t.exec("DELETE FROM story_views")
 		t.exec("DELETE FROM story_muted")

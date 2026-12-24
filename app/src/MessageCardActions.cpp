@@ -73,6 +73,7 @@ void MessageCard::onPopulating()
     }
     m_fave->setTitle(Card::tr(kContext, flag("fave") ? "Remove from favourites" : "Add to favourites"));
     m_fave->setEnabled(sticker && !outbox); // out of the menu, its letter stays off too
+    m_info->setEnabled(flag("out") && !deleted && !readOnly && !outbox);
     m_edit->setEnabled(flag("editable") && !outbox);
     m_revoke->setEnabled(flag("revocable"));
     m_cancel->setEnabled(flag("out") && !deleted && m_msg.value("state").toInt() == 0);
@@ -123,6 +124,7 @@ void MessageCard::makeActions()
     m_faveAt = m_menu->count();
     m_fave = action("Add to favourites", "asset:///images/heart.png", SLOT(onFave()), "o");
     m_menu->remove(m_fave);
+    m_info = action("Message info", "asset:///images/tick_action.png", SLOT(onInfo()), "i");
     m_edit = action("Edit", "file:///usr/share/icons/ic_edit.png", SLOT(onEdit()), "e");
     m_revoke = action("Delete for everyone", "file:///usr/share/icons/bb_action_delete.png",
                       SLOT(onRevoke()), "x");
@@ -199,6 +201,7 @@ void MessageCard::onRevoke() { Card::call(m_list, "deleteForEveryone", str("id")
 void MessageCard::onCancel() { Card::call(m_list, "cancelSending", str("id")); }
 void MessageCard::onRetry() { Card::call(m_list, "retrySending", str("id")); }
 void MessageCard::onDeleteMe() { Card::call(m_list, "deleteForMe", str("id")); }
+void MessageCard::onInfo() { Card::call(m_list, "showInfo", str("id")); }
 void MessageCard::onWho() { Card::call(m_list, "whoReacted", str("id")); }
 
 Invites *MessageCard::joiner() const

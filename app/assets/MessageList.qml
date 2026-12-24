@@ -14,7 +14,6 @@ ListView {
     signal translateRequested(variant msg)
     signal personRequested(string person, string name)
     signal reactRequested(variant msg)
-    signal reactionsRequested(string id)
     signal votersRequested(string text)
     signal voiceToggled(string id)
     signal voiceSought(string id, variant ms)
@@ -167,7 +166,15 @@ ListView {
         list.reactRequested(msg)
     }
     function whoReacted(id) {
-        list.reactionsRequested(id)
+        list.showPeople(id, true)
+    }
+    function showInfo(id) {
+        list.showPeople(id, false)
+    }
+    function showPeople(id, reactions) {
+        var p = infoDef.createObject()
+        p.load(list, id, reactions)
+        nav.push(p)
     }
     function vote(id, options) {
         engine.request("poll.vote", {"chat": list.jid, "id": id, "options": options})
@@ -277,6 +284,10 @@ ListView {
     attachedObjects: [
         MapChooser {
             id: maps
+        },
+        ComponentDefinition {
+            id: infoDef
+            source: "MessageInfoPage.qml"
         },
         Timer {
             id: quoteFlash

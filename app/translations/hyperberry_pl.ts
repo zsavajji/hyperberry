@@ -275,6 +275,34 @@
 <context>
     <name>ChatListModel</name>
     <message>
+        <source>Sent</source>
+        <translation>Wysłano</translation>
+    </message>
+    <message>
+        <source>Delivered</source>
+        <translation>Dostarczono</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Przeczytano</translation>
+    </message>
+    <message>
+        <source>Played</source>
+        <translation>Odtworzono</translation>
+    </message>
+    <message>
+        <source>Played by (%1)</source>
+        <translation>Odtworzyli (%1)</translation>
+    </message>
+    <message>
+        <source>Read by (%1)</source>
+        <translation>Przeczytali (%1)</translation>
+    </message>
+    <message>
+        <source>Delivered to (%1)</source>
+        <translation>Dostarczono do (%1)</translation>
+    </message>
+    <message>
         <location filename="../src/ChatListModel.cpp" line="31" />
         <source>Unnamed group</source>
         <translation>Grupa bez nazwy</translation>
@@ -1090,6 +1118,10 @@
 </context>
 <context>
     <name>MessageItem</name>
+    <message>
+        <source>Message info</source>
+        <translation>Informacje o wiadomości</translation>
+    </message>
     <message>
         <source>Forward</source>
         <translation>Przekaż dalej</translation>
@@ -3210,6 +3242,25 @@ Po instalacji HyperBerry raz się zamknie: otwórz ją ponownie.</translation>
     <message>
         <source>Monospace</source>
         <translation>Stała szerokość</translation>
+    </message>
+</context>
+<context>
+    <name>MessageInfoPage</name>
+    <message>
+        <source>Message info</source>
+        <translation>Informacje o wiadomości</translation>
+    </message>
+    <message>
+        <source>Reactions (%1)</source>
+        <translation>Reakcje (%1)</translation>
+    </message>
+    <message>
+        <source>No reactions</source>
+        <translation>Brak reakcji</translation>
+    </message>
+    <message>
+        <source>Not sent yet</source>
+        <translation>Jeszcze nie wysłano</translation>
     </message>
 </context>
 </TS>

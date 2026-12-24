@@ -34,6 +34,7 @@ func mergeChat(tx *storeTx, from, to string) {
 	tx.exec("DELETE FROM messages WHERE chat = ?", from) // what is left are duplicates
 	moveReactions(tx, from, to)
 	movePollVotes(tx, from, to)
+	moveReceipts(tx, from, to)
 	tx.exec(`UPDATE chats SET (last_ts, last_preview, last_out, last_state) =
 (SELECT last_ts, last_preview, last_out, last_state FROM chats WHERE jid = ?1)
 WHERE jid = ?2 AND (SELECT last_ts FROM chats WHERE jid = ?1) > COALESCE(last_ts, -1)`, from, to)

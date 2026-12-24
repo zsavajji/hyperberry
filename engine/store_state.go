@@ -34,6 +34,7 @@ func (t *storeTx) deleteMessage(chat, id string) {
 	t.changed(chat, id)
 	t.exec("DELETE FROM reactions WHERE chat = ? AND msg = ?", chat, id)
 	t.exec("DELETE FROM poll_votes WHERE chat = ? AND msg = ?", chat, id)
+	t.exec("DELETE FROM receipts WHERE chat = ? AND msg = ?", chat, id)
 	if had && t.st != nil {
 		sendFiles{t.st.srv.dir}.dropped(t, m)
 	}
@@ -109,6 +110,7 @@ func (t *storeTx) clearChat(chat string, drop bool) {
 	t.exec("DELETE FROM messages WHERE chat = ?", chat)
 	t.exec("DELETE FROM reactions WHERE chat = ?", chat)
 	t.exec("DELETE FROM poll_votes WHERE chat = ?", chat)
+	t.exec("DELETE FROM receipts WHERE chat = ?", chat)
 	if t.st != nil {
 		for _, m := range ours {
 			sendFiles{t.st.srv.dir}.dropped(t, m) // another chat's forward of one keeps its file

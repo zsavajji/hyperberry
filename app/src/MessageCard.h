@@ -78,6 +78,7 @@ private slots:
     void onStar();
     void onFave();
     void onWho();
+    void onInfo();
     void onJoin();
     void onQuote();
     void onLaidOut(const QRectF &frame);
@@ -198,6 +199,7 @@ private:
     bb::cascades::ActionItem *m_fave;
     int m_faveAt;
     bool m_faveIn;
+    bb::cascades::ActionItem *m_info; // ours: when it was delivered and read
     bb::cascades::ActionItem *m_edit;
     bb::cascades::ActionItem *m_revoke;
     bb::cascades::ActionItem *m_cancel; // ours, still sending
