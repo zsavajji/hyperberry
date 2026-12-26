@@ -178,7 +178,7 @@ void MemoryPatch::processFinished(int exitCode, QProcess::ExitStatus status)
     if (text.trimmed().isEmpty())
         m_headline = tr("The root helper gave no output. Is root enabled in AutoRoot (/var/rootdata/use.root)?");
     else if (ok && m_rowsAsked)
-        m_headline = tr("Installed. WhatsApp is now on your contacts' pages in Contacts.");
+        m_headline = tr("Installed. HyperBerry is now on your contacts' pages in Contacts.");
     else if (ok && !m_memoryAsked)
         m_headline = tr("Installed. The camera patch is on, and comes back on each time the phone starts.");
     else if (ok)

@@ -248,7 +248,7 @@ Page {
                     Button {
                         horizontalAlignment: HorizontalAlignment.Fill
                         enabled: !memPatch.busy
-                        text: qsTr("Show WhatsApp in Contacts")
+                        text: qsTr("Show HyperBerry in Contacts")
                         onClicked: nav.askRows()
                     }
                 }

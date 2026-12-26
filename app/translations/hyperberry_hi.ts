@@ -2532,14 +2532,14 @@ After the install, HyperBerry closes once: open it again.</source>
         <translation>इसके तुरंत बाद आपकी कॉल शुरू होगी।</translation>
     </message>
     <message>
-        <source>WhatsApp in your Contacts</source>
-        <translation>आपके संपर्कों में WhatsApp</translation>
+        <source>HyperBerry in your Contacts</source>
+        <translation>आपके संपर्कों में HyperBerry</translation>
     </message>
     <message>
-        <source>Call or message someone on WhatsApp straight from your phone&apos;s Contacts: WhatsApp voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
+        <source>Call or message someone with HyperBerry straight from your phone&apos;s Contacts: HyperBerry voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
 
 This patch adds them. It changes one page of the Contacts app, keeps the original, and puts the change back if it is missing when the phone starts. Contacts closes once. Other apps can show their own rows there too. Only the patch runs as root.</source>
-        <translation>फ़ोन के संपर्क ऐप से ही किसी को WhatsApp पर कॉल या मैसेज करें: WhatsApp वॉइस कॉल, वीडियो कॉल और चैट उनके पेज पर, नंबर के नीचे दिखते हैं। जो WhatsApp पर नहीं है, उसके पेज पर ये नहीं दिखते।
+        <translation>फ़ोन के संपर्क ऐप से ही किसी को HyperBerry से कॉल या मैसेज करें: HyperBerry वॉइस कॉल, वीडियो कॉल और चैट उनके पेज पर, नंबर के नीचे दिखते हैं। जो WhatsApp पर नहीं है, उसके पेज पर ये नहीं दिखते।
 
 यह पैच इन्हें जोड़ता है। यह संपर्क ऐप का एक पेज बदलता है, मूल पेज सुरक्षित रखता है और फ़ोन चालू होने पर बदलाव न मिले तो उसे वापस लगाता है। संपर्क ऐप एक बार बंद होगा। दूसरे ऐप भी वहाँ अपनी पंक्तियाँ दिखा सकते हैं। केवल पैच root के रूप में चलता है।</translation>
     </message>
@@ -3132,8 +3132,8 @@ This patch adds them. It changes one page of the Contacts app, keeps the origina
         <translation>संपर्क</translation>
     </message>
     <message>
-        <source>Show WhatsApp in Contacts</source>
-        <translation>संपर्क में WhatsApp दिखाएँ</translation>
+        <source>Show HyperBerry in Contacts</source>
+        <translation>संपर्क में HyperBerry दिखाएँ</translation>
     </message>
 </context>
 <context>
@@ -3249,8 +3249,8 @@ This patch adds them. It changes one page of the Contacts app, keeps the origina
         <translation>इंस्टॉल हो गया। कैमरा पैच चालू है और फ़ोन के हर बार चालू होने पर फिर चालू हो जाता है।</translation>
     </message>
     <message>
-        <source>Installed. WhatsApp is now on your contacts&apos; pages in Contacts.</source>
-        <translation>इंस्टॉल हो गया। WhatsApp अब संपर्क ऐप में आपके संपर्कों के पेज पर है।</translation>
+        <source>Installed. HyperBerry is now on your contacts&apos; pages in Contacts.</source>
+        <translation>इंस्टॉल हो गया। HyperBerry अब संपर्क ऐप में आपके संपर्कों के पेज पर है।</translation>
     </message>
 </context>
 <context>

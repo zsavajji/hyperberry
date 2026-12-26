@@ -2532,14 +2532,14 @@ Après l&apos;installation, HyperBerry se ferme une fois : rouvrez-le.</translat
         <translation>Votre appel démarre juste après.</translation>
     </message>
     <message>
-        <source>WhatsApp in your Contacts</source>
-        <translation>WhatsApp dans vos Contacts</translation>
+        <source>HyperBerry in your Contacts</source>
+        <translation>HyperBerry dans vos Contacts</translation>
     </message>
     <message>
-        <source>Call or message someone on WhatsApp straight from your phone&apos;s Contacts: WhatsApp voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
+        <source>Call or message someone with HyperBerry straight from your phone&apos;s Contacts: HyperBerry voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
 
 This patch adds them. It changes one page of the Contacts app, keeps the original, and puts the change back if it is missing when the phone starts. Contacts closes once. Other apps can show their own rows there too. Only the patch runs as root.</source>
-        <translation>Appelez quelqu&apos;un ou écrivez-lui sur WhatsApp directement depuis les Contacts du téléphone : l&apos;appel vocal, l&apos;appel vidéo et la discussion WhatsApp apparaissent sur sa page, sous le numéro. Les personnes qui ne sont pas sur WhatsApp ne les ont pas.
+        <translation>Appelez quelqu&apos;un ou écrivez-lui avec HyperBerry directement depuis les Contacts du téléphone : l&apos;appel vocal, l&apos;appel vidéo et la discussion HyperBerry apparaissent sur sa page, sous le numéro. Les personnes qui ne sont pas sur WhatsApp ne les ont pas.
 
 Ce correctif les ajoute. Il modifie une page de l&apos;application Contacts, conserve l&apos;original et remet la modification si elle manque au démarrage du téléphone. Contacts se ferme une fois. D&apos;autres applications peuvent aussi y afficher leurs propres lignes. Seul le correctif s&apos;exécute en root.</translation>
     </message>
@@ -3132,8 +3132,8 @@ Ce correctif les ajoute. Il modifie une page de l&apos;application Contacts, con
         <translation>Contacts</translation>
     </message>
     <message>
-        <source>Show WhatsApp in Contacts</source>
-        <translation>Afficher WhatsApp dans Contacts</translation>
+        <source>Show HyperBerry in Contacts</source>
+        <translation>Afficher HyperBerry dans Contacts</translation>
     </message>
 </context>
 <context>
@@ -3249,8 +3249,8 @@ Ce correctif les ajoute. Il modifie une page de l&apos;application Contacts, con
         <translation>Installé. Le correctif caméra est actif et se réactive à chaque démarrage du téléphone.</translation>
     </message>
     <message>
-        <source>Installed. WhatsApp is now on your contacts&apos; pages in Contacts.</source>
-        <translation>Installé. WhatsApp est maintenant sur les pages de vos contacts, dans Contacts.</translation>
+        <source>Installed. HyperBerry is now on your contacts&apos; pages in Contacts.</source>
+        <translation>Installé. HyperBerry est maintenant sur les pages de vos contacts, dans Contacts.</translation>
     </message>
 </context>
 <context>

@@ -41,9 +41,9 @@ func contactRows(app string) []byte {
 		return contactRow{title, under, "/apps/" + app + "/public/native/icon-90.png", "com.zsavajji.hyperberry.contact", "TEL:%n" + extra, filepath.Base(rowsFile)}
 	}
 	raw, _ := json.Marshal([]contactRow{
-		row("WhatsApp voice call", "call", "\nX-HYPERBERRY-CALL:audio"),
-		row("WhatsApp video call", "call", "\nX-HYPERBERRY-CALL:video"),
-		row("WhatsApp chat", "message", ""),
+		row("HyperBerry voice call", "call", "\nX-HYPERBERRY-CALL:audio"),
+		row("HyperBerry video call", "call", "\nX-HYPERBERRY-CALL:video"),
+		row("HyperBerry chat", "message", ""),
 	})
 	return []byte("rows:json:" + string(raw) + "\n")
 }

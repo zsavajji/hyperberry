@@ -2535,14 +2535,14 @@ After the install, HyperBerry closes once: open it again.</source>
         <translation>Сразу после этого начнётся звонок.</translation>
     </message>
     <message>
-        <source>WhatsApp in your Contacts</source>
-        <translation>WhatsApp в ваших Контактах</translation>
+        <source>HyperBerry in your Contacts</source>
+        <translation>HyperBerry в ваших Контактах</translation>
     </message>
     <message>
-        <source>Call or message someone on WhatsApp straight from your phone&apos;s Contacts: WhatsApp voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
+        <source>Call or message someone with HyperBerry straight from your phone&apos;s Contacts: HyperBerry voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
 
 This patch adds them. It changes one page of the Contacts app, keeps the original, and puts the change back if it is missing when the phone starts. Contacts closes once. Other apps can show their own rows there too. Only the patch runs as root.</source>
-        <translation>Звоните и пишите в WhatsApp прямо из Контактов телефона: голосовой звонок, видеозвонок и чат WhatsApp появятся на странице контакта, под номером. У тех, кого нет в WhatsApp, их не будет.
+        <translation>Звоните и пишите через HyperBerry прямо из Контактов телефона: голосовой звонок, видеозвонок и чат HyperBerry появятся на странице контакта, под номером. У тех, кого нет в WhatsApp, их не будет.
 
 Этот патч добавляет их. Он меняет одну страницу приложения «Контакты», сохраняет исходную и возвращает изменение, если при запуске телефона его нет. «Контакты» один раз закроются. Другие приложения тоже могут показывать там свои строки. С правами root работает только патч.</translation>
     </message>
@@ -3135,8 +3135,8 @@ This patch adds them. It changes one page of the Contacts app, keeps the origina
         <translation>Контакты</translation>
     </message>
     <message>
-        <source>Show WhatsApp in Contacts</source>
-        <translation>Показать WhatsApp в Контактах</translation>
+        <source>Show HyperBerry in Contacts</source>
+        <translation>Показать HyperBerry в Контактах</translation>
     </message>
 </context>
 <context>
@@ -3252,8 +3252,8 @@ This patch adds them. It changes one page of the Contacts app, keeps the origina
         <translation>Установлено. Патч камеры работает и включается при каждом запуске телефона.</translation>
     </message>
     <message>
-        <source>Installed. WhatsApp is now on your contacts&apos; pages in Contacts.</source>
-        <translation>Установлено. WhatsApp теперь есть на страницах ваших контактов в приложении «Контакты».</translation>
+        <source>Installed. HyperBerry is now on your contacts&apos; pages in Contacts.</source>
+        <translation>Установлено. HyperBerry теперь есть на страницах ваших контактов в приложении «Контакты».</translation>
     </message>
 </context>
 <context>

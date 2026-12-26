@@ -2532,14 +2532,14 @@ Nach der Installation schließt sich HyperBerry einmal: Öffne es dann wieder.</
         <translation>Danach beginnt dein Anruf sofort.</translation>
     </message>
     <message>
-        <source>WhatsApp in your Contacts</source>
-        <translation>WhatsApp in deinen Kontakten</translation>
+        <source>HyperBerry in your Contacts</source>
+        <translation>HyperBerry in deinen Kontakten</translation>
     </message>
     <message>
-        <source>Call or message someone on WhatsApp straight from your phone&apos;s Contacts: WhatsApp voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
+        <source>Call or message someone with HyperBerry straight from your phone&apos;s Contacts: HyperBerry voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
 
 This patch adds them. It changes one page of the Contacts app, keeps the original, and puts the change back if it is missing when the phone starts. Contacts closes once. Other apps can show their own rows there too. Only the patch runs as root.</source>
-        <translation>Ruf jemanden direkt aus den Kontakten deines Telefons über WhatsApp an oder schreib ihm: WhatsApp-Sprachanruf, -Videoanruf und -Chat erscheinen auf der Kontaktseite unter der Nummer. Wer nicht bei WhatsApp ist, bekommt sie nicht.
+        <translation>Ruf jemanden direkt aus den Kontakten deines Telefons mit HyperBerry an oder schreib ihm: HyperBerry-Sprachanruf, -Videoanruf und -Chat erscheinen auf der Kontaktseite unter der Nummer. Wer nicht bei WhatsApp ist, bekommt sie nicht.
 
 Dieser Patch fügt sie hinzu. Er ändert eine Seite der App Kontakte, behält das Original und setzt die Änderung wieder ein, wenn sie beim Start des Telefons fehlt. Kontakte wird einmal geschlossen. Auch andere Apps können dort eigene Zeilen anzeigen. Nur der Patch läuft als Root.</translation>
     </message>
@@ -3132,8 +3132,8 @@ Dieser Patch fügt sie hinzu. Er ändert eine Seite der App Kontakte, behält da
         <translation>Kontakte</translation>
     </message>
     <message>
-        <source>Show WhatsApp in Contacts</source>
-        <translation>WhatsApp in Kontakte anzeigen</translation>
+        <source>Show HyperBerry in Contacts</source>
+        <translation>HyperBerry in Kontakte anzeigen</translation>
     </message>
 </context>
 <context>
@@ -3249,8 +3249,8 @@ Dieser Patch fügt sie hinzu. Er ändert eine Seite der App Kontakte, behält da
         <translation>Installiert. Der Kamera-Patch ist aktiv und wird bei jedem Start des Telefons wieder aktiviert.</translation>
     </message>
     <message>
-        <source>Installed. WhatsApp is now on your contacts&apos; pages in Contacts.</source>
-        <translation>Installiert. WhatsApp ist jetzt auf den Seiten deiner Kontakte in Kontakte.</translation>
+        <source>Installed. HyperBerry is now on your contacts&apos; pages in Contacts.</source>
+        <translation>Installiert. HyperBerry ist jetzt auf den Seiten deiner Kontakte in Kontakte.</translation>
     </message>
 </context>
 <context>

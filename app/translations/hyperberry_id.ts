@@ -2529,14 +2529,14 @@ Setelah pemasangan, HyperBerry menutup satu kali: buka lagi.</translation>
         <translation>Panggilan Anda dimulai segera setelahnya.</translation>
     </message>
     <message>
-        <source>WhatsApp in your Contacts</source>
-        <translation>WhatsApp di Kontak Anda</translation>
+        <source>HyperBerry in your Contacts</source>
+        <translation>HyperBerry di Kontak Anda</translation>
     </message>
     <message>
-        <source>Call or message someone on WhatsApp straight from your phone&apos;s Contacts: WhatsApp voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
+        <source>Call or message someone with HyperBerry straight from your phone&apos;s Contacts: HyperBerry voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
 
 This patch adds them. It changes one page of the Contacts app, keeps the original, and puts the change back if it is missing when the phone starts. Contacts closes once. Other apps can show their own rows there too. Only the patch runs as root.</source>
-        <translation>Telepon atau kirim pesan ke seseorang di WhatsApp langsung dari Kontak ponsel: panggilan suara, panggilan video, dan chat WhatsApp muncul di halamannya, di bawah nomor. Orang yang tidak ada di WhatsApp tidak mendapatkannya.
+        <translation>Telepon atau kirim pesan ke seseorang dengan HyperBerry langsung dari Kontak ponsel: panggilan suara, panggilan video, dan chat HyperBerry muncul di halamannya, di bawah nomor. Orang yang tidak ada di WhatsApp tidak mendapatkannya.
 
 Patch ini menambahkannya. Patch mengubah satu halaman aplikasi Kontak, menyimpan aslinya, dan memasang lagi perubahan itu jika tidak ada saat ponsel dinyalakan. Kontak menutup satu kali. Aplikasi lain juga dapat menampilkan barisnya sendiri di sana. Hanya patch yang berjalan sebagai root.</translation>
     </message>
@@ -3129,8 +3129,8 @@ Patch ini menambahkannya. Patch mengubah satu halaman aplikasi Kontak, menyimpan
         <translation>Kontak</translation>
     </message>
     <message>
-        <source>Show WhatsApp in Contacts</source>
-        <translation>Tampilkan WhatsApp di Kontak</translation>
+        <source>Show HyperBerry in Contacts</source>
+        <translation>Tampilkan HyperBerry di Kontak</translation>
     </message>
 </context>
 <context>
@@ -3246,8 +3246,8 @@ Patch ini menambahkannya. Patch mengubah satu halaman aplikasi Kontak, menyimpan
         <translation>Terpasang. Patch kamera aktif dan aktif kembali setiap kali ponsel dinyalakan.</translation>
     </message>
     <message>
-        <source>Installed. WhatsApp is now on your contacts&apos; pages in Contacts.</source>
-        <translation>Terpasang. WhatsApp kini ada di halaman kontak Anda di Kontak.</translation>
+        <source>Installed. HyperBerry is now on your contacts&apos; pages in Contacts.</source>
+        <translation>Terpasang. HyperBerry kini ada di halaman kontak Anda di Kontak.</translation>
     </message>
 </context>
 <context>
