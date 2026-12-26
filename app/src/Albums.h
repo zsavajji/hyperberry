@@ -7,6 +7,8 @@
 // WhatsApp's own display rule for which shown messages are one album. Plain C++ and no Qt, so a host-side check can run it.
 namespace Albums {
 static const long long kGap = 60;
+// Forwards need no upload: an album's leave together, and a picture forwarded by itself a moment later is not one of them.
+static const long long kForwardGap = 5;
 
 struct Row
 {
@@ -31,7 +33,7 @@ bool joins(const Row &older, const Row &newer);
 // Length of the first eligible run, even when it is too short to form an album.
 int leadingRun(const std::vector<Row> &rows);
 // Runs of 4 or more consecutive rows (oldest first) that are each a photo or video without caption or quote, all ours or
-// all from one sender, each at most 60 s after the one before and on the same day.
+// all from one sender, all forwarded or none, each at most 60 s (forwarded: 5 s) after the one before and on the same day.
 std::vector<Run> find(const std::vector<Row> &rows);
 }
 

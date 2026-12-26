@@ -4,12 +4,12 @@ static const int kMin = 4;
 
 static bool fits(const Albums::Row &r)
 {
-    return (r.kind == 1 || r.kind == 2) && !r.deleted && !r.text && !r.quote && !r.spoiler && !r.forwarded;
+    return (r.kind == 1 || r.kind == 2) && !r.deleted && !r.text && !r.quote && !r.spoiler;
 }
 
 static bool follows(const Albums::Row &p, const Albums::Row &r)
 {
-    return r.out == p.out && r.sender == p.sender && r.day == p.day && r.ts - p.ts <= Albums::kGap;
+    return r.out == p.out && r.forwarded == p.forwarded && r.sender == p.sender && r.day == p.day && r.ts - p.ts <= (r.forwarded ? Albums::kForwardGap : Albums::kGap);
 }
 
 bool Albums::joins(const Row &older, const Row &newer)
