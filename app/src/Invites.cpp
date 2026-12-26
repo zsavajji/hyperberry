@@ -51,8 +51,8 @@ bool Invites::openLink(const QString &url)
     if (!phone.isEmpty()) {
         QVariantMap args;
         args["phone"] = phone;
-        m_phone = phone;
         m_text = text;
+        m_call.clear();
         m_looking = m_engine->request("contact.lookup", args);
         return true;
     }
@@ -77,6 +77,17 @@ void Invites::openExternal(const QString &url)
         connect(reply, SIGNAL(finished()), reply, SLOT(deleteLater()));
 }
 
+void Invites::openNumbers(const QStringList &phones, const QString &call)
+{
+    if (!m_engine)
+        return;
+    QVariantMap args;
+    args["phones"] = phones;
+    m_text.clear();
+    m_call = call;
+    m_looking = m_engine->request("contact.lookup", args);
+}
+
 void Invites::openCard(const QString &chat, const QString &id, const QString &name)
 {
     m_cmd = "group.join";
@@ -97,7 +108,7 @@ void Invites::onReplied(const QString &id, const QString &, const QVariant &resu
     const QVariantMap map = result.toMap();
     if (id == m_looking) {
         m_looking.clear();
-        emit chatLinked(map.value("jid").toString(), m_phone, m_text);
+        emit chatLinked(map.value("jid").toString(), map.value("name").toString(), m_text, m_call);
     } else if (id == m_asking) {
         m_asking.clear();
         if (map.value("member").toBool()) {

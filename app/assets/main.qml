@@ -73,6 +73,15 @@ TabbedPane {
         SystemToast {
             id: callFailed
         },
+        Timer {
+            id: readyWait
+            interval: 15000
+            singleShot: true
+            onTimeout: {
+                nav.waited = true
+                nav.openPending()
+            }
+        },
         ComponentDefinition {
             id: chatsDef
             source: "ChatsPage.qml"
@@ -108,6 +117,10 @@ TabbedPane {
         },
         SystemToast {
             id: inviteFailed
+        },
+        SystemToast {
+            id: noNumber
+            body: qsTr("This contact has no phone number")
         },
         // The root addons (MemoryPatch.cpp) are offered in Settings > Data and storage, the camera one also ahead of the first video call: room for when the engine runs out of the stock
         // 30 MB, and less work for the processor in a video call. This dialog explains the ones asked for before the root install.
@@ -210,6 +223,8 @@ TabbedPane {
             // A number's chat from a WhatsApp address elsewhere on the phone, {jid, phone, text}, held like pendingChat.
             property string pendingLink
             property variant pendingNumber: ({})
+            property variant pendingPhones: []
+            property string pendingCall // with pendingPhones: "audio" or "video" calls too, "" only opens the chat
             onTopChanged: {
                 nav.topMoved()
                 root.coverStickers()
@@ -233,8 +248,11 @@ TabbedPane {
                 invites.joined.connect(nav.openRequested)
                 invites.chatLinked.connect(nav.numberRequested)
                 openRequests.link.connect(nav.linkRequested)
+                openRequests.contact.connect(nav.contactRequested)
                 memPatch.finished.connect(nav.memFinished)
                 engine.linkChanged.connect(nav.checkHub)
+                engine.connChanged.connect(nav.openPending)
+                engine.connectedChanged.connect(nav.openPending)
                 // Cover belongs to Application, not to a page.
                 Application.setCover(coverDef.createObject())
                 show()
@@ -349,8 +367,18 @@ TabbedPane {
                 openPending()
             }
 
-            function numberRequested(jid, phone, text) {
-                pendingNumber = {"jid": jid, "phone": phone, "text": text}
+            function contactRequested(phones, call) {
+                if (phones.length == 0) {
+                    noNumber.show()
+                    return
+                }
+                pendingPhones = phones
+                pendingCall = call
+                openPending()
+            }
+
+            function numberRequested(jid, name, text, call) {
+                pendingNumber = {"jid": jid, "name": name, "text": text, "call": call}
                 openPending()
             }
 
@@ -359,15 +387,31 @@ TabbedPane {
                 openPending()
             }
 
+            // A link or a contact's row may be what starts the app: its number is looked up once the engine has WhatsApp, or after readyWait, when
+            // the request fails in its own words.
+            property bool waited: false
             // A share opens the Send to page over the list, Back drops it; a chat replaces whatever
             // is above the list, so Back goes to the list.
             function openPending() {
                 if (!linked || count() == 0)
                     return
-                if (pendingLink != "") {
-                    var url = pendingLink
-                    pendingLink = ""
-                    invites.openExternal(url)
+                if (pendingLink != "" || pendingPhones.length > 0) {
+                    if (!(engine.connected && engine.conn == "ready") && !waited) {
+                        readyWait.start()
+                    } else {
+                        readyWait.stop()
+                        waited = false
+                        var url = pendingLink
+                        var phones = pendingPhones
+                        pendingLink = ""
+                        pendingPhones = []
+                        if (url != "") {
+                            invites.openExternal(url)
+                        }
+                        if (phones.length > 0) {
+                            invites.openNumbers(phones, pendingCall)
+                        }
+                    }
                 }
                 if (pendingNumber.jid) {
                     // A chat that may not exist yet, as openRow's; the link's text waits in the composer.
@@ -375,11 +419,16 @@ TabbedPane {
                     pendingNumber = {}
                     var row = chats.chat(n.jid)
                     if (!row.jid) {
-                        row = {"jid": n.jid, "name": "+" + n.phone, "initials": "", "color": "#087099"}
+                        row = {"jid": n.jid, "name": n.name, "initials": "", "color": "#087099"}
                     }
                     root.activeTab = chatsTab
                     backToList()
                     at(0).openChat(row).share("", n.text)
+                    if (n.call == "video") {
+                        videoCall(n.jid)
+                    } else if (n.call == "audio") {
+                        engine.request("call.start", {"chat": n.jid})
+                    }
                     return
                 }
                 if (pendingShare.path || pendingShare.text) {

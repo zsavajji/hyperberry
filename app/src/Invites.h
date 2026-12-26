@@ -4,6 +4,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 
 class EngineLink;
@@ -23,6 +24,8 @@ public:
     // A link the system sent us (bar-descriptor's WhatsApp addresses): openLink, or the browser for what openLink doesn't take
     // (wa.me/message/..., wa.me/qr/...).
     Q_INVOKABLE void openExternal(const QString &url);
+    // A contact card's numbers, as saved: chatLinked follows for the first that is on WhatsApp.
+    Q_INVOKABLE void openNumbers(const QStringList &phones, const QString &call);
     Q_INVOKABLE void openCard(const QString &chat, const QString &id, const QString &name);
     Q_INVOKABLE void accept();
 
@@ -30,8 +33,9 @@ signals:
     // kind: "group" or "channel"; count 0 when unknown.
     void offered(const QString &kind, const QString &name, int count);
     void joined(const QString &jid);
-    // A number's chat: phone is its digits, text the link's text= for the composer.
-    void chatLinked(const QString &jid, const QString &phone, const QString &text);
+    // A number's chat: name is the person's or the number, text the link's text= for the composer.
+    // call: openNumbers' ("audio", "video" or "").
+    void chatLinked(const QString &jid, const QString &name, const QString &text, const QString &call);
 
 private slots:
     void onReplied(const QString &id, const QString &cmd, const QVariant &result);
@@ -41,7 +45,8 @@ private:
     QString m_asking;
     QString m_accepting;
     QString m_looking;
-    QString m_phone, m_text;
+    QString m_call; // goes with m_looking, as m_text does
+    QString m_text;
     QString m_cmd;
     QVariantMap m_args;
 };

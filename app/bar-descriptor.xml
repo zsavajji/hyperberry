@@ -130,6 +130,42 @@
         </filter>
     </invoke-target>
 
+    <!-- The Contacts app's Share Contact, which gives a .vcf: an entry of its own that opens the person's chat. The Contacts
+         app's own rows and buttons are fixed in its code, so this is the one place on a contact for another app. -->
+    <invoke-target id="com.zsavajji.hyperberry.contact">
+        <invoke-target-name>
+            <text xml:lang="en">Chat in HyperBerry</text>
+            <text xml:lang="it">Chat in HyperBerry</text>
+            <text xml:lang="de">Chat in HyperBerry</text>
+            <text xml:lang="fr">Discuter dans HyperBerry</text>
+            <text xml:lang="es">Chatear en HyperBerry</text>
+            <text xml:lang="ru">Чат в HyperBerry</text>
+            <text xml:lang="uk">Чат у HyperBerry</text>
+            <text xml:lang="pl">Czat w HyperBerry</text>
+            <text xml:lang="hi">HyperBerry में चैट</text>
+            <text xml:lang="id">Chat di HyperBerry</text>
+            <text xml:lang="vi">Trò chuyện trong HyperBerry</text>
+        </invoke-target-name>
+        <invoke-target-type>application</invoke-target-type>
+        <entry-point-id>HyperBerry</entry-point-id>
+        <icon>
+            <image>icon-90.png</image>
+        </icon>
+        <filter>
+            <action>bb.action.SHARE</action>
+            <mime-type>*</mime-type>
+            <property var="uris" value="file://"/>
+            <property var="exts" value="vcf"/>
+        </filter>
+        <!-- The rows of ../contacts-patch on a contact's page: TEL:<number> as data, and X-HYPERBERRY-CALL:audio or video. SHARE for all:
+             Contacts' QML can only send actions the system knows. -->
+        <filter>
+            <action>bb.action.SHARE</action>
+            <mime-type>text/vcard</mime-type>
+            <property var="uris" value="data://local"/>
+        </filter>
+    </invoke-target>
+
     <asset path="assets">assets</asset>
     <!-- The app's icon, made by scripts/gen-icons.py: every size the home screens pick from. The Q10 takes 90. -->
     <asset path="assets/images/icon-86.png">icon-86.png</asset>
