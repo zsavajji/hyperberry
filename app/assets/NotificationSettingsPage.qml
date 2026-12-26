@@ -6,6 +6,10 @@ Page {
     titleBar: TitleBar {
         title: qsTr("Notifications")
     }
+    attachedObjects: ComponentDefinition {
+        id: ringtoneDef
+        source: "RingtonePage.qml"
+    }
     Container {
         background: nav.pageBackground
         horizontalAlignment: HorizontalAlignment.Fill
@@ -41,6 +45,34 @@ Page {
                         verticalAlignment: VerticalAlignment.Center
                         checked: settings.notifyPreview
                         onCheckedChanged: settings.notifyPreview = checked
+                    }
+                }
+                Container {
+                    topMargin: zoom * ui.du(3)
+                    layout: StackLayout {
+                        orientation: LayoutOrientation.LeftToRight
+                    }
+                    Container {
+                        layoutProperties: StackLayoutProperties {
+                            spaceQuota: 1
+                        }
+                        verticalAlignment: VerticalAlignment.Center
+                        Label {
+                            text: qsTr("Call ringtone")
+                            bottomMargin: 0
+                        }
+                        Label {
+                            text: settings.ringtone == "" ? qsTr("Phone's ringtone") : settings.ringtoneName(settings.ringtone)
+                            topMargin: 0
+                            textStyle.base: SystemDefaults.TextStyles.SubtitleText
+                            textStyle.color: ui.palette.secondaryTextOnPlain
+                        }
+                    }
+                    Button {
+                        verticalAlignment: VerticalAlignment.Center
+                        preferredWidth: zoom * ui.du(20)
+                        text: qsTr("Change")
+                        onClicked: nav.push(ringtoneDef.createObject())
                     }
                 }
                 Container {

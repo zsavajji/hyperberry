@@ -4,6 +4,7 @@
 #include <bb/system/LocaleHandler>
 #include <QObject>
 #include <QSettings>
+#include <QVariantList>
 
 class EngineLink;
 
@@ -24,6 +25,8 @@ class Settings : public QObject
     // The engine's lookups through Cloudflare (1.1.1.1, 1.0.0.1) instead of the network's DNS; off by default.
     Q_PROPERTY(bool cloudflareDns READ cloudflareDns WRITE setCloudflareDns NOTIFY cloudflareDnsChanged)
     Q_PROPERTY(bool hubDeleteChat READ hubDeleteChat WRITE setHubDeleteChat NOTIFY hubDeleteChatChanged)
+    // Calls' ringtone, a file's path; "" is the phone's own.
+    Q_PROPERTY(QString ringtone READ ringtone WRITE setRingtone NOTIFY ringtoneChanged)
     // Off for a phone whose proximity sensor misreads: voice notes stay on the speaker, the call screen never blanks.
     Q_PROPERTY(bool earSensor READ earSensor WRITE setEarSensor NOTIFY earSensorChanged)
     Q_PROPERTY(int cacheLimit READ cacheLimit WRITE setCacheLimit NOTIFY cacheLimitChanged)         // MB
@@ -64,6 +67,7 @@ public:
     bool earSensor() const;
     bool cloudflareDns() const;
     bool hubDeleteChat() const;
+    QString ringtone() const;
     int cacheLimit() const;
     int textSize() const;
     qreal textScale() const;
@@ -91,6 +95,7 @@ public:
     void setAutoDoc(bool on);
     void setCloudflareDns(bool on);
     void setHubDeleteChat(bool on);
+    void setRingtone(const QString &path);
     void setEarSensor(bool on);
     void setCacheLimit(int mb);
     void setTextSize(int size);
@@ -110,6 +115,12 @@ public:
     Q_INVOKABLE void coverStickers(bool covered);
     // The Hub card: a pooled process outlives changes made in the app, so each open reads the file again.
     Q_INVOKABLE void reload();
+    // [{title, path}] by title: the system's tones of a folder of notification-tones ("phone", "classic_other"), or for "own" the
+    // user's: what is in shared/ringtones and shared/BlackBerry/ringtones, and a file chosen elsewhere.
+    Q_INVOKABLE QVariantList ringtones(const QString &group) const;
+    Q_INVOKABLE QString ringtoneName(const QString &path) const;
+    // The file of the phone's own ringtone, "" when it names none.
+    Q_INVOKABLE QString phoneRingtone() const;
     Q_INVOKABLE QString cacheSize();
     Q_INVOKABLE QString clearCache();
 
@@ -121,6 +132,7 @@ signals:
     void mediaOnMobileChanged();
     void cloudflareDnsChanged();
     void hubDeleteChatChanged();
+    void ringtoneChanged();
     void autoDownloadChanged();
     void earSensorChanged();
     void cacheLimitChanged();

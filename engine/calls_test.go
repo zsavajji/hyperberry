@@ -1,13 +1,16 @@
 package main
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
 	waBinary "github.com/polymorfa/hypermeow/binary"
 	"github.com/polymorfa/hypermeow/types"
 	"github.com/polymorfa/hypermeow/types/events"
+	waLog "github.com/polymorfa/hypermeow/util/log"
 	"github.com/purpshell/meowcaller"
 )
 
@@ -354,4 +357,74 @@ func TestEndedOffer(t *testing.T) {
 	if text, _, _, _, _, ok := r.row(t, "O4"); !ok || text != "missed_video_call" {
 		t.Fatalf("video: %q ok=%v", text, ok)
 	}
+}
+
+func TestPlayRing(t *testing.T) {
+	var asked []string
+	start := func(file string) (func(), error) {
+		asked = append(asked, file)
+		if file == "/gone.mp3" {
+			return nil, errors.New("no such file")
+		}
+		return func() {}, nil
+	}
+	for _, c := range []struct{ files, want []string }{
+		{[]string{"/mine.mp3", "/phone.m4a", "/stock.wav"}, []string{"/mine.mp3"}},
+		{[]string{"", "/phone.m4a", "/stock.wav"}, []string{"/phone.m4a"}},
+		{[]string{"/gone.mp3", "", "/stock.wav"}, []string{"/gone.mp3", "/stock.wav"}},
+	} {
+		asked = nil
+		if stop := playRing(start, waLog.Noop, c.files...); stop == nil || !slices.Equal(asked, c.want) {
+			t.Errorf("%q asked %q, want %q", c.files, asked, c.want)
+		}
+	}
+}
+
+// The Hub item's alert has its own sound: it comes once the ringtone plays, and there is none with the app on screen.
+func TestRingBeforeAlert(t *testing.T) {
+	r := newCallRig(t)
+	added := func() (items []hubItem) {
+		for _, c := range r.hub.take() {
+			if c.op == "add" {
+				items = append(items, c.item)
+			}
+		}
+		return
+	}
+	var early int
+	ringStart = func(string) (func(), error) {
+		time.Sleep(50 * time.Millisecond)
+		early = len(added())
+		return func() {}, nil
+	}
+	wait := func() hubItem {
+		t.Helper()
+		for end := time.Now().Add(2 * time.Second); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			if it := added(); len(it) == 1 {
+				return it[0]
+			}
+		}
+		t.Fatal("no Hub item")
+		return hubItem{}
+	}
+	f := r.fake("R1")
+	r.c.offer(f)
+	r.want(t, "ringing", "")
+	if it := wait(); !it.alert || early != 0 {
+		t.Errorf("behind another app: alert %v, %d items before the ringtone", it.alert, early)
+	}
+	f.end("")
+	r.want(t, "ended", "hangup")
+	flush(t, r.st)
+	r.hub.take()
+
+	r.st.ui.set("", true, "")
+	f = r.fake("R2")
+	r.c.offer(f)
+	r.want(t, "ringing", "")
+	if it := wait(); it.alert {
+		t.Error("an alert with the app on screen")
+	}
+	f.end("")
+	r.want(t, "ended", "hangup")
 }

@@ -240,6 +240,70 @@ void Settings::setHubDeleteChat(bool on)
     emit hubDeleteChatChanged();
 }
 
+QString Settings::ringtone() const { return m_file.value("ringtone").toString(); }
+
+void Settings::setRingtone(const QString &path)
+{
+    if (path == ringtone())
+        return;
+    storePref("ringtone", path);
+    emit ringtoneChanged();
+}
+
+// "evolving_destiny.m4a" is "Evolving destiny"; the user's own files keep their name.
+QString Settings::ringtoneName(const QString &path) const
+{
+    QString name = QFileInfo(path).completeBaseName();
+    if (path.startsWith("/usr/share/")) {
+        name.replace('_', ' ');
+        name = name.left(1).toUpper() + name.mid(1);
+    }
+    return name;
+}
+
+QVariantList Settings::ringtones(const QString &group) const
+{
+    QStringList paths;
+    if (group == "own") {
+        const QStringList kinds = QStringList() << "*.mp3" << "*.m4a" << "*.aac" << "*.wav" << "*.ogg" << "*.amr" << "*.flac" << "*.wma";
+        foreach (const QString &dir, QStringList() << "ringtones" << "BlackBerry/ringtones") {
+            foreach (const QFileInfo &file, QDir("/accounts/1000/shared/" + dir).entryInfoList(kinds, QDir::Files))
+                paths << file.absoluteFilePath();
+        }
+        if (ringtone().startsWith("/accounts/") && !paths.contains(ringtone()))
+            paths << ringtone();
+    } else {
+        // Named here, not listed: an app can't see into the folder (mm-renderer, which plays them, can). From the 10.3.3 system image.
+        const char *names = group == "phone"
+            ? "bbpro1 bbpro2 bbpro3 bbpro4 bonjour classicphone clean evolving_destiny fresh lively open radiant spirit"
+            : "2loud asianmorning assemblyline bachfuguedminor calypso chivalry confirm coolrunnins cricket down2business electricall "
+              "entertainer epiphany etvoila eurotrance furelise gong interlude levitate lightchime magic melodious nimblebeat orchess "
+              "pianola quickbell smoothlatin soapbreak soar starchime tranquility";
+        foreach (const QString &name, QString(names).split(' '))
+            paths << "/usr/share/sounds/notification-tones/" + group + "/" + name + ".m4a";
+    }
+    QVariantList tones;
+    foreach (const QString &path, paths) {
+        QVariantMap tone;
+        tone["title"] = ringtoneName(path);
+        tone["path"] = path;
+        tones << tone;
+    }
+    return tones;
+}
+
+QString Settings::phoneRingtone() const
+{
+    QFile pps("/pps/services/notify/settings/cat.phone");
+    if (pps.open(QIODevice::ReadOnly)) {
+        foreach (const QByteArray &line, pps.readAll().split('\n')) {
+            if (line.startsWith("tone:"))
+                return QString::fromUtf8(line.mid(line.indexOf(':', 5) + 1)); // tone::/usr/share/...
+        }
+    }
+    return QString();
+}
+
 void Settings::setAutoPhoto(bool on)
 {
     if (on == autoPhoto())

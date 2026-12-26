@@ -250,6 +250,7 @@ void EngineLink::readLines()
                     prefs["autoDoc"] = file.value("autoDoc", false).toBool();
                     prefs["cloudflareDNS"] = file.value("cloudflareDNS", false).toBool();
                     prefs["hubDeleteChat"] = file.value("hubDeleteChat", false).toBool();
+                    prefs["ringtone"] = file.value("ringtone").toString();
                     prefs["language"] = m_language;
                     prefs["translateProvider"] = file.value("translateProvider", "google").toString();
                     prefs["googleKey"] = file.value("googleKey").toString();

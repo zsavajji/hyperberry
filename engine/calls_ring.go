@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"strings"
+	"sync"
 	"time"
+
+	waLog "github.com/polymorfa/hypermeow/util/log"
 )
 
 const (
@@ -53,33 +55,56 @@ func ringAllowed(status, global string) bool {
 	return ppsValue(global, "modeid") == "phoneonly" || ppsValue(status, "sound") != "off"
 }
 
-// startRing begins the ringtone and the Hub item. Call it with c.mu held.
+// playRing starts the first tone that plays: the one chosen in Settings, the phone's own, the stock
+// one. mm-renderer refuses a missing file, so a deleted one falls through. "" is skipped.
+func playRing(start func(string) (func(), error), log waLog.Logger, files ...string) (stop func()) {
+	for _, file := range files {
+		if file == "" {
+			continue
+		}
+		stop, err := start(file)
+		if err == nil {
+			log.Infof("ringtone %s", file)
+			return stop
+		}
+		log.Warnf("ringtone %q: %v", file, err)
+	}
+	return nil
+}
+
+// itemWait: the Hub item waits this long for the ringtone to start, no longer: it is how a call is answered from another app.
+const itemWait = time.Second
+
+// startRing begins the ringtone, then the Hub item: the item's alert has a sound of its own, which was heard before the
+// ringtone when the item came first. With the app on screen the call screen shows, and there is no alert. Call it with c.mu held.
 func (c *Calls) startRing(cs *callState) {
 	cs.ring = make(chan struct{})
 	cs.item = true
-	c.st.nt.callRing(cs.chat, cs.name, cs.offer, cs.group)
+	var once sync.Once
+	item := func() {
+		once.Do(func() {
+			c.mu.Lock()
+			defer c.mu.Unlock()
+			if cs.item { // it still rings: stopRing would have to take the item out again
+				c.st.nt.callRing(cs.chat, cs.name, cs.offer, cs.group, !c.st.ui.appShown())
+			}
+		})
+	}
+	late := time.AfterFunc(itemWait, item)
 	// Read here: the goroutine may outlive a test's swap.
-	start, pps, status, global := ringStart, ringPPS, notifyStatus, notifyGlobal
+	start, pps, status, global, chosen := ringStart, ringPPS, notifyStatus, notifyGlobal, c.st.nt.ringtone()
 	go func(done <-chan struct{}) {
+		defer late.Stop()
 		if !ringAllowed(status, global) {
+			item()
 			c.log.Infof("ringtone: off, the phone's notification mode has no sound")
 			return
 		}
-		file := ringFile(pps)
-		var stop func()
-		err := errors.New("the phone names no ringtone")
-		if file != "" {
-			stop, err = start(file)
+		stop := playRing(start, c.log, chosen, ringFile(pps), fallbackRing)
+		item()
+		if stop == nil {
+			return
 		}
-		if err != nil {
-			c.log.Warnf("ringtone %q: %v; the stock one instead", file, err)
-			file = fallbackRing
-			if stop, err = start(file); err != nil {
-				c.log.Warnf("ringtone %s: %v", file, err)
-				return
-			}
-		}
-		c.log.Infof("ringtone %s", file)
 		select {
 		case <-done:
 		case <-time.After(ringMax):

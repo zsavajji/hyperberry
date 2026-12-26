@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -20,6 +21,7 @@ type prefs struct {
 	CacheMB       *int    `json:"cacheMB,omitempty"`
 	CloudflareDNS *bool   `json:"cloudflareDNS,omitempty"` // off until set: the network's own DNS
 	HubDeleteChat *bool   `json:"hubDeleteChat,omitempty"` // off until set: the Hub's Delete takes only the item
+	Ringtone      *string `json:"ringtone,omitempty"`      // a tone's path; "" or unset is the phone's own ringtone
 	// google, deepl or libre; google until set.
 	TranslateProvider *string `json:"translateProvider,omitempty"`
 	DeeplKey          *string `json:"deeplKey,omitempty"`
@@ -32,6 +34,15 @@ func (n *Notifier) notifyPreview() bool {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.prefs.NotifyPreview == nil || *n.prefs.NotifyPreview
+}
+
+func (n *Notifier) ringtone() string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.prefs.Ringtone == nil {
+		return ""
+	}
+	return *n.prefs.Ringtone
 }
 
 func (n *Notifier) hubDeletesChat() bool {
@@ -104,15 +115,18 @@ func (n *Notifier) translateSettings() (ts transSettings, lang string) {
 func (n *Notifier) setPrefs(req json.RawMessage) (langChanged, changed bool, err error) {
 	var r prefs
 	if json.Unmarshal(req, &r) != nil || r.NotifyPreview == nil && r.MediaOnMobile == nil && r.AutoPhoto == nil && r.AutoAudio == nil &&
-		r.AutoVideo == nil && r.AutoDoc == nil && r.Language == nil && r.CacheMB == nil && r.CloudflareDNS == nil && r.HubDeleteChat == nil &&
+		r.AutoVideo == nil && r.AutoDoc == nil && r.Language == nil && r.CacheMB == nil && r.CloudflareDNS == nil && r.HubDeleteChat == nil && r.Ringtone == nil &&
 		r.TranslateProvider == nil && r.DeeplKey == nil && r.GoogleKey == nil && r.LibreURL == nil && r.LibreKey == nil {
-		return false, false, &Error{"bad_request", "prefs.set needs notifyPreview, mediaOnMobile, autoPhoto, autoAudio, autoVideo, autoDoc, language, cacheMB, cloudflareDNS, hubDeleteChat, translateProvider, deeplKey, googleKey, libreURL or libreKey"}
+		return false, false, &Error{"bad_request", "prefs.set needs notifyPreview, mediaOnMobile, autoPhoto, autoAudio, autoVideo, autoDoc, language, cacheMB, cloudflareDNS, hubDeleteChat, ringtone, translateProvider, deeplKey, googleKey, libreURL or libreKey"}
 	}
 	if r.CacheMB != nil && (*r.CacheMB < cacheDefaultMB || *r.CacheMB > cacheMaxMB) {
 		return false, false, &Error{"bad_request", "cacheMB is 64 to 512"}
 	}
 	if p := r.TranslateProvider; p != nil && *p != "google" && *p != "deepl" && *p != "libre" {
 		return false, false, &Error{"bad_request", "translateProvider is google, deepl or libre"}
+	}
+	if r.Ringtone != nil && *r.Ringtone != "" && !strings.HasPrefix(*r.Ringtone, "/") {
+		return false, false, &Error{"bad_request", "ringtone is an absolute path, or empty for the phone's"}
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -144,6 +158,9 @@ func (n *Notifier) setPrefs(req json.RawMessage) (langChanged, changed bool, err
 	}
 	if r.HubDeleteChat != nil {
 		n.prefs.HubDeleteChat = r.HubDeleteChat
+	}
+	if r.Ringtone != nil {
+		n.prefs.Ringtone = r.Ringtone
 	}
 	if r.CloudflareDNS != nil {
 		n.prefs.CloudflareDNS = r.CloudflareDNS

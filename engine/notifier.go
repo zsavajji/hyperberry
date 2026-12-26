@@ -57,6 +57,13 @@ func (u *uiState) seen(chat string) bool {
 	return false
 }
 
+// appShown: the app itself, not the Hub card, is on screen, so a call opens its call screen.
+func (u *uiState) appShown() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.slots[""].fullscreen
+}
+
 func (u *uiState) shown() bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
