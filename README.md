@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.2.0-25D366">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.3.0-25D366">
   <img alt="Platform" src="https://img.shields.io/badge/platform-BlackBerry%2010.3-222222">
   <img alt="UI" src="https://img.shields.io/badge/UI-Cascades%20%2F%20Qt%204.8-41CD52">
   <img alt="Engine" src="https://img.shields.io/badge/engine-Go-00ADD8">
@@ -50,7 +50,7 @@ an Active Frame, the action bar, keyboard shortcuts.
 **Calls**
 - 1:1 voice and video calls
 - Group voice calls and group video calls, up to four people on screen
-- Reconnects on a shaky network, rings with the phone's ringtone
+- Reconnects on a shaky network, rings with the phone's ringtone or one you pick for HyperBerry
 
 **Stories**
 - A Stories tab: watch, reply, like and react to your contacts' status posts
@@ -64,6 +64,8 @@ an Active Frame, the action bar, keyboard shortcuts.
 - A Hub account, with one item per chat
 - A tap on a chat in the Hub opens it inside the Hub, with the whole chat: no switch to the app
 - Messages keep arriving after you close the app, and the engine starts at boot
+- Voice call, video call and chat on a contact's page in the phone's Contacts, through the optional root patch
+  [contact-rows](https://github.com/zsavajji/contact-rows)
 - Active Frame with the unread chats
 - Light and dark themes, text size, "Enter sends", notification preview
 - Sized for square and tall screens: Q10, Q5, Classic, Passport, Z10, Z30
@@ -113,7 +115,8 @@ You need Docker and the local images `bb10-cxx20` and `yamsergey/bb10-ndk:0.6`.
 `build-app.sh` also needs [authman-rlimit](https://github.com/zsavajji/authman-rlimit) cloned beside this
 repo as `../rlimit-patch`: the app bundles its `headless-mem` addon, which raises BB10's 30 MB memory cap for
 background services to 128 MB, and can install it from Settings > Data and storage. It needs `camlog-patch` beside it
-too, whose `camera-log` addon switches off the camera service's encrypted debug log, for lighter video calls.
+too, whose `camera-log` addon switches off the camera service's encrypted debug log, for lighter video calls. And
+[contact-rows](https://github.com/zsavajji/contact-rows) as `../contacts-patch`, whose addon puts HyperBerry's rows in the phone's Contacts.
 
 `build-app.sh` fetches the pieces that aren't committed (Google's emoji font, qrcodegen, libwebp,
 the OpenMAX headers) and compiles the translations. The resulting `.bar` is unsigned: install it on
