@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -17,9 +18,35 @@ import (
 // bookCheckEvery: someone who joins WhatsApp gets the rows on their contact page within a day.
 const bookCheckEvery = 24 * time.Hour
 
-// rowsFile has the saved numbers known not to be on WhatsApp, for the rows ../contacts-patch puts on a contact's page: a number that isn't
-// in it keeps its rows. The patch makes the file, ours to write and Contacts' alone to read; without the patch there is none.
-const rowsFile = "/var/rootdata/contacts-patch/not-on-whatsapp"
+// Our rows on a contact's page in the phone's Contacts, through the root addon contact-rows (../contacts-patch). Without it the folders
+// aren't there, and nothing is written.
+const (
+	rowsObject = "/pps/services/contactrows/com.zsavajji.hyperberry"
+	// The saved numbers known not to be on WhatsApp: a number that isn't in it keeps its rows. The folder gives it Contacts' group.
+	rowsFile = "/var/contact-rows/numbers/com.zsavajji.hyperberry"
+)
+
+type contactRow struct {
+	Title  string `json:"title"`
+	Under  string `json:"under"`
+	Icon   string `json:"icon"`
+	Target string `json:"target"`
+	Data   string `json:"data"`
+	Hide   string `json:"hide"`
+}
+
+// contactRows is the object's text. app is our folder's name under /apps.
+func contactRows(app string) []byte {
+	row := func(title, under, extra string) contactRow {
+		return contactRow{title, under, "/apps/" + app + "/public/native/icon-90.png", "com.zsavajji.hyperberry.contact", "TEL:%n" + extra, filepath.Base(rowsFile)}
+	}
+	raw, _ := json.Marshal([]contactRow{
+		row("WhatsApp voice call", "call", "\nX-HYPERBERRY-CALL:audio"),
+		row("WhatsApp video call", "call", "\nX-HYPERBERRY-CALL:video"),
+		row("WhatsApp chat", "message", ""),
+	})
+	return []byte("rows:json:" + string(raw) + "\n")
+}
 
 type waCacheFile struct {
 	Checked time.Time
@@ -102,7 +129,14 @@ func (s *Session) checkBook(cli *whatsmeow.Client, changed bool) {
 		}
 		onWhatsApp.save()
 	}
-	if err := writeRows(rowsFile, phoneBook.absent(own, onWhatsApp.absent)); err != nil {
+	app := filepath.Base(filepath.Dir(filepath.Dir(onWhatsApp.path))) // <app>/data/whatsapp.json
+	// The numbers first: the rows are shown for all of them while there is no list.
+	numbers := " " + strings.Join(phoneBook.absent(own, onWhatsApp.absent), " ") + " "
+	err := writeIfFolder(rowsFile, []byte(numbers), 0o640)
+	if err == nil {
+		err = writeIfFolder(rowsObject, contactRows(app), 0o644)
+	}
+	if err != nil {
 		s.log.Warnf("contact book: the contact page's rows: %v", err)
 	}
 }
@@ -132,16 +166,10 @@ func (b *addressBook) absent(own string, gone func(string) bool) (out []string) 
 	return slices.Compact(out)
 }
 
-// writeRows writes in place, for the file's owner and group to stay, and never makes the file. Spaces on both sides of each number: the
-// rows search for " number ".
-func writeRows(path string, numbers []string) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_TRUNC, 0)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
+// writeIfFolder does nothing when the folder isn't there.
+func writeIfFolder(path string, data []byte, mode os.FileMode) error {
+	if err := os.WriteFile(path, data, mode); !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	_, err = f.WriteString(" " + strings.Join(numbers, " ") + " ")
-	return errors.Join(err, f.Close())
+	return nil
 }
