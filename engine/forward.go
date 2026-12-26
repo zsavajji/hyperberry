@@ -16,8 +16,8 @@ func forwardScore(extra string) int {
 }
 
 // forwardContent returns the forwarded message and its new score (the row's plus one). A media
-// message points at the upload already on the server, so nothing is downloaded or uploaded again;
-// mediaInfo has no URL and DirectPath is enough.
+// message points at the upload already on the server (its URL too: see mediaInfo.url), so nothing is
+// downloaded or uploaded again.
 func forwardContent(m msgRow) (*waE2E.Message, int, error) {
 	if m.Deleted {
 		return nil, 0, &Error{"not_found", "that message was deleted"}
@@ -38,6 +38,7 @@ func forwardContent(m msgRow) (*waE2E.Message, int, error) {
 	msg := &waE2E.Message{}
 	switch d := info.message(m.Kind).(type) {
 	case *waE2E.ImageMessage:
+		d.URL = info.url()
 		d.JPEGThumbnail, d.ContextInfo = m.Thumb, ci
 		if m.Text != "" {
 			d.Caption = &m.Text
@@ -47,15 +48,18 @@ func forwardContent(m msgRow) (*waE2E.Message, int, error) {
 		}
 		msg.ImageMessage = d
 	case *waE2E.VideoMessage:
+		d.URL = info.url()
 		d.JPEGThumbnail, d.ContextInfo = m.Thumb, ci
 		if m.Text != "" {
 			d.Caption = &m.Text
 		}
 		msg.VideoMessage = d
 	case *waE2E.DocumentMessage:
+		d.URL = info.url()
 		d.FileName, d.Title, d.ContextInfo = &m.Text, &m.Text, ci
 		msg.DocumentMessage = d
 	case *waE2E.StickerMessage:
+		d.URL = info.url()
 		d.ContextInfo = ci
 		msg.StickerMessage = d
 		if info.lottie() { // wrapped, as WhatsApp sends one
@@ -63,6 +67,7 @@ func forwardContent(m msgRow) (*waE2E.Message, int, error) {
 			msg = &waE2E.Message{LottieStickerMessage: &waE2E.FutureProofMessage{Message: msg}}
 		}
 	case *waE2E.AudioMessage:
+		d.URL = info.url()
 		d.PTT, d.ContextInfo = proto.Bool(m.Kind == msgVoice), ci
 		if m.Kind == msgVoice {
 			d.Seconds, d.Waveform = proto.Uint32(uint32(m.Duration)), m.Waveform

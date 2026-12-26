@@ -260,7 +260,7 @@ func TestStickerSend(t *testing.T) {
 	}
 	if d.GetDirectPath() != i.DirectPath || !bytes.Equal(d.GetMediaKey(), i.MediaKey) || !bytes.Equal(d.GetFileEncSHA256(), i.FileEncSHA256) ||
 		!bytes.Equal(d.GetFileSHA256(), i.FileSHA256) || d.GetFileLength() != 900 || d.GetMimetype() != "image/webp" ||
-		d.GetWidth() != 512 || d.GetHeight() != 512 || d.GetIsAnimated() || d.GetIsLottie() || d.PngThumbnail != nil || d.URL != nil {
+		d.GetWidth() != 512 || d.GetHeight() != 512 || d.GetIsAnimated() || d.GetIsLottie() || d.PngThumbnail != nil || d.GetURL() != "https://mmg.whatsapp.net"+i.DirectPath {
 		t.Errorf("message from a favourite: %v", d)
 	}
 	var media mediaInfo

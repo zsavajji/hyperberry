@@ -21,7 +21,7 @@ func TestForwardContent(t *testing.T) {
 	m, _, err = forwardContent(msgRow{Kind: msgPhoto, Text: "look", Media: string(info), Thumb: []byte{7}, Width: 8, Height: 6})
 	img := m.GetImageMessage()
 	if err != nil || img.GetDirectPath() != "/v/x" || img.GetMediaKey()[0] != 1 || img.GetCaption() != "look" ||
-		!img.GetContextInfo().GetIsForwarded() || img.GetWidth() != 8 || img.GetJPEGThumbnail()[0] != 7 || img.URL != nil {
+		!img.GetContextInfo().GetIsForwarded() || img.GetWidth() != 8 || img.GetJPEGThumbnail()[0] != 7 {
 		t.Errorf("photo: %v %v", m, err)
 	}
 
@@ -37,6 +37,19 @@ func TestForwardContent(t *testing.T) {
 	st := m.GetLottieStickerMessage().GetMessage().GetStickerMessage()
 	if err != nil || m.GetStickerMessage() != nil || !st.GetIsLottie() || !st.GetContextInfo().GetIsForwarded() {
 		t.Errorf("lottie sticker: %v %v", m, err)
+	}
+
+	// Android drops a media message with no URL.
+	for _, kind := range []int{msgPhoto, msgVideo, msgDoc, msgAudio, msgVoice, msgSticker} {
+		m, _, err := forwardContent(msgRow{Kind: kind, Media: string(info)})
+		if err != nil {
+			t.Fatal(kind, err)
+		}
+		url := m.GetImageMessage().GetURL() + m.GetVideoMessage().GetURL() + m.GetDocumentMessage().GetURL() +
+			m.GetAudioMessage().GetURL() + m.GetStickerMessage().GetURL()
+		if url != "https://mmg.whatsapp.net/v/x" {
+			t.Errorf("kind %d: URL %q", kind, url)
+		}
 	}
 
 	for name, row := range map[string]msgRow{

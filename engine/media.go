@@ -22,6 +22,13 @@ type mediaInfo struct {
 	Mimetype      string `json:"mimetype"`
 }
 
+// url is the upload's address, for a message that points at it again. Without it the message reaches the server but
+// WhatsApp on Android never takes it: one tick for good (forwards, 2026-12-25 and 26). Not in message(): a download goes by DirectPath.
+func (m mediaInfo) url() *string {
+	u := "https://mmg.whatsapp.net" + m.DirectPath
+	return &u
+}
+
 // message's type picks hypermeow's media type, so it follows the row's kind (voice notes and audio
 // files are both audio).
 func (m mediaInfo) message(kind int) whatsmeow.DownloadableMessage {

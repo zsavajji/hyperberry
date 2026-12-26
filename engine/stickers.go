@@ -219,6 +219,7 @@ func uploadExpired(directPath string, now time.Time) bool {
 func stickerOut(src stickerSrc, hash, chat, id string, now int64) (*waE2E.Message, msgRow) {
 	i := src.info
 	d := i.message(msgSticker).(*waE2E.StickerMessage)
+	d.URL = i.url()
 	d.PngThumbnail, d.IsAnimated, d.IsLottie = src.thumb, proto.Bool(src.animated), proto.Bool(i.lottie())
 	if src.w > 0 && src.h > 0 {
 		d.Width, d.Height = proto.Uint32(uint32(src.w)), proto.Uint32(uint32(src.h))
