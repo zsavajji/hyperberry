@@ -1364,6 +1364,39 @@
     </message>
 </context>
 <context>
+    <name>MessageList</name>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Forward</source>
+        <translation>Chuyển tiếp</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Cancel</source>
+        <translation>Hủy</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Whole album (%1)</source>
+        <translation>Toàn bộ album (%1)</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only this photo</source>
+        <translation>Chỉ ảnh này</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only this video</source>
+        <translation>Chỉ video này</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only the first one</source>
+        <translation>Chỉ mục đầu tiên</translation>
+    </message>
+</context>
+<context>
     <name>MessageModel</name>
     <message>
         <location filename="../src/MessageModel.cpp" line="117" />
@@ -1764,8 +1797,8 @@
         <translation>Thông báo</translation>
     </message>
     <message>
-        <source>Preview, start at boot</source>
-        <translation>Xem trước, khởi động cùng máy</translation>
+        <source>Preview, call ringtone, start at boot</source>
+        <translation>Xem trước, nhạc chuông, khởi động cùng máy</translation>
     </message>
     <message>
         <source>Data and storage</source>
@@ -2116,6 +2149,11 @@
 <context>
     <name>CallPanel</name>
     <message>
+        <location filename="../assets/CallPanel.qml" line="1"/>
+        <source>Bluetooth</source>
+        <translation>Bluetooth</translation>
+    </message>
+    <message>
         <location filename="../assets/CallPanel.qml" line="1" />
         <source>Speaker</source>
         <translation>Loa</translation>
@@ -2327,6 +2365,11 @@
 </context>
 <context>
     <name>main</name>
+    <message>
+        <location filename="../assets/main.qml" line="1"/>
+        <source>This contact has no phone number</source>
+        <translation>Liên hệ này không có số điện thoại</translation>
+    </message>
     <message>
         <source>The Hub crashed: you may need to restart your phone to see notifications.</source>
         <translation>Hub đã gặp sự cố: có thể bạn cần khởi động lại điện thoại để xem thông báo.</translation>
@@ -2905,6 +2948,21 @@ Sau khi cài, HyperBerry đóng một lần: hãy mở lại.</translation>
 <context>
     <name>NotificationSettingsPage</name>
     <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Call ringtone</source>
+        <translation>Nhạc chuông cuộc gọi</translation>
+    </message>
+    <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Phone's ringtone</source>
+        <translation>Nhạc chuông của điện thoại</translation>
+    </message>
+    <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Change</source>
+        <translation>Thay đổi</translation>
+    </message>
+    <message>
         <source>Notifications</source>
         <translation>Thông báo</translation>
     </message>
@@ -3255,6 +3313,39 @@ Sau khi cài, HyperBerry đóng một lần: hãy mở lại.</translation>
     <message>
         <source>Not sent yet</source>
         <translation>Chưa gửi</translation>
+    </message>
+</context>
+<context>
+    <name>RingtonePage</name>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Call ringtone</source>
+        <translation>Nhạc chuông cuộc gọi</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Phone's ringtone</source>
+        <translation>Nhạc chuông của điện thoại</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Choose a file</source>
+        <translation>Chọn tệp</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Your ringtones</source>
+        <translation>Nhạc chuông của bạn</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Classic</source>
+        <translation>Cổ điển</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>BlackBerry</source>
+        <translation>BlackBerry</translation>
     </message>
 </context>
 </TS>

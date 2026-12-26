@@ -1370,6 +1370,39 @@
     </message>
 </context>
 <context>
+    <name>MessageList</name>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Forward</source>
+        <translation>Переслати</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Whole album (%1)</source>
+        <translation>Увесь альбом (%1)</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only this photo</source>
+        <translation>Лише це фото</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only this video</source>
+        <translation>Лише це відео</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only the first one</source>
+        <translation>Лише перший елемент</translation>
+    </message>
+</context>
+<context>
     <name>MessageModel</name>
     <message>
         <location filename="../src/MessageModel.cpp" line="117" />
@@ -1770,8 +1803,8 @@
         <translation>Сповіщення</translation>
     </message>
     <message>
-        <source>Preview, start at boot</source>
-        <translation>Попередній перегляд, запуск під час завантаження</translation>
+        <source>Preview, call ringtone, start at boot</source>
+        <translation>Попередній перегляд, мелодія дзвінка, запуск під час завантаження</translation>
     </message>
     <message>
         <source>Data and storage</source>
@@ -2122,6 +2155,11 @@
 <context>
     <name>CallPanel</name>
     <message>
+        <location filename="../assets/CallPanel.qml" line="1"/>
+        <source>Bluetooth</source>
+        <translation>Bluetooth</translation>
+    </message>
+    <message>
         <location filename="../assets/CallPanel.qml" line="1" />
         <source>Speaker</source>
         <translation>Динамік</translation>
@@ -2333,6 +2371,11 @@
 </context>
 <context>
     <name>main</name>
+    <message>
+        <location filename="../assets/main.qml" line="1"/>
+        <source>This contact has no phone number</source>
+        <translation>У цього контакту немає номера телефону</translation>
+    </message>
     <message>
         <source>The Hub crashed: you may need to restart your phone to see notifications.</source>
         <translation>Hub аварійно завершився: щоб бачити сповіщення, можливо, доведеться перезапустити телефон.</translation>
@@ -2911,6 +2954,21 @@ After the install, HyperBerry closes once: open it again.</source>
 <context>
     <name>NotificationSettingsPage</name>
     <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Call ringtone</source>
+        <translation>Мелодія дзвінка</translation>
+    </message>
+    <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Phone's ringtone</source>
+        <translation>Мелодія телефону</translation>
+    </message>
+    <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Change</source>
+        <translation>Змінити</translation>
+    </message>
+    <message>
         <source>Notifications</source>
         <translation>Сповіщення</translation>
     </message>
@@ -3261,6 +3319,39 @@ After the install, HyperBerry closes once: open it again.</source>
     <message>
         <source>Not sent yet</source>
         <translation>Ще не надіслано</translation>
+    </message>
+</context>
+<context>
+    <name>RingtonePage</name>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Call ringtone</source>
+        <translation>Мелодія дзвінка</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Phone's ringtone</source>
+        <translation>Мелодія телефону</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Choose a file</source>
+        <translation>Вибрати файл</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Your ringtones</source>
+        <translation>Ваші мелодії</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Classic</source>
+        <translation>Класичні</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>BlackBerry</source>
+        <translation>BlackBerry</translation>
     </message>
 </context>
 </TS>

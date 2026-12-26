@@ -1367,6 +1367,39 @@
     </message>
 </context>
 <context>
+    <name>MessageList</name>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Forward</source>
+        <translation>फ़ॉरवर्ड करें</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Cancel</source>
+        <translation>रद्द करें</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Whole album (%1)</source>
+        <translation>पूरा एल्बम (%1)</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only this photo</source>
+        <translation>सिर्फ़ यह फ़ोटो</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only this video</source>
+        <translation>सिर्फ़ यह वीडियो</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only the first one</source>
+        <translation>सिर्फ़ पहला</translation>
+    </message>
+</context>
+<context>
     <name>MessageModel</name>
     <message>
         <location filename="../src/MessageModel.cpp" line="117" />
@@ -1767,8 +1800,8 @@
         <translation>सूचनाएँ</translation>
     </message>
     <message>
-        <source>Preview, start at boot</source>
-        <translation>पूर्वावलोकन, बूट पर शुरू</translation>
+        <source>Preview, call ringtone, start at boot</source>
+        <translation>पूर्वावलोकन, कॉल रिंगटोन, बूट पर शुरू</translation>
     </message>
     <message>
         <source>Data and storage</source>
@@ -2119,6 +2152,11 @@
 <context>
     <name>CallPanel</name>
     <message>
+        <location filename="../assets/CallPanel.qml" line="1"/>
+        <source>Bluetooth</source>
+        <translation>Bluetooth</translation>
+    </message>
+    <message>
         <location filename="../assets/CallPanel.qml" line="1" />
         <source>Speaker</source>
         <translation>स्पीकर</translation>
@@ -2330,6 +2368,11 @@
 </context>
 <context>
     <name>main</name>
+    <message>
+        <location filename="../assets/main.qml" line="1"/>
+        <source>This contact has no phone number</source>
+        <translation>इस संपर्क का कोई फ़ोन नंबर नहीं है</translation>
+    </message>
     <message>
         <source>The Hub crashed: you may need to restart your phone to see notifications.</source>
         <translation>हब क्रैश हो गया: सूचनाएँ देखने के लिए आपको अपना फ़ोन रीस्टार्ट करना पड़ सकता है।</translation>
@@ -2908,6 +2951,21 @@ After the install, HyperBerry closes once: open it again.</source>
 <context>
     <name>NotificationSettingsPage</name>
     <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Call ringtone</source>
+        <translation>कॉल रिंगटोन</translation>
+    </message>
+    <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Phone's ringtone</source>
+        <translation>फ़ोन की रिंगटोन</translation>
+    </message>
+    <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Change</source>
+        <translation>बदलें</translation>
+    </message>
+    <message>
         <source>Notifications</source>
         <translation>सूचनाएँ</translation>
     </message>
@@ -3258,6 +3316,39 @@ After the install, HyperBerry closes once: open it again.</source>
     <message>
         <source>Not sent yet</source>
         <translation>अभी नहीं भेजा गया</translation>
+    </message>
+</context>
+<context>
+    <name>RingtonePage</name>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Call ringtone</source>
+        <translation>कॉल रिंगटोन</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Phone's ringtone</source>
+        <translation>फ़ोन की रिंगटोन</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Choose a file</source>
+        <translation>फ़ाइल चुनें</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Your ringtones</source>
+        <translation>आपकी रिंगटोन</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Classic</source>
+        <translation>क्लासिक</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>BlackBerry</source>
+        <translation>BlackBerry</translation>
     </message>
 </context>
 </TS>

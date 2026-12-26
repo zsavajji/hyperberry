@@ -1367,6 +1367,39 @@
     </message>
 </context>
 <context>
+    <name>MessageList</name>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Forward</source>
+        <translation>Inoltra</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Cancel</source>
+        <translation>Annulla</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Whole album (%1)</source>
+        <translation>Tutto l'album (%1)</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only this photo</source>
+        <translation>Solo questa foto</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only this video</source>
+        <translation>Solo questo video</translation>
+    </message>
+    <message>
+        <location filename="../assets/MessageList.qml" line="1"/>
+        <source>Only the first one</source>
+        <translation>Solo il primo elemento</translation>
+    </message>
+</context>
+<context>
     <name>MessageModel</name>
     <message>
         <location filename="../src/MessageModel.cpp" line="117"/>
@@ -1767,8 +1800,8 @@
         <translation>Notifiche</translation>
     </message>
     <message>
-        <source>Preview, start at boot</source>
-        <translation>Anteprima, avvio all'accensione</translation>
+        <source>Preview, call ringtone, start at boot</source>
+        <translation>Anteprima, suoneria, avvio all'accensione</translation>
     </message>
     <message>
         <source>Data and storage</source>
@@ -2120,6 +2153,11 @@
     <name>CallPanel</name>
     <message>
         <location filename="../assets/CallPanel.qml" line="1"/>
+        <source>Bluetooth</source>
+        <translation>Bluetooth</translation>
+    </message>
+    <message>
+        <location filename="../assets/CallPanel.qml" line="1"/>
         <source>Speaker</source>
         <translation>Altoparl.</translation>
     </message>
@@ -2330,6 +2368,11 @@
 </context>
 <context>
     <name>main</name>
+    <message>
+        <location filename="../assets/main.qml" line="1"/>
+        <source>This contact has no phone number</source>
+        <translation>Questo contatto non ha un numero di telefono</translation>
+    </message>
     <message>
         <source>The Hub crashed: you may need to restart your phone to see notifications.</source>
         <translation>L’Hub si è bloccato: potrebbe essere necessario riavviare il telefono per vedere le notifiche.</translation>
@@ -2908,6 +2951,21 @@ Dopo l&apos;installazione HyperBerry si chiude una volta: riaprila.</translation
 <context>
     <name>NotificationSettingsPage</name>
     <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Call ringtone</source>
+        <translation>Suoneria delle chiamate</translation>
+    </message>
+    <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Phone's ringtone</source>
+        <translation>Suoneria del telefono</translation>
+    </message>
+    <message>
+        <location filename="../assets/NotificationSettingsPage.qml" line="1"/>
+        <source>Change</source>
+        <translation>Cambia</translation>
+    </message>
+    <message>
         <source>Notifications</source>
         <translation>Notifiche</translation>
     </message>
@@ -3258,6 +3316,39 @@ Dopo l&apos;installazione HyperBerry si chiude una volta: riaprila.</translation
     <message>
         <source>Not sent yet</source>
         <translation>Non ancora inviato</translation>
+    </message>
+</context>
+<context>
+    <name>RingtonePage</name>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Call ringtone</source>
+        <translation>Suoneria delle chiamate</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Phone's ringtone</source>
+        <translation>Suoneria del telefono</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Choose a file</source>
+        <translation>Scegli un file</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Your ringtones</source>
+        <translation>Le tue suonerie</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>Classic</source>
+        <translation>Classiche</translation>
+    </message>
+    <message>
+        <location filename="../assets/RingtonePage.qml" line="1"/>
+        <source>BlackBerry</source>
+        <translation>BlackBerry</translation>
     </message>
 </context>
 </TS>
