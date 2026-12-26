@@ -3234,8 +3234,8 @@ Patch ini menambahkannya. Patch mengubah satu halaman aplikasi Kontak, menyimpan
         <translation>Terpasang. HyperBerry harus menutup sekali untuk memakai batas memori baru: buka lagi setelahnya.</translation>
     </message>
     <message>
-        <source>The install did not finish. The output is in Documents, hyperberry-memory-patch.txt.</source>
-        <translation>Pemasangan tidak selesai. Keluarannya ada di Documents, hyperberry-memory-patch.txt.</translation>
+        <source>The install did not finish. The output is in Documents, hyperberry-patch.txt.</source>
+        <translation>Pemasangan tidak selesai. Keluarannya ada di Documents, hyperberry-patch.txt.</translation>
     </message>
     <message>
         <source>Could not start the root helper %1.</source>

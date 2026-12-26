@@ -3234,8 +3234,8 @@ Bản vá này thêm chúng vào. Nó thay đổi một trang của ứng dụng
         <translation>Đã cài. HyperBerry phải đóng một lần để dùng giới hạn bộ nhớ mới: sau đó hãy mở lại.</translation>
     </message>
     <message>
-        <source>The install did not finish. The output is in Documents, hyperberry-memory-patch.txt.</source>
-        <translation>Việc cài đặt chưa hoàn tất. Kết quả nằm trong Documents, hyperberry-memory-patch.txt.</translation>
+        <source>The install did not finish. The output is in Documents, hyperberry-patch.txt.</source>
+        <translation>Việc cài đặt chưa hoàn tất. Kết quả nằm trong Documents, hyperberry-patch.txt.</translation>
     </message>
     <message>
         <source>Could not start the root helper %1.</source>

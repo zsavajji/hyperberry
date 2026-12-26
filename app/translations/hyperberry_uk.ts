@@ -3240,8 +3240,8 @@ This patch adds them. It changes one page of the Contacts app, keeps the origina
         <translation>Встановлено. HyperBerry потрібно один раз закрити, щоб застосувати новий ліміт пам&apos;яті: потім відкрийте його знову.</translation>
     </message>
     <message>
-        <source>The install did not finish. The output is in Documents, hyperberry-memory-patch.txt.</source>
-        <translation>Встановлення не завершилося. Вивід у Документах, hyperberry-memory-patch.txt.</translation>
+        <source>The install did not finish. The output is in Documents, hyperberry-patch.txt.</source>
+        <translation>Встановлення не завершилося. Вивід у Документах, hyperberry-patch.txt.</translation>
     </message>
     <message>
         <source>Could not start the root helper %1.</source>

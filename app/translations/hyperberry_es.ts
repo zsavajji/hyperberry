@@ -3237,8 +3237,8 @@ Este parche los añade. Cambia una página de la aplicación Contactos, conserva
         <translation>Instalado. HyperBerry debe cerrarse una vez para usar el nuevo límite de memoria: ábrelo de nuevo después.</translation>
     </message>
     <message>
-        <source>The install did not finish. The output is in Documents, hyperberry-memory-patch.txt.</source>
-        <translation>La instalación no terminó. La salida está en Documentos, hyperberry-memory-patch.txt.</translation>
+        <source>The install did not finish. The output is in Documents, hyperberry-patch.txt.</source>
+        <translation>La instalación no terminó. La salida está en Documentos, hyperberry-patch.txt.</translation>
     </message>
     <message>
         <source>Could not start the root helper %1.</source>

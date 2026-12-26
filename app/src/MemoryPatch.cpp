@@ -10,7 +10,7 @@
 #include <string.h>
 #include <unistd.h>
 
-static const char *kResultFile = "/accounts/1000/shared/documents/hyperberry-memory-patch.txt";
+static const char *kResultFile = "/accounts/1000/shared/documents/hyperberry-patch.txt";
 static const char *kMemoryStart = "/var/addons/headless-mem/init/start.sh";
 static const char *kCameraStart = "/var/addons/camera-log/init/start.sh";
 static const char *kRowsStart = "/var/addons/contact-rows/init/start.sh";
@@ -184,7 +184,7 @@ void MemoryPatch::processFinished(int exitCode, QProcess::ExitStatus status)
     else if (ok)
         m_headline = tr("Installed. HyperBerry has to close once to use the new memory limit: open it again afterwards.");
     else
-        m_headline = tr("The install did not finish. The output is in Documents, hyperberry-memory-patch.txt.");
+        m_headline = tr("The install did not finish. The output is in Documents, hyperberry-patch.txt.");
 
     look();
     m_busy = false;

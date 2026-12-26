@@ -3240,8 +3240,8 @@ Ta łatka je dodaje. Zmienia jedną stronę aplikacji Kontakty, zachowuje orygin
         <translation>Zainstalowano. HyperBerry musi się raz zamknąć, aby użyć nowego limitu pamięci: potem otwórz go ponownie.</translation>
     </message>
     <message>
-        <source>The install did not finish. The output is in Documents, hyperberry-memory-patch.txt.</source>
-        <translation>Instalacja nie zakończyła się. Wynik jest w Dokumentach, hyperberry-memory-patch.txt.</translation>
+        <source>The install did not finish. The output is in Documents, hyperberry-patch.txt.</source>
+        <translation>Instalacja nie zakończyła się. Wynik jest w Dokumentach, hyperberry-patch.txt.</translation>
     </message>
     <message>
         <source>Could not start the root helper %1.</source>
