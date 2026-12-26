@@ -405,7 +405,7 @@ Page {
                 horizontalAlignment: HorizontalAlignment.Center
                 verticalAlignment: VerticalAlignment.Center
                 multiline: true
-                text: sheet.cur.text
+                text: emojis.drawable(sheet.cur.text)
                 textFormat: TextFormat.Plain
                 textStyle.base: nav.emojiStyle
                 textStyle.textAlign: TextAlign.Center

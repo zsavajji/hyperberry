@@ -75,6 +75,9 @@ Container {
         dataModel: rows
         // What a row reads (a delegate reaches the app's values only through its view).
         property variant emojiStyle: nav.emojiStyle
+        function drawable(text) {
+            return emojis.drawable(text)
+        }
         property int solo: videoView.solo
         property real rowHeight: sheet.px(99)
         property real pic: sheet.px(72)
@@ -132,7 +135,7 @@ Container {
                                 spaceQuota: 1
                             }
                             multiline: false
-                            text: ListItemData.name || "…"
+                            text: row.ListItem.view.drawable(ListItemData.name || "…")
                             textFormat: TextFormat.Plain
                             textStyle.base: row.ListItem.view.emojiStyle
                             textStyle.fontSize: FontSize.PercentageValue

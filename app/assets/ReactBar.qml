@@ -22,6 +22,10 @@ Container {
             cells[i].mine = !!m && m.myReaction == cells[i].emoji
         }
     }
+    // The full picker's search field has the keys (ChatPage.typeKey).
+    function searchTyping() {
+        return picking && !!pickerSlot.control && pickerSlot.control.typing
+    }
     function close() {
         msg = null
         picking = false
@@ -52,6 +56,9 @@ Container {
     }
     onPickingChanged: {
         if (!picking) {
+            if (pickerSlot.control) {
+                pickerSlot.control.endSearch()
+            }
             return
         }
         // ponytail: a second picker instance beside the composer's, made only when ＋ is used; share the page's if the memory (the engine is capped

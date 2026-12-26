@@ -167,7 +167,7 @@ Q_DECL_EXPORT int main(int argc, char **argv)
     CallVideo *callVideo = 0;
     Proximity proximity(&app);
     // One for the run: the picker's table is built once, not per chat.
-    EmojiModel emojis(&app);
+    EmojiModel emojis(language, &app);
     QrImage qr(&app);
     Settings settings(&engine, &app);
     MemoryPatch memPatch(&app);

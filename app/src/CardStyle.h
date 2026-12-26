@@ -1,6 +1,8 @@
 #ifndef CARDSTYLE_H
 #define CARDSTYLE_H
 
+#include "drawable.h"
+
 #include <bb/cascades/Color>
 #include <bb/cascades/Control>
 #include <bb/cascades/FontSize>
@@ -80,14 +82,6 @@ inline void style(bb::cascades::Label *label, bb::cascades::ListView *list, int 
     s->setFontSize(bb::cascades::FontSize::PercentageValue);
     s->setFontSizeValue(percent);
     label->setTextFormat(bb::cascades::TextFormat::Plain);
-}
-
-// Without U+20E3, a keycap's frame: the renderer draws a digit and its marks from one font, and none has both, so a keycap
-// lost its "1". Only the shown text: Copy keeps it.
-inline QString noKeycaps(QString text)
-{
-    text.remove(QChar(0x20E3));
-    return text;
 }
 
 // QML functions take and return a QVariant; pass none, one or two arguments.

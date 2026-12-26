@@ -154,7 +154,7 @@ Page {
                         layoutProperties: StackLayoutProperties {
                             spaceQuota: 1
                         }
-                        text: row.group ? row.group.name : ""
+                        text: emojis.drawable(row.group ? row.group.name : "")
                         textFormat: TextFormat.Plain
                         textStyle.base: nav.emojiStyle
                         textStyle.fontSize: FontSize.PercentageValue
@@ -297,7 +297,7 @@ Page {
                         multiline: true
                         textStyle.textAlign: TextAlign.Center
                         // Saved in the address book while open: the chat keeps the row it opened with.
-                        text: page.chat ? (chats.revision >= 0 && chats.chat(page.chat.jid).name) || page.chat.name : ""
+                        text: page.chat ? emojis.drawable((chats.revision >= 0 && chats.chat(page.chat.jid).name) || page.chat.name) : ""
                         textFormat: TextFormat.Plain
                         textStyle.base: nav.emojiStyle
                         textStyle.fontSize: FontSize.PercentageValue
@@ -306,7 +306,7 @@ Page {
                     Label {
                         visible: page.business && !!page.info.business.name && page.info.business.name != page.chat.name
                         horizontalAlignment: HorizontalAlignment.Center
-                        text: page.business ? "~" + page.info.business.name : ""
+                        text: emojis.drawable(page.business ? "~" + page.info.business.name : "")
                         textFormat: TextFormat.Plain
                         textStyle.base: nav.emojiStyle
                         textStyle.fontSize: FontSize.PercentageValue
@@ -373,7 +373,7 @@ Page {
                     Label {
                         horizontalAlignment: HorizontalAlignment.Fill
                         multiline: true
-                        text: page.info.about || ""
+                        text: emojis.drawable(page.info.about || "")
                         textFormat: TextFormat.Plain
                         textStyle.base: nav.emojiStyle
                         textStyle.fontSize: FontSize.PercentageValue

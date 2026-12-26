@@ -98,7 +98,7 @@ void PollBubble::makeRow(int index, const QVariantMap &option)
     r.name->setTopMargin(0);
     r.name->setBottomMargin(0);
     r.name->setMultiline(true);
-    r.name->setText(Card::noKeycaps(option.value("name").toString()));
+    r.name->setText(drawable(option.value("name").toString()));
     words->add(r.name);
 
     choice->add(r.mark);

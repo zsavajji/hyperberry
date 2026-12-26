@@ -203,7 +203,7 @@ Page {
                         spaceQuota: 1
                     }
                     multiline: true
-                    text: page.info.subject || (page.chat ? page.chat.name : "")
+                    text: emojis.drawable(page.info.subject || (page.chat ? page.chat.name : ""))
                     textFormat: TextFormat.Plain
                     textStyle.base: nav.emojiStyle
                     textStyle.fontSize: FontSize.PercentageValue
@@ -220,7 +220,7 @@ Page {
                 Label {
                     horizontalAlignment: HorizontalAlignment.Fill
                     multiline: true
-                    text: page.info.description || ""
+                    text: emojis.drawable(page.info.description || "")
                     textFormat: TextFormat.Plain
                     textStyle.base: nav.emojiStyle
                     textStyle.fontSize: FontSize.PercentageValue
@@ -235,6 +235,9 @@ Page {
             }
             ListView {
                 property variant emojiStyle: nav.emojiStyle
+                function drawable(text) {
+                    return emojis.drawable(text)
+                }
                 property int bodySize: nav.bodySize
                 property int smallSize: nav.smallSize
                 property string pressColor: nav.pressColor
@@ -319,7 +322,7 @@ Page {
                                 layoutProperties: StackLayoutProperties {
                                     spaceQuota: 1
                                 }
-                                text: ListItemData.me ? qsTr("You") : ListItemData.name || qsTr("Unknown")
+                                text: row.ListItem.view.drawable(ListItemData.me ? qsTr("You") : ListItemData.name || qsTr("Unknown"))
                                 textFormat: TextFormat.Plain
                                 textStyle.base: row.ListItem.view.emojiStyle
                                 textStyle.fontSize: FontSize.PercentageValue

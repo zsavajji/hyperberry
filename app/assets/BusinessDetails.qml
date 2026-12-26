@@ -143,7 +143,7 @@ Container {
         visible: !!details.business && !!details.business.description
         horizontalAlignment: HorizontalAlignment.Fill
         multiline: true
-        text: details.business ? details.business.description : ""
+        text: emojis.drawable(details.business ? details.business.description : "")
         content.flags: TextContentFlag.ActiveText
         textFormat: TextFormat.Plain
         textStyle.base: nav.emojiStyle

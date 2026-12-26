@@ -185,7 +185,7 @@ Page {
                             bottomMargin: 0
                             multiline: true
                             textStyle.textAlign: TextAlign.Center
-                            text: page.info.name || ""
+                            text: emojis.drawable(page.info.name || "")
                             textFormat: TextFormat.Plain
                             textStyle.base: nav.emojiStyle
                             textStyle.fontSize: FontSize.PercentageValue
@@ -256,7 +256,7 @@ Page {
                         horizontalAlignment: HorizontalAlignment.Fill
                         bottomMargin: 0
                         multiline: true
-                        text: page.info.about || ""
+                        text: emojis.drawable(page.info.about || "")
                         textFormat: TextFormat.Plain
                         textStyle.base: nav.emojiStyle
                         textStyle.fontSize: FontSize.PercentageValue

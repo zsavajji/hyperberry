@@ -54,10 +54,9 @@ static bool longer(const QString &a, const QString &b)
     return a.size() > b.size();
 }
 
-QString MessageKinds::html(const QString &shown, const QVariantMap &extra, bool urls)
+// Names and addresses are matched and linked as they are; only what is drawn goes through drawable().
+QString MessageKinds::html(const QString &text, const QVariantMap &extra, bool urls)
 {
-    const QString text = QString(shown).remove(QChar(0x20E3)); // as the bubble's plain text drops it
-
     // Our own @name has no key (the profile is another page), so it stays plain; two people of one name share a link: the last wins.
     QMap<QString, QString> pages;
     foreach (const QVariant &v, extra.value("mentions").toList()) {
@@ -82,7 +81,7 @@ QString MessageKinds::html(const QString &shown, const QVariantMap &extra, bool 
         while ((at = any.indexIn(text, from)) != -1 && anchors.size() < 0x800) {
             const QString hit = any.cap(0);
             plain += text.mid(from, at - from) + QChar(0xE000 + anchors.size());
-            anchors << "<a href=\"hbmention:" + Markup::escaped(pages.value(hit)) + "\">" + Markup::escaped(hit) + "</a>";
+            anchors << "<a href=\"hbmention:" + Markup::escaped(pages.value(hit)) + "\">" + Markup::escaped(drawable(hit)) + "</a>";
             from = at + hit.length();
         }
         plain += text.mid(from);
@@ -100,7 +99,7 @@ QString MessageKinds::html(const QString &shown, const QVariantMap &extra, bool 
                 hit.chop(1);
             const QString href = hit.startsWith("www.", Qt::CaseInsensitive) ? "http://" + hit : hit;
             plain += in.mid(from, at - from) + QChar(0xE000 + anchors.size());
-            anchors << "<a href=\"" + Markup::escaped(href) + "\">" + Markup::escaped(hit) + "</a>";
+            anchors << "<a href=\"" + Markup::escaped(href) + "\">" + Markup::escaped(drawable(hit)) + "</a>";
             from = at + hit.length();
         }
         plain += in.mid(from);
@@ -110,7 +109,7 @@ QString MessageKinds::html(const QString &shown, const QVariantMap &extra, bool 
     if (out.isEmpty()) {
         if (anchors.isEmpty())
             return QString();
-        out = Markup::escaped(plain);
+        out = Markup::escaped(drawable(plain));
     }
     for (int i = 0; i < anchors.size(); ++i)
         out.replace(QChar(0xE000 + i), anchors.at(i));

@@ -27,7 +27,7 @@ Container {
         horizontalAlignment: HorizontalAlignment.Center
         verticalAlignment: VerticalAlignment.Center
         multiline: true
-        text: tile.story.text
+        text: tile.ListItem.view.drawable(tile.story.text)
         textFormat: TextFormat.Plain
         textStyle.base: tile.ListItem.view.emojiStyle
         textStyle.textAlign: TextAlign.Center
@@ -60,7 +60,7 @@ Container {
             layoutProperties: StackLayoutProperties {
                 spaceQuota: 1
             }
-            text: tile.story.name
+            text: tile.ListItem.view.drawable(tile.story.name)
             textFormat: TextFormat.Plain
             textStyle.base: tile.ListItem.view.emojiStyle
             textStyle.fontSize: FontSize.PercentageValue

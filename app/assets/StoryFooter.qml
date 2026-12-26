@@ -21,6 +21,11 @@ Container {
     signal emojiPicked(string emoji)
     horizontalAlignment: HorizontalAlignment.Fill
     verticalAlignment: VerticalAlignment.Bottom
+    onPickingChanged: {
+        if (!picking && pickerSlot.control) {
+            pickerSlot.control.endSearch()
+        }
+    }
     function pick(emoji) {
         footer.emojiPicked(emoji)
     }
@@ -43,7 +48,7 @@ Container {
             Label {
                 horizontalAlignment: HorizontalAlignment.Fill
                 multiline: true
-                text: footer.story.text ? footer.story.text : ""
+                text: emojis.drawable(footer.story.text ? footer.story.text : "")
                 textFormat: TextFormat.Plain
                 textStyle.base: nav.emojiStyle
                 textStyle.textAlign: TextAlign.Center

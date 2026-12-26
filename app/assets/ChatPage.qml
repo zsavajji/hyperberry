@@ -350,9 +350,9 @@ Page {
     // end, and the field takes over from the next key. Modifiers, Sym and Delete arrive cut to their low byte with a keycap of 0xE000 or
     // more; control characters (Enter, Backspace) and Ctrl shortcuts aren't text.
     function typeKey(event) {
-        // The search field and the composer are inside the page, so their keys come here too (the composer typed letters twice);
+        // The search fields and the composer are inside the page, so their keys come here too (the composer typed letters twice);
         // a channel has no composer.
-        if ((searchObj && searchObj.typing) || composer.focused || page.chat.kind == 3) {
+        if ((searchObj && searchObj.typing) || input.searchTyping() || (reactObj && reactObj.searchTyping()) || composer.focused || page.chat.kind == 3) {
             return
         }
         var c = event.unicode

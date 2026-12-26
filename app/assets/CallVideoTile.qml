@@ -43,7 +43,7 @@ Container {
         background: Color.create("#99000000")
         Label {
             multiline: false
-            text: tile.name
+            text: emojis.drawable(tile.name)
             textFormat: TextFormat.Plain
             textStyle.base: nav.emojiStyle
             textStyle.fontSize: FontSize.PercentageValue

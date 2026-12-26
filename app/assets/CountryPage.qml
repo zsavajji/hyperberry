@@ -54,6 +54,9 @@ Page {
         }
         ListView {
             property variant emojiStyle: nav.emojiStyle
+            function drawable(text) {
+                return emojis.drawable(text)
+            }
             property string pressColor: nav.pressColor
             property real rowZoom: zoom // the rows' zoom (list items can't see context properties)
             property variant lineColor: nav.lineColor
@@ -82,7 +85,7 @@ Page {
                             layoutProperties: StackLayoutProperties {
                                 spaceQuota: 1
                             }
-                            text: ListItemData.flag + "  " + ListItemData.name
+                            text: item.ListItem.view.drawable(ListItemData.flag + "  " + ListItemData.name)
                             textStyle.base: item.ListItem.view.emojiStyle
                         }
                         Label {

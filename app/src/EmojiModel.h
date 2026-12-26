@@ -1,6 +1,8 @@
 #ifndef EMOJIMODEL_H
 #define EMOJIMODEL_H
 
+#include "EmojiSearch.h"
+
 #include <bb/cascades/DataModel>
 #include <QList>
 #include <QStringList>
@@ -12,7 +14,8 @@ class EmojiModel : public bb::cascades::DataModel
 {
     Q_OBJECT
 public:
-    explicit EmojiModel(QObject *parent = 0);
+    // language: the phone's, as main.cpp picks the translation ("it").
+    explicit EmojiModel(const QString &language, QObject *parent = 0);
 
     int childCount(const QVariantList &indexPath);
     bool hasChildren(const QVariantList &indexPath);
@@ -24,12 +27,21 @@ public:
     Q_INVOKABLE void use(const QString &emoji);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE QVariantList groups();
+    // The emoji a typed name or shortcode finds, in English or the phone's language (EmojiSearch.h): {emoji, image}.
+    Q_INVOKABLE QVariantList search(const QString &typed, int limit);
+    // "heart" (of ":heart:") -> the emoji, "" for none.
+    Q_INVOKABLE QString byCode(const QString &code);
+    // drawable.h, for a QML Label in the emoji style.
+    Q_INVOKABLE QString drawable(const QString &text);
 
 private:
     QStringList m_titles;
     QStringList m_icons;
     QList<QStringList> m_emoji; // by group; [0] is Recent as of the last refresh()
     QStringList m_recent;
+    QString m_language;
+    std::vector<EmojiSearch::Local> m_local; // read at the first search; empty in English
+    bool m_localRead;
 };
 
 #endif

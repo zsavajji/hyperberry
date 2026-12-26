@@ -37,7 +37,7 @@ an Active Frame, the action bar, keyboard shortcuts.
 - Reactions, mentions, pinned messages, polls, link previews and view-once messages
 - Edit your sent messages, delete for you or for everyone
 - `*bold*` `_italic_` `~strike~` `` `mono` `` text styles
-- Every emoji in colour (Google's Noto Color Emoji) with its own picker
+- Every emoji in colour (Google's Noto Color Emoji) with its own picker, a search in the phone's language and `:shortcodes:`
 - Search inside a chat
 - Translation: long-press a message to translate it, or pick a language for a chat and read its incoming
   messages translated in place. Google, DeepL or your own LibreTranslate server do the work
@@ -129,4 +129,5 @@ HyperBerry is free software: you can redistribute it and/or modify it under the 
 app as a whole is GPL-3.0 too.
 
 The libraries keep their own licenses: hypermeow is MPL-2.0 for the files it takes from whatsmeow
-and MIT for the rest, meowcaller is MIT, and Noto Color Emoji is under the SIL Open Font License.
+and MIT for the rest, meowcaller is MIT, and Noto Color Emoji is under the SIL Open Font License. The emoji search's
+words come from GitHub's gemoji (MIT) and Unicode's CLDR (Unicode License v3).

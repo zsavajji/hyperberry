@@ -51,7 +51,7 @@ Container {
             layoutProperties: StackLayoutProperties {
                 spaceQuota: 1
             }
-            text: row.contact.name
+            text: row.ListItem.view.drawable(row.contact.name)
             textFormat: TextFormat.Plain
             textStyle.base: row.ListItem.view.emojiStyle
             textStyle.fontSize: FontSize.PercentageValue
@@ -70,7 +70,7 @@ Container {
         Label {
             visible: !!row.contact.emoji
             verticalAlignment: VerticalAlignment.Center
-            text: row.contact.emoji ? row.contact.emoji : ""
+            text: row.ListItem.view.drawable(row.contact.emoji ? row.contact.emoji : "")
             textFormat: TextFormat.Plain
             textStyle.base: row.ListItem.view.emojiStyle
             textStyle.fontSize: FontSize.PercentageValue

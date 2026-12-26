@@ -284,7 +284,7 @@ void MessageCard::fillFoot()
         m_chip->setVisible(count > 0);
         m_chip->setHorizontalAlignment(out ? HorizontalAlignment::Right : HorizontalAlignment::Left);
         if (count > 0)
-            m_reactions->setText(str("reactions") + (count > 1 ? QString(" %1").arg(count) : QString()));
+            m_reactions->setText(drawable(str("reactions")) + (count > 1 ? QString(" %1").arg(count) : QString()));
     }
 }
 

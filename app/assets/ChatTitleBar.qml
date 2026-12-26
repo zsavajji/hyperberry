@@ -93,7 +93,7 @@ TitleBar {
                 Label {
                     bottomMargin: 0
                     // Saved in the address book while open: the chat keeps the row it opened with.
-                    text: bar.chat ? (chats.revision >= 0 && chats.chat(bar.chat.jid).name) || bar.chat.name : ""
+                    text: bar.chat ? emojis.drawable((chats.revision >= 0 && chats.chat(bar.chat.jid).name) || bar.chat.name) : ""
                     textFormat: TextFormat.Plain
                     textStyle.base: nav.emojiStyle
                     textStyle.fontSize: FontSize.PercentageValue

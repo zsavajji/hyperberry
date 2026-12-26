@@ -73,15 +73,25 @@ Container {
             }
         }
     ]
-    // The picker is created at the first open: about 1,400 cells of model.
+    // The picker is created at the first open: about 1,700 cells of model.
     onPickingChanged: {
         if (!picking) {
+            if (pickerSlot.control) {
+                pickerSlot.control.endSearch()
+            }
             return
         }
         if (!pickerSlot.delegateActive) {
             pickerSlot.delegateActive = true
         }
         emojis.refresh()
+    }
+    function focusField() {
+        composer.requestFocus()
+    }
+    // The picker's search field has the keys (ChatPage.typeKey).
+    function searchTyping() {
+        return picking && !!pickerSlot.control && pickerSlot.control.typing
     }
     // Keeps the field focused, so the keyboard still types into it.
     function picked(emoji) {
@@ -318,6 +328,10 @@ Container {
         people: input.chat && input.chat.kind == 1 && input.chatCtl.groupInfo.participants ? input.chatCtl.groupInfo.participants : []
         field: input.composer
     }
+    EmojiBar {
+        id: emojiBar
+        field: input.composer
+    }
     ReplyBar {
         name: input.chatCtl ? input.chatCtl.replyName : ""
         quote: input.chatCtl ? input.chatCtl.replyText : ""
@@ -348,6 +362,7 @@ Container {
                 control.picked.connect(input.picked)
                 control.hasStickers = true
                 control.stickers.connect(input.openStickers)
+                control.searchClosed.connect(input.focusField)
             }
         }
     }
@@ -362,7 +377,8 @@ Container {
         onAttach: attachPicker.open()
         onSend: input.mic ? input.recorder().start() : input.recording ? input.recorder().finish() : input.send()
         // Off, Enter is a new line: the key still submits, so the field keeps its focus.
-        onSubmitted: settings.enterSends ? input.send() : input.composer.editor.insertPlainText("\n")
+        // While the emoji row shows, Enter puts its first in.
+        onSubmitted: emojiBar.takeFirst() || (settings.enterSends ? input.send() : input.composer.editor.insertPlainText("\n"))
         // The field's text notifies only when committed, so mic follows this.
         onChanging: {
             if (input.pendingSend && input.pendingSend.text != text) {
@@ -370,6 +386,7 @@ Container {
             }
             input.typed = /\S/.test(text)
             mentionBar.find(text)
+            emojiBar.find(text)
             input.chatCtl.composing(text)
         }
         onMenu: input.menu()

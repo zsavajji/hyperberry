@@ -183,7 +183,7 @@ Container {
                 verticalAlignment: VerticalAlignment.Center
                 preferredWidth: sheet.px(640)
                 multiline: false
-                text: sheet.who.name || sheet.number
+                text: emojis.drawable(sheet.who.name || sheet.number)
                 textFormat: TextFormat.Plain
                 textStyle.base: nav.emojiStyle
                 textStyle.fontSize: FontSize.PercentageValue

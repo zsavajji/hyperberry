@@ -825,6 +825,17 @@
     </message>
 </context>
 <context>
+    <name>EmojiPicker</name>
+    <message>
+        <source>Search emoji</source>
+        <translation>Buscar emoji</translation>
+    </message>
+    <message>
+        <source>No emoji found</source>
+        <translation>No se encontró ningún emoji</translation>
+    </message>
+</context>
+<context>
     <name>EmptyNote</name>
     <message>
         <location filename="../assets/EmptyNote.qml" line="8" />

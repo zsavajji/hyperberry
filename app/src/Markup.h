@@ -1,6 +1,8 @@
 #ifndef MARKUP_H
 #define MARKUP_H
 
+#include "drawable.h"
+
 #include <QString>
 #include <QStringList>
 
@@ -37,6 +39,21 @@ inline int closing(const QString &s, int i, int n, int to)
     return -1;
 }
 
+// inner between a style's tags, which close around a flag (drawable.h): only our emoji font has its code point, and a style has a font
+// of its own.
+inline QString wrapped(const QString &open, const QString &inner, const QString &close)
+{
+    QString out = open;
+    for (int i = 0; i < inner.size(); ++i) {
+        if (inner.at(i).unicode() == 0xDB80 && i + 1 < inner.size()) // the first half of every flag's code point
+            out += close + inner.mid(i++, 2) + open;
+        else
+            out += inner.at(i);
+    }
+    out += close;
+    return out.remove(open + close); // a flag at either end leaves an empty style
+}
+
 // s[from, to) as rich text; `styled` says whether any span was made.
 inline QString span(const QString &s, int from, int to, bool &styled)
 {
@@ -57,18 +74,21 @@ inline QString span(const QString &s, int from, int to, bool &styled)
         // In the body's fonts (ChatPane's emoji style) a Label draws an <i> upright once anything follows it, the time's blanks too, and a <b>
         // smeared and too wide; a span of sans-serif gets the real faces, any list with HBEmoji in it doesn't. Measured by width, debug/italic.
         // ponytail: an emoji inside either is the phone's own, not ours; close the span around emoji if that shows.
-        const QString made = QString("<%1>%2</%1>").arg(QString::fromLatin1(tag)).arg(inner);
-        out += c == '_' || c == '*' ? "<span style=\"font-family:sans-serif\">" + made + "</span>" : made;
+        const bool sans = c == '_' || c == '*';
+        const QString name = QString::fromLatin1(tag);
+        out += wrapped((sans ? "<span style=\"font-family:sans-serif\"><" : "<") + name + ">", inner,
+                       "</" + name + (sans ? "></span>" : ">"));
         i = k + n;
     }
     return out;
 }
 
-// The text as rich text, "" when it has no style (the Label then shows it as plain text).
-inline QString html(const QString &s)
+// The text as rich text, as a Label can draw it (drawable.h); "" when it has no style (the Label then shows it as plain text).
+inline QString html(const QString &text)
 {
-    if (s.indexOf('*') < 0 && s.indexOf('_') < 0 && s.indexOf('~') < 0 && s.indexOf('`') < 0)
+    if (text.indexOf('*') < 0 && text.indexOf('_') < 0 && text.indexOf('~') < 0 && text.indexOf('`') < 0)
         return QString();
+    const QString s = drawable(text);
     bool styled = false;
     const QString out = span(s, 0, s.size(), styled);
     return styled ? out : QString();

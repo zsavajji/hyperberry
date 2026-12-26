@@ -119,7 +119,7 @@ Page {
                     Label {
                         horizontalAlignment: HorizontalAlignment.Center
                         verticalAlignment: VerticalAlignment.Center
-                        text: page.country ? page.country.flag + " +" + page.country.code : qsTr("Country")
+                        text: emojis.drawable(page.country ? page.country.flag + " +" + page.country.code : qsTr("Country"))
                         textStyle.base: nav.emojiStyle
                     }
                 }

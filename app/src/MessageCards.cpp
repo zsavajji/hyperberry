@@ -114,5 +114,5 @@ ServiceCard::ServiceCard(ListView *list)
 void ServiceCard::show(const QVariantMap &msg)
 {
     Card::style(m_text, m_list, Card::smallSize(m_list));
-    m_text->setText(msg.value("text").toString());
+    m_text->setText(drawable(msg.value("text").toString()));
 }

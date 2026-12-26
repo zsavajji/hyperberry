@@ -108,6 +108,9 @@ Page {
             }
             ListView {
                 property variant emojiStyle: nav.emojiStyle
+                function drawable(text) {
+                    return emojis.drawable(text)
+                }
                 property int bodySize: nav.bodySize
                 property int smallSize: nav.smallSize
                 property real rowZoom: zoom // ContactRow's zoom and Compact (list items can't see context properties)

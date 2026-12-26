@@ -20,12 +20,12 @@ bool fill(int kind, const QString &chat, const QString &text,
           const QVariantMap &extra, bool out, const QString &sender, const QString &time,
           const QLocale &locale, const QString &clock, QVariantMap &data, QString &label, QString &shown);
 
-// The bubble's text as HTML, when `extra` has mentions with a page to open whose "@name" is in `shown`, or
-// when `shown` has WhatsApp's styles (see Markup.h): escaped, a newline a <br/>, U+20E3 dropped as the
-// Label does, each "@name" an anchor to "hbmention:<key>". "" otherwise: the Label then shows `shown` as
+// The bubble's text as HTML, when `extra` has mentions with a page to open whose "@name" is in `text`, or
+// when `text` has WhatsApp's styles (see Markup.h): escaped, a newline a <br/>, as a Label can
+// draw it (drawable.h), each "@name" an anchor to "hbmention:<key>". "" otherwise: the Label then shows `text` as
 // plain text. With `urls` (our own messages), each web address is an anchor too, which MessageCard
 // colours: ActiveText draws links in the theme's primary colour, green on our green bubble.
-QString html(const QString &shown, const QVariantMap &extra, bool urls = false);
+QString html(const QString &text, const QVariantMap &extra, bool urls = false);
 }
 
 #endif

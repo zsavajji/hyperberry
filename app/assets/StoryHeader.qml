@@ -65,7 +65,7 @@ Container {
                 spaceQuota: 1
             }
             Label {
-                text: header.poster.name
+                text: emojis.drawable(header.poster.name)
                 textFormat: TextFormat.Plain
                 textStyle.base: nav.emojiStyle
                 textStyle.fontSize: FontSize.PercentageValue

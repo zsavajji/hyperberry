@@ -57,7 +57,7 @@ Container {
             bottomMargin: 0
         }
         Label {
-            text: count > 0 ? detail : qsTr("None")
+            text: emojis.drawable(count > 0 ? detail : qsTr("None"))
             textStyle.base: emojiStyle
             textStyle.fontSize: FontSize.PercentageValue
             textStyle.fontSizeValue: 55 * kt

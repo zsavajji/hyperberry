@@ -179,7 +179,7 @@ Dialog {
                     Label {
                         visible: dlg.mode != "wait"
                         multiline: true
-                        text: dlg.body
+                        text: emojis.drawable(dlg.body)
                         textFormat: TextFormat.Plain
                         textStyle.base: nav.emojiStyle
                         textStyle.fontSize: FontSize.PercentageValue

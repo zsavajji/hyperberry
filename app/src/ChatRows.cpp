@@ -243,7 +243,7 @@ void ChatRow::show(const QVariantMap &chat)
     m_initials->setVisible(photo.isEmpty());
     m_initials->setText(str("initials"));
 
-    m_name->setText(str("name"));
+    m_name->setText(drawable(str("name")));
     // Bright's darker text; Dark's the system's own (textOnPlain is dark there: the rows sit on the page).
     if (Card::bright(m_list))
         m_name->textStyle()->setColor(Card::text(m_list, m_ui));
@@ -268,12 +268,11 @@ void ChatRow::show(const QVariantMap &chat)
     }
     m_bang->setVisible(out && state == 4);
 
-    // Without U+20E3, a keycap's frame, as the message card's body.
     m_preview->textStyle()->setColor(m_calls && flag("missed") ? Card::color("#FF3333") : quiet);
-    const QString line = m_calls ? str("detail") : Card::noKeycaps(str("preview"));
+    const QString line = str(m_calls ? "detail" : "preview");
     const QString html = m_calls ? QString() : Markup::html(line);
     m_preview->setTextFormat(html.isEmpty() ? TextFormat::Plain : TextFormat::Html);
-    m_preview->setText(html.isEmpty() ? line : html);
+    m_preview->setText(html.isEmpty() ? drawable(line) : html);
 
     const Color badge = muted ? palette->plain() : primary;
     m_badge->setVisible(unread > 0);

@@ -97,13 +97,13 @@ void LinkPreview::show(const QVariantMap &msg)
     m_thumb->setImage(msg.value("linkThumb").value<Image>());
 
     Card::style(m_title, m_list, small);
-    m_title->setText(msg.value("linkTitle").toString());
+    m_title->setText(drawable(msg.value("linkTitle").toString()));
 
     const QString desc = msg.value("linkDesc").toString();
     m_desc->setVisible(!desc.isEmpty());
     Card::style(m_desc, m_list, small);
     m_desc->textStyle()->setColor(palette->secondaryTextOnPlain());
-    m_desc->setText(desc);
+    m_desc->setText(drawable(desc));
 }
 
 void LinkPreview::onTap()

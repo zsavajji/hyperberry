@@ -123,6 +123,9 @@ Page {
                 id: grid
                 dataModel: storyList
                 property variant emojiStyle: nav.emojiStyle
+                function drawable(text) {
+                    return emojis.drawable(text)
+                }
                 property int bodySize: nav.bodySize
                 property int smallSize: nav.smallSize
                 property string pressColor: nav.pressColor

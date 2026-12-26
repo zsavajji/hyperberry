@@ -48,6 +48,9 @@ Page {
         verticalAlignment: VerticalAlignment.Fill
         ListView {
             property variant emojiStyle: nav.emojiStyle
+            function drawable(text) {
+                return emojis.drawable(text)
+            }
             property int bodySize: nav.bodySize
             property int smallSize: nav.smallSize
             property string pressColor: nav.pressColor
@@ -78,7 +81,7 @@ Page {
                                 layoutProperties: StackLayoutProperties {
                                     spaceQuota: 1
                                 }
-                                text: ListItemData.sender ? ListItemData.chatName + " · " + ListItemData.sender : ListItemData.chatName
+                                text: row.ListItem.view.drawable(ListItemData.sender ? ListItemData.chatName + " · " + ListItemData.sender : ListItemData.chatName)
                                 textFormat: TextFormat.Plain
                                 textStyle.base: row.ListItem.view.emojiStyle
                                 textStyle.fontSize: FontSize.PercentageValue
@@ -95,7 +98,7 @@ Page {
                             }
                         }
                         Label {
-                            text: ListItemData.text
+                            text: row.ListItem.view.drawable(ListItemData.text)
                             textFormat: TextFormat.Plain
                             textStyle.base: row.ListItem.view.emojiStyle
                             textStyle.fontSize: FontSize.PercentageValue

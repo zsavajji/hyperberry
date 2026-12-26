@@ -40,6 +40,12 @@ int main()
     check("no marks at all", "");
     // A mention (a private-use char) is one word to the styles.
     check("*\xEE\x80\x80*", "" B "\xEE\x80\x80" C "");
+    // A flag is our emoji font's alone: every style closes around it.
+#define F "\xF3\xB0\x83\xA3"
+    check("*go 🇮🇹 go*", "" B "go " C F B " go" C "");
+    check("*🇮🇹* x", F " x");
+    check("*a _b 🇮🇹 c_ d*", "" B "a " I "b " J "" C F B "" I " c" J " d" C "");
+    check("~🇮🇹 x~ `y 🇮🇹`", F "<s> x</s> <tt>y </tt>" F "");
     // The composer's side: what marked() makes, html() styles.
     assert(Markup::marked("word", "*") == "*word*");
     assert(Markup::marked(" word ", "*") == " *word* ");

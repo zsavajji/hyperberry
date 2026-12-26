@@ -41,7 +41,7 @@ Container {
         }
         Label {
             bottomMargin: 0
-            text: editing ? qsTr("Edit message") : qsTr("Replying to %1").arg(name)
+            text: editing ? qsTr("Edit message") : qsTr("Replying to %1").arg(emojis.drawable(name))
             textFormat: TextFormat.Plain
             textStyle.base: nav.emojiStyle
             textStyle.fontSize: FontSize.PercentageValue
@@ -54,7 +54,7 @@ Container {
             bottomMargin: 0
             multiline: false
             // Without U+20E3, a keycap's frame.
-            text: quote.replace(/⃣/g, "")
+            text: emojis.drawable(quote)
             textFormat: TextFormat.Plain
             textStyle.base: nav.emojiStyle
             textStyle.fontSize: FontSize.PercentageValue

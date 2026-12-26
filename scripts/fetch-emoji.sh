@@ -21,6 +21,8 @@ fetch NotoColorEmoji.ttf 15671215ab769fdc7162a045d56fd7d7e477c51b04e6b3c761d914d
 fetch LICENSE 6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2
 # The picker's table comes from Unicode's list of the same version.
 fetch emoji-test.txt 8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a https://www.unicode.org/Public/18.0.0/emoji
+# The shortcodes and search words of emojiNames.h (scripts/gen-emoji.py): GitHub's gemoji, MIT.
+fetch emoji.json b174ae2aeb321b52f64adb9ff412f966a7f338839d780784dd15dcad702c2dd6 https://raw.githubusercontent.com/github/gemoji/fadaeaf1f1a9be82b321316a6c5502e43138b2f6/db
 cp "$SRC/LICENSE" "$DIR/NotoColorEmoji-LICENSE.txt"
 
 OUT=$DIR/HyperBerryEmoji.ttf

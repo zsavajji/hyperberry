@@ -2,7 +2,9 @@
 
 Cascades draws text with Monotype iType, which loads a font through a FontFaceRule but
 applies none of its GSUB. On the Q10 the original took 15 s and 177 MB to draw. So:
-  - keep only the glyphs the cmap reaches: the sequence glyphs need GSUB, which the font goes
+  - give each country's flag, two code points that only GSUB makes one glyph, a private code point, which
+    app/src/drawable.h puts in the text drawn
+  - keep only the glyphs the cmap reaches: the other sequence glyphs need GSUB, which the font goes
     without (no substitutions), and nothing else needs it
   - drop the cmap below U+0100 (digits, #, *, space, (c), (R)), so text never takes them from
     here instead of Slate Pro; the keycap's combining frame U+20E3 draws nothing
@@ -23,9 +25,37 @@ CELL = 81  # the picker's cell image: 81 px on the Passport (1440 px), drawn at 
 
 PPEM = 32  # the size Cascades draws emoji in body text on the Q10
 
+# The flags' code points: FLAGS + 26 * first letter + second; England, Scotland and Wales (tag sequences) after them.
+FLAGS = 0xF0000
+NATIONS = ["gbeng", "gbsct", "gbwls"]
+
+
+def flag_glyphs(font):
+    cmap = font.getBestCmap()
+    letters = {cmap[0x1F1E6 + i]: i for i in range(26)}
+    tags = {cmap[0xE0000 + ord(c)]: c for c in "abcdefghijklmnopqrstuvwxyz"}
+    flags = {}
+    for lookup in font["GSUB"].table.LookupList.Lookup:
+        for table in lookup.SubTable:
+            table = getattr(table, "ExtSubTable", table)
+            for first, ligatures in getattr(table, "ligatures", {}).items():
+                for lig in ligatures:
+                    if first in letters and len(lig.Component) == 1 and lig.Component[0] in letters:
+                        flags[FLAGS + 26 * letters[first] + letters[lig.Component[0]]] = lig.LigGlyph
+                    elif first == cmap[0x1F3F4]:
+                        nation = "".join(tags.get(c, "") for c in lig.Component)
+                        if nation in NATIONS:
+                            flags[FLAGS + 676 + NATIONS.index(nation)] = lig.LigGlyph
+    assert len(flags) >= 259 + 3, len(flags)
+    return flags
+
 
 def main(src, dst, pngs):
     font = TTFont(src)
+    flags = flag_glyphs(font)
+    for table in font["cmap"].tables:
+        if table.format == 12:
+            table.cmap.update(flags)
     options = subset.Options()
     options.layout_features = []
     options.drop_tables += ["GSUB", "GPOS", "GDEF"]

@@ -353,7 +353,7 @@ void MessageCard::fillColumn()
         m_sender->setVisible(!sender.isEmpty());
         if (!sender.isEmpty()) {
             const QString tint = Card::bright(m_list) ? onBright(str("senderColor")) : str("senderColor");
-            m_sender->setText(sender);
+            m_sender->setText(drawable(sender));
             m_sender->textStyle()->setColor(Card::color(tint.isEmpty() ? QString("#FFFFFF") : tint));
         }
     }
@@ -377,9 +377,9 @@ void MessageCard::fillColumn()
             m_quote->setBackground(Card::color(Card::quoteTint(m_list)));
             const bool story = flag("quoteStory");
             m_quoteName->setVisible(story || !name.isEmpty());
-            m_quoteName->setText(story ? Card::tr(kContext, "Story") : name);
+            m_quoteName->setText(story ? Card::tr(kContext, "Story") : drawable(name));
             m_quoteName->textStyle()->setColor(tint.isEmpty() || story ? m_ui->palette()->primary() : Card::color(tint));
-            m_quoteText->setText(Card::noKeycaps(quote));
+            m_quoteText->setText(drawable(quote));
             const bool thumb = story && flag("hasQuoteThumb");
             m_quoteThumb->setVisible(thumb);
             if (thumb)
@@ -414,7 +414,7 @@ void MessageCard::fillColumn()
     QString room = text.section('\n', -1).isRightToLeft() ? QString(html.isEmpty() ? "\n" : "<br/>") : QString(" ");
     room += QString(qCeil((timeWidth() + Card::du(m_ui, 0.5)) / Card::du(m_ui, 3.1 * m_scale * grow)), QChar(0x2800));
     m_text->setTextFormat(html.isEmpty() ? TextFormat::Plain : TextFormat::Html);
-    m_text->setText((html.isEmpty() ? Card::noKeycaps(text) : html) + room);
+    m_text->setText((html.isEmpty() ? drawable(text) : html) + room);
     m_text->content()->setFlags(deleted ? TextContentFlag::Default : TextContentFlag::ActiveText);
     m_text->textStyle()->setFontStyle(deleted ? FontStyle::Italic : FontStyle::Default);
     m_text->textStyle()->setColor(deleted ? Card::quiet(m_list, m_ui) : Card::text(m_list, m_ui));

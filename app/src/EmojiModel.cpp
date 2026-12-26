@@ -1,8 +1,11 @@
 #include "EmojiModel.h"
 
+#include "drawable.h"
 #include "emojiTable.h"
 
+#include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QSettings>
 #include <QVariantMap>
 #include <QVector>
@@ -18,12 +21,14 @@ static QString settingsFile()
 // The PNG of an emoji, named by its first code point in lowercase hex.
 static QString image(const QString &emoji)
 {
-    const QVector<uint> cps = emoji.toUcs4();
+    const QVector<uint> cps = ::drawable(emoji).toUcs4(); // a flag's PNG has its private code point's name
     return "asset:///emoji/" + QString::number(cps.value(0), 16) + ".png";
 }
 
-EmojiModel::EmojiModel(QObject *parent)
+EmojiModel::EmojiModel(const QString &language, QObject *parent)
     : DataModel(parent)
+    , m_language(language)
+    , m_localRead(false)
 {
     m_titles << tr("Recent");
     m_icons << QString::fromUtf8("\xF0\x9F\x95\x98");
@@ -93,4 +98,50 @@ QVariantList EmojiModel::groups()
         list << row;
     }
     return list;
+}
+
+// None in English, which has no file.
+static std::vector<EmojiSearch::Local> readLocal(const QString &language)
+{
+    std::vector<EmojiSearch::Local> names;
+    QFile file(QDir::currentPath() + "/app/native/assets/emoji-names/" + language + ".txt");
+    if (!file.open(QIODevice::ReadOnly))
+        return names;
+    foreach (const QByteArray &line, file.readAll().split('\n')) {
+        const int tab = line.indexOf('\t');
+        EmojiSearch::Local one;
+        one.name = line.left(tab).constData();
+        one.words = tab < 0 ? "" : line.mid(tab + 1).constData();
+        names.push_back(one);
+    }
+    qDebug() << "emoji: names in" << language << int(names.size());
+    return names;
+}
+
+QVariantList EmojiModel::search(const QString &typed, int limit)
+{
+    if (!m_localRead) {
+        m_localRead = true;
+        m_local = readLocal(m_language);
+    }
+    QVariantList list;
+    const std::vector<int> found = EmojiSearch::find(EmojiSearch::fold(typed).toUtf8().constData(), limit, m_local);
+    for (std::vector<int>::size_type i = 0; i < found.size(); ++i) {
+        const QString emoji = QString::fromUtf8(kEmojiNames[found[i]].emoji);
+        QVariantMap row;
+        row["emoji"] = emoji;
+        row["image"] = image(emoji);
+        list << row;
+    }
+    return list;
+}
+
+QString EmojiModel::byCode(const QString &code)
+{
+    return QString::fromUtf8(EmojiSearch::byCode(code.toUtf8().constData()));
+}
+
+QString EmojiModel::drawable(const QString &text)
+{
+    return ::drawable(text);
 }

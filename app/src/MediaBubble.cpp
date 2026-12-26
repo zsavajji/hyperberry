@@ -330,10 +330,10 @@ void MediaBubble::show(const QVariantMap &msg)
         m_emoji->setText(QString::fromUtf8(media == "audio" ? "\xF0\x9F\x8E\xB5" : "\xF0\x9F\x93\x84"));
 
         const QString fileName = str("fileName");
-        m_name->setText(contact ? str("summary")
+        m_name->setText(contact ? drawable(str("summary"))
                         : location ? Card::tr(kContext, "Show on map")
                         : media == "audio" ? Card::tr(kContext, "Audio file")
-                        : (fileName.isEmpty() ? Card::tr(kContext, "Document") : fileName));
+                        : (fileName.isEmpty() ? Card::tr(kContext, "Document") : drawable(fileName)));
 
         const QString contactInfo = str("contactInfo");
         m_info->setVisible(!location && (!contact || !contactInfo.isEmpty()));

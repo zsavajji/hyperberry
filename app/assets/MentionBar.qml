@@ -99,6 +99,9 @@ Container {
     }
     ListView {
         property variant emojiStyle: nav.emojiStyle
+        function drawable(text) {
+            return emojis.drawable(text)
+        }
         property int bodySize: nav.bodySize
         property string pressColor: nav.pressColor
         property real rowZoom: zoom // the rows' zoom (list items can't see context properties)
@@ -121,7 +124,7 @@ Container {
                     layout: DockLayout {}
                     Label {
                         verticalAlignment: VerticalAlignment.Center
-                        text: ListItemData.name
+                        text: row.ListItem.view.drawable(ListItemData.name)
                         textFormat: TextFormat.Plain
                         textStyle.base: row.ListItem.view.emojiStyle
                         textStyle.fontSize: FontSize.PercentageValue
