@@ -51,6 +51,7 @@ func runEngine(container *sqlstore.Container, dataDir string, log waLog.Logger, 
 		fatal("server:", err)
 	}
 	phoneBook.load(filepath.Join(dataDir, "book.json")) // before the store names anyone
+	onWhatsApp.load(filepath.Join(dataDir, "whatsapp.json"))
 	st := newStore(db, srv, log.Sub("store"))
 	closeSession := func() {}
 	if sim {

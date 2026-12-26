@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/polymorfa/hypermeow"
 	"github.com/polymorfa/hypermeow/types"
@@ -136,6 +137,9 @@ func (s *Session) handleBook(req json.RawMessage) (any, error) {
 	if newPhotos {
 		s.photos.bookChanged()
 	}
+	if changed {
+		go s.checkBook(cli, true)
+	}
 	return nil, nil
 }
 
@@ -170,13 +174,16 @@ type phoneName struct {
 	Name string
 }
 
+// waCache remembers IsOnWhatsApp's answer per number (digits, country code first), an empty JID
+// for not registered. onWhatsApp is asked afresh once a day (bookcheck.go) and kept on disk.
 type waCache struct {
-	mu   sync.Mutex
-	seen map[string]types.JID
+	mu      sync.Mutex
+	seen    map[string]types.JID
+	checked time.Time
+	path    string
+	check   sync.Mutex // one checkBook at a time
 }
 
-// waCache remembers IsOnWhatsApp's answer per number (digits, country code first), an empty JID
-// for not registered. onWhatsApp lives for the process: registration rarely changes.
 var onWhatsApp = &waCache{seen: map[string]types.JID{}}
 
 const askBatch = 200

@@ -396,6 +396,7 @@ func (s *Session) onEvent(cli *whatsmeow.Client, evt any) {
 				if err := sendPresence(cli, s.store.ui.shown()); err != nil {
 					s.log.Warnf("presence after connecting: %v", err)
 				}
+				s.checkBook(cli, false)
 			}()
 			s.out.connected(func() { s.openGate(cli) })
 		}

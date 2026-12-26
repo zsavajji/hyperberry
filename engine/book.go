@@ -99,7 +99,7 @@ func readBook(path string) (m map[string]string) {
 }
 
 // writeBook ignores a failed write: the book stays in memory. There is no log here.
-func writeBook(path string, m map[string]string) {
+func writeBook(path string, m any) {
 	if raw, err := json.Marshal(m); err == nil {
 		tmp := path + ".tmp"
 		if os.WriteFile(tmp, raw, 0o600) == nil && os.Rename(tmp, path) != nil {
@@ -151,10 +151,24 @@ func (b *addressBook) set(entries []bookEntry) (changed bool) {
 	return true
 }
 
-// candidates is every full number the book's entries may be, each with its name. Whether a number
-// was typed with its country code is a guess: a leading 0 is national (tried with and without it);
-// 11 digits or more is international; shorter is national. Not every form of every entry is
+// fullForms is every full number a saved one may be. Whether it was typed with its country code is a guess: a leading 0
+// is national (tried with and without it); 11 digits or more is international; shorter is national. Not every form is
 // tried, so a wrong guess does not land on someone else's number.
+func fullForms(d, cc string) []string {
+	switch {
+	case strings.HasPrefix(d, "0"):
+		if cc != "" {
+			return []string{cc + d[1:], cc + d}
+		}
+	case len(d) >= 11:
+		return []string{d}
+	case cc != "":
+		return []string{cc + d}
+	}
+	return nil
+}
+
+// candidates is every full number the book's entries may be, each with its name.
 // ponytail: the country is the linked account's, as in name().
 func (b *addressBook) candidates(own string) map[string]string {
 	cc := callingCode(own)
@@ -166,23 +180,11 @@ func (b *addressBook) candidates(own string) map[string]string {
 	}
 	sort.Strings(keys)
 	out := map[string]string{}
-	add := func(num, name string) {
-		if _, ok := out[num]; !ok && num != own {
-			out[num] = name
-		}
-	}
 	for _, d := range keys {
-		name := b.byNumber[d]
-		switch {
-		case strings.HasPrefix(d, "0"):
-			if cc != "" {
-				add(cc+d[1:], name)
-				add(cc+d, name)
+		for _, num := range fullForms(d, cc) {
+			if _, ok := out[num]; !ok && num != own {
+				out[num] = b.byNumber[d]
 			}
-		case len(d) >= 11:
-			add(d, name)
-		case cc != "":
-			add(cc+d, name)
 		}
 	}
 	return out
