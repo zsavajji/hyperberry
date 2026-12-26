@@ -33,6 +33,11 @@ func registerContacts(srv *Server, s *Session) {
 	srv.Handle("contacts.list", s.handleContacts)
 	srv.Handle("contacts.book", s.handleBook)
 	srv.Handle("contact.lookup", s.handleLookup)
+	// After the contact-rows addon was installed: there is a place for our rows now (bookcheck.go).
+	srv.Handle("contacts.rows", func(json.RawMessage) (any, error) {
+		go s.checkBook(s.client(), false)
+		return nil, nil
+	})
 }
 
 // savedNumbers are numbers as a contact card has them, each with its possible full forms: with its country code when it starts with + or 00,

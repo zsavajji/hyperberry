@@ -6,7 +6,8 @@
 #include <QString>
 
 // Installs our root addons: headless-mem raises authman's _sys_headless_xlarge from 30 MiB to 128 MiB, camera-log switches off
-// the camera service's encrypted debug log (../rlimit-patch, ../camlog-patch).
+// the camera service's encrypted debug log, contact-rows puts apps' rows on a contact's page in the phone's Contacts
+// (../rlimit-patch, ../camlog-patch, ../contacts-patch).
 // AutoRoot's helper runs /bin/ksh on its stdin until EOF and always exits 0, so a run is judged by a
 // marker line in its output.
 class MemoryPatch : public QObject
@@ -19,6 +20,8 @@ class MemoryPatch : public QObject
     Q_PROPERTY(bool installed READ installed NOTIFY changed)
     // This phone has a Qualcomm chip, whose camera service camera-log is for, and the addon isn't there.
     Q_PROPERTY(bool cameraOffered READ cameraOffered NOTIFY changed)
+    // The addon with the rows in Contacts isn't there. Other apps carry it too: whichever came first, it is never installed over.
+    Q_PROPERTY(bool rowsOffered READ rowsOffered NOTIFY changed)
     // The last run's result in words; without root, set from the start.
     Q_PROPERTY(QString headline READ headline NOTIFY changed)
 
@@ -29,10 +32,11 @@ public:
     bool rootAvailable() const { return !m_helper.isEmpty(); }
     bool installed() const { return m_installed; }
     bool cameraOffered() const { return m_cameraOffered; }
+    bool rowsOffered() const; // looks each time: another app may have installed it meanwhile
     QString headline() const { return m_headline; }
 
-    // One root run for both.
-    Q_INVOKABLE void install(bool memory, bool camera);
+    // One root run for all that are asked for.
+    Q_INVOKABLE void install(bool memory, bool camera, bool rows);
     // After an install of the memory addon: ends the engine and this UI, so the next launch gets the new limit.
     Q_INVOKABLE void closeAll();
 
@@ -55,6 +59,7 @@ private:
     bool m_installed;
     bool m_cameraOffered;
     bool m_memoryAsked;
+    bool m_rowsAsked;
     int m_asked; // addons in this run
     bool m_busy;
     QProcess m_process;

@@ -13,10 +13,11 @@
 static const char *kResultFile = "/accounts/1000/shared/documents/hyperberry-memory-patch.txt";
 static const char *kMemoryStart = "/var/addons/headless-mem/init/start.sh";
 static const char *kCameraStart = "/var/addons/camera-log/init/start.sh";
+static const char *kRowsStart = "/var/addons/contact-rows/init/start.sh";
 static const char *kMarker = "Installation completed successfully.";
 
 MemoryPatch::MemoryPatch(QObject *parent)
-    : QObject(parent), m_memoryAsked(false), m_asked(0), m_busy(false)
+    : QObject(parent), m_memoryAsked(false), m_rowsAsked(false), m_asked(0), m_busy(false)
 {
     look();
     // AutoRoot v4 ships __root (setuid and setgid root); older setups have only u_root.
@@ -44,6 +45,11 @@ void MemoryPatch::look()
     m_cameraOffered = known && !QFile::exists(kCameraStart);
 }
 
+bool MemoryPatch::rowsOffered() const
+{
+    return !QFile::exists(kRowsStart);
+}
+
 void MemoryPatch::fail(const QString &headline)
 {
     m_headline = headline;
@@ -51,7 +57,7 @@ void MemoryPatch::fail(const QString &headline)
     emit finished(false);
 }
 
-void MemoryPatch::install(bool memory, bool camera)
+void MemoryPatch::install(bool memory, bool camera, bool rows)
 {
     if (m_busy)
         return;
@@ -63,10 +69,15 @@ void MemoryPatch::install(bool memory, bool camera)
     QString commands = "L=/var/log/installer.log; ";
     m_asked = 0;
     m_memoryAsked = memory;
-    for (int i = 0; i < 2; ++i) {
-        if (!(i == 0 ? memory : camera))
+    m_rowsAsked = rows;
+    const bool asked[] = { memory, camera, rows };
+    // Each addon's zip and what starts its lines in the installer's log.
+    const char *const zips[] = { "headless-mem.zip", "camera-log.zip", "contact-rows.zip" };
+    const char *const tags[] = { "HMEM", "CAMLOG", "CONTACTROWS" };
+    for (int i = 0; i < 3; ++i) {
+        if (!asked[i])
             continue;
-        const QString zip = i == 0 ? "headless-mem.zip" : "camera-log.zip";
+        const QString zip = zips[i];
         if (!QFile::exists(QDir::currentPath() + "/app/native/" + zip)) {
             fail(tr("The addon %1 is missing from this app.").arg(zip));
             return;
@@ -78,7 +89,7 @@ void MemoryPatch::install(bool memory, bool camera)
         commands += QString("n0=$(grep -c %1 $L 2>/dev/null); "
                             "/var/rootdata/installer \"$HB_NATIVE/%2\" </dev/null; "
                             "i=0; while [ $i -lt 20 ] && [ \"$(grep -c %1 $L 2>/dev/null)\" = \"${n0:-0}\" ]; do sleep 1; i=$((i+1)); done; "
-                            "grep %1 $L 2>/dev/null; ").arg(i == 0 ? "HMEM" : "CAMLOG", zip);
+                            "grep %1 $L 2>/dev/null; ").arg(tags[i], zip);
     }
     if (m_asked > 0)
         runRoot(commands + "true");
@@ -166,6 +177,8 @@ void MemoryPatch::processFinished(int exitCode, QProcess::ExitStatus status)
 
     if (text.trimmed().isEmpty())
         m_headline = tr("The root helper gave no output. Is root enabled in AutoRoot (/var/rootdata/use.root)?");
+    else if (ok && m_rowsAsked)
+        m_headline = tr("Installed. WhatsApp is now on your contacts' pages in Contacts.");
     else if (ok && !m_memoryAsked)
         m_headline = tr("Installed. The camera patch is on, and comes back on each time the phone starts.");
     else if (ok)

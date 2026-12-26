@@ -2531,6 +2531,18 @@ Dopo l&apos;installazione HyperBerry si chiude una volta: riaprila.</translation
         <source>Your call starts right after.</source>
         <translation>Subito dopo parte la chiamata.</translation>
     </message>
+    <message>
+        <source>WhatsApp in your Contacts</source>
+        <translation>WhatsApp nei tuoi Contatti</translation>
+    </message>
+    <message>
+        <source>Call or message someone on WhatsApp straight from your phone&apos;s Contacts: WhatsApp voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
+
+This patch adds them. It changes one page of the Contacts app, keeps the original, and puts the change back if it is missing when the phone starts. Contacts closes once. Other apps can show their own rows there too. Only the patch runs as root.</source>
+        <translation>Chiama o scrivi a qualcuno su WhatsApp direttamente dai Contatti del telefono: chiamata vocale, videochiamata e chat di WhatsApp appaiono nella sua pagina, sotto il numero. Chi non è su WhatsApp non le ha.
+
+Questa patch le aggiunge. Modifica una pagina dell&apos;app Contatti, conserva l&apos;originale e ripristina la modifica se manca all&apos;avvio del telefono. Contatti si chiude una volta. Anche altre app possono mostrarvi le proprie righe. Solo la patch viene eseguita come root.</translation>
+    </message>
 </context>
 <context>
     <name>TextCard</name>
@@ -3115,6 +3127,14 @@ Dopo l&apos;installazione HyperBerry si chiude una volta: riaprila.</translation
         <source>Install the camera patch</source>
         <translation>Installa la patch per la fotocamera</translation>
     </message>
+    <message>
+        <source>Contacts</source>
+        <translation>Contatti</translation>
+    </message>
+    <message>
+        <source>Show WhatsApp in Contacts</source>
+        <translation>Mostra WhatsApp in Contatti</translation>
+    </message>
 </context>
 <context>
     <name>TranslateDialog</name>
@@ -3227,6 +3247,10 @@ Dopo l&apos;installazione HyperBerry si chiude una volta: riaprila.</translation
     <message>
         <source>Installed. The camera patch is on, and comes back on each time the phone starts.</source>
         <translation>Installata. La patch per la fotocamera è attiva e si riattiva a ogni avvio del telefono.</translation>
+    </message>
+    <message>
+        <source>Installed. WhatsApp is now on your contacts&apos; pages in Contacts.</source>
+        <translation>Installata. WhatsApp è ora nelle pagine dei tuoi contatti, in Contatti.</translation>
     </message>
 </context>
 <context>

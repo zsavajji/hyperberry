@@ -22,12 +22,13 @@
         <asset entryPointId="HyperBerry" path="../build/ui/app/libhyperberry.so" entry="true" type="Qnx/Elf">libhyperberry.so</asset>
         <asset entryPointId="HyperBerryService" path="../build/hyperberryd" type="Qnx/Elf">hyperberryd</asset>
         <!-- The root addons (../rlimit-patch raises the headless cap to 128 MB, ../camlog-patch switches off the camera
-             service's encrypted debug log), and the helper that starts their install as a new application, so that it survives HyperBerry closing. -->
+             service's encrypted debug log, ../contacts-patch puts our rows on a contact's page), and the helper that starts their install as a new application, so that it survives HyperBerry closing. -->
         <asset path="../build/ui/hb-install-patcher" type="Qnx/Elf">hb-install-patcher</asset>
         <!-- rlottie, the Lottie stickers' renderer: lands in native/lib, on the app's LD_LIBRARY_PATH. -->
         <asset path="../lib/tgs/libtgs.so" type="Qnx/Elf">lib/libtgs.so</asset>
         <asset path="../build/headless-mem.zip">headless-mem.zip</asset>
         <asset path="../build/camera-log.zip">camera-log.zip</asset>
+        <asset path="../build/contact-rows.zip">contact-rows.zip</asset>
     </configuration>
 
     <!-- The launcher forks /bin/cascades (Cascades and Qt already loaded) and calls libhyperberry.so's main();

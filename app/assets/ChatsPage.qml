@@ -161,6 +161,11 @@ Page {
         picker.picked.connect(page.chatPicked)
         nav.push(picker)
         picker.focusSearch()
+        // The rows on a contact's page in the phone's Contacts, offered once; later only Settings > Data and storage does.
+        if (memPatch.rowsOffered && memPatch.rootAvailable && !memPatch.busy && !settings.rowsPatchAsked) {
+            settings.rowsPatchAsked = true
+            nav.askRows()
+        }
     }
     function chatPicked(chat) {
         openChat(chat)

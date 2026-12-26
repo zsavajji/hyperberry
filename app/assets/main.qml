@@ -122,12 +122,14 @@ TabbedPane {
             id: noNumber
             body: qsTr("This contact has no phone number")
         },
-        // The root addons (MemoryPatch.cpp) are offered in Settings > Data and storage, the camera one also ahead of the first video call: room for when the engine runs out of the stock
-        // 30 MB, and less work for the processor in a video call. This dialog explains the ones asked for before the root install.
+        // The root addons (MemoryPatch.cpp) are offered in Settings > Data and storage: room for when the engine runs out of the stock 30 MB,
+        // less work for the processor in a video call (also ahead of the first one), and our rows in the phone's Contacts (also the first time New
+        // chat is opened). This dialog explains the ones asked for before the root install.
         SystemDialog {
             id: memDialog
             title: nav.patchTitle
-            body: !nav.patchCamera ? qsTr("BlackBerry 10 gives an app's background service at most 30 MB of memory. HyperBerry's service, which keeps your chats in sync and brings your notifications, works within it, with little room to spare.\n\nThis patch raises that limit to 128 MB. Each time the phone starts, a few minutes in, it changes that one number in the system's memory. No system file is changed, and it only affects apps that ask for the largest background size. Only the patch runs as root.\n\nAfter the install, HyperBerry closes once: open it again.") :
+            body: nav.patchRows ? qsTr("Call or message someone on WhatsApp straight from your phone's Contacts: WhatsApp voice call, video call and chat appear on their page, under the number. Someone who isn't on WhatsApp doesn't get them.\n\nThis patch adds them. It changes one page of the Contacts app, keeps the original, and puts the change back if it is missing when the phone starts. Contacts closes once. Other apps can show their own rows there too. Only the patch runs as root.") :
+                  !nav.patchCamera ? qsTr("BlackBerry 10 gives an app's background service at most 30 MB of memory. HyperBerry's service, which keeps your chats in sync and brings your notifications, works within it, with little room to spare.\n\nThis patch raises that limit to 128 MB. Each time the phone starts, a few minutes in, it changes that one number in the system's memory. No system file is changed, and it only affects apps that ask for the largest background size. Only the patch runs as root.\n\nAfter the install, HyperBerry closes once: open it again.") :
                   nav.patchMemory ? qsTr("HyperBerry can install two patches. Each time the phone starts, each of them changes one number in the system's memory. No system file is changed, and only the patches run as root.\n\nMemory: an app's background service gets at most 30 MB. The patch raises that to 128 MB for apps that ask for the largest size.\n\nCamera: in a video call the camera service spends processor time on encrypting its own debug messages. The patch switches them off. Your calls stay encrypted as before.\n\nAfter the install, HyperBerry closes once: open it again.") :
                   qsTr("In a video call, BlackBerry 10's camera service encrypts its own debug messages for every picture. That takes processor time away from the call, and nobody reads them.\n\nThis patch switches those messages off. Each time the phone starts, it changes that one setting in the system's memory. No system file is changed, your calls stay encrypted as before, and every app that uses the camera gains from it. Only the patch runs as root.") + (nav.patchCall ? "\n\n" + qsTr("Your call starts right after.") : "")
             confirmButton.label: qsTr("Install")
@@ -141,7 +143,7 @@ TabbedPane {
                     // Nothing else shows while the root shell works (about 5 s an addon, up to 25).
                     memToast.body = qsTr("Installing…")
                     memToast.show()
-                    memPatch.install(nav.patchMemory, nav.patchCamera)
+                    memPatch.install(nav.patchMemory, nav.patchCamera, nav.patchRows)
                 }
             }
         },
@@ -273,7 +275,8 @@ TabbedPane {
             // What the patch dialogs are about: the addons asked for in Settings.
             property bool patchMemory: false
             property bool patchCamera: false
-            property string patchTitle: !patchCamera ? qsTr("More memory for HyperBerry") : patchMemory ? qsTr("Patches for HyperBerry") : qsTr("Lighter video calls")
+            property bool patchRows: false
+            property string patchTitle: patchRows ? qsTr("WhatsApp in your Contacts") : !patchCamera ? qsTr("More memory for HyperBerry") : patchMemory ? qsTr("Patches for HyperBerry") : qsTr("Lighter video calls")
             // Who the video call that waits for the dialog, or the install, goes to; "" for none.
             property string patchCall: ""
             onPatchOffer: {
@@ -290,6 +293,16 @@ TabbedPane {
             function askPatches(memory, camera) {
                 patchMemory = memory
                 patchCamera = camera
+                patchRows = false
+                showPatches()
+            }
+            function askRows() {
+                patchMemory = false
+                patchCamera = false
+                patchRows = true
+                showPatches()
+            }
+            function showPatches() {
                 if (memPatch.rootAvailable) {
                     memDialog.show()
                 } else {
@@ -301,6 +314,9 @@ TabbedPane {
                 if (ok && patchMemory) {
                     closeDialog.show()
                     return
+                }
+                if (ok && patchRows) {
+                    engine.request("contacts.rows", {}) // the engine says which rows are ours, now that there is a place for them
                 }
                 memToast.body = memPatch.headline
                 memToast.show()

@@ -2534,6 +2534,18 @@ After the install, HyperBerry closes once: open it again.</source>
         <source>Your call starts right after.</source>
         <translation>Одразу після цього почнеться дзвінок.</translation>
     </message>
+    <message>
+        <source>WhatsApp in your Contacts</source>
+        <translation>WhatsApp у ваших Контактах</translation>
+    </message>
+    <message>
+        <source>Call or message someone on WhatsApp straight from your phone&apos;s Contacts: WhatsApp voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
+
+This patch adds them. It changes one page of the Contacts app, keeps the original, and puts the change back if it is missing when the phone starts. Contacts closes once. Other apps can show their own rows there too. Only the patch runs as root.</source>
+        <translation>Телефонуйте й пишіть у WhatsApp просто з Контактів телефону: голосовий дзвінок, відеодзвінок і чат WhatsApp з&apos;являться на сторінці контакту, під номером. У тих, кого немає у WhatsApp, їх не буде.
+
+Цей патч додає їх. Він змінює одну сторінку програми «Контакти», зберігає початкову та повертає зміну, якщо під час запуску телефону її немає. «Контакти» один раз закриються. Інші програми теж можуть показувати там свої рядки. Із правами root працює лише патч.</translation>
+    </message>
 </context>
 <context>
     <name>TextCard</name>
@@ -3118,6 +3130,14 @@ After the install, HyperBerry closes once: open it again.</source>
         <source>Install the camera patch</source>
         <translation>Встановити патч камери</translation>
     </message>
+    <message>
+        <source>Contacts</source>
+        <translation>Контакти</translation>
+    </message>
+    <message>
+        <source>Show WhatsApp in Contacts</source>
+        <translation>Показати WhatsApp у Контактах</translation>
+    </message>
 </context>
 <context>
     <name>TranslateDialog</name>
@@ -3230,6 +3250,10 @@ After the install, HyperBerry closes once: open it again.</source>
     <message>
         <source>Installed. The camera patch is on, and comes back on each time the phone starts.</source>
         <translation>Встановлено. Патч камери працює і вмикається під час кожного запуску телефону.</translation>
+    </message>
+    <message>
+        <source>Installed. WhatsApp is now on your contacts&apos; pages in Contacts.</source>
+        <translation>Установлено. WhatsApp тепер є на сторінках ваших контактів у програмі «Контакти».</translation>
     </message>
 </context>
 <context>

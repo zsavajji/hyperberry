@@ -2528,6 +2528,18 @@ Sau khi cài, HyperBerry đóng một lần: hãy mở lại.</translation>
         <source>Your call starts right after.</source>
         <translation>Cuộc gọi của bạn bắt đầu ngay sau đó.</translation>
     </message>
+    <message>
+        <source>WhatsApp in your Contacts</source>
+        <translation>WhatsApp trong Danh bạ của bạn</translation>
+    </message>
+    <message>
+        <source>Call or message someone on WhatsApp straight from your phone&apos;s Contacts: WhatsApp voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
+
+This patch adds them. It changes one page of the Contacts app, keeps the original, and puts the change back if it is missing when the phone starts. Contacts closes once. Other apps can show their own rows there too. Only the patch runs as root.</source>
+        <translation>Gọi hoặc nhắn tin cho ai đó trên WhatsApp ngay từ Danh bạ của điện thoại: cuộc gọi thoại, cuộc gọi video và trò chuyện WhatsApp xuất hiện trên trang của họ, dưới số điện thoại. Người không dùng WhatsApp sẽ không có các mục này.
+
+Bản vá này thêm chúng vào. Nó thay đổi một trang của ứng dụng Danh bạ, giữ lại bản gốc và đặt lại thay đổi nếu bị thiếu khi điện thoại khởi động. Danh bạ sẽ đóng một lần. Các ứng dụng khác cũng có thể hiện các dòng của riêng mình ở đó. Chỉ bản vá chạy với quyền root.</translation>
+    </message>
 </context>
 <context>
     <name>TextCard</name>
@@ -3112,6 +3124,14 @@ Sau khi cài, HyperBerry đóng một lần: hãy mở lại.</translation>
         <source>Install the camera patch</source>
         <translation>Cài bản vá máy ảnh</translation>
     </message>
+    <message>
+        <source>Contacts</source>
+        <translation>Danh bạ</translation>
+    </message>
+    <message>
+        <source>Show WhatsApp in Contacts</source>
+        <translation>Hiện WhatsApp trong Danh bạ</translation>
+    </message>
 </context>
 <context>
     <name>TranslateDialog</name>
@@ -3224,6 +3244,10 @@ Sau khi cài, HyperBerry đóng một lần: hãy mở lại.</translation>
     <message>
         <source>Installed. The camera patch is on, and comes back on each time the phone starts.</source>
         <translation>Đã cài. Bản vá máy ảnh đang bật và tự bật lại mỗi khi điện thoại khởi động.</translation>
+    </message>
+    <message>
+        <source>Installed. WhatsApp is now on your contacts&apos; pages in Contacts.</source>
+        <translation>Đã cài đặt. WhatsApp hiện đã có trên trang liên hệ của bạn trong Danh bạ.</translation>
     </message>
 </context>
 <context>

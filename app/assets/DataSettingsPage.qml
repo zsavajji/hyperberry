@@ -235,6 +235,23 @@ Page {
                         textStyle.color: ui.palette.secondaryTextOnPlain
                     }
                 }
+                Header {
+                    visible: memPatch.rowsOffered
+                    title: qsTr("Contacts")
+                }
+                Container {
+                    visible: memPatch.rowsOffered
+                    topPadding: zoom * ui.du(2)
+                    leftPadding: zoom * ui.du(2)
+                    rightPadding: zoom * ui.du(2)
+                    bottomPadding: zoom * ui.du(2)
+                    Button {
+                        horizontalAlignment: HorizontalAlignment.Fill
+                        enabled: !memPatch.busy
+                        text: qsTr("Show WhatsApp in Contacts")
+                        onClicked: nav.askRows()
+                    }
+                }
                 // The engine's memory cap (memMB in the link body). Hidden when unknown.
                 Header {
                     visible: engine.link.memMB > 0

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds build/hyperberry.bar: the engine, then the Cascades UI in the Native SDK 10.3.1 image, packaged
-# unsigned with both binaries, the root addons (../rlimit-patch, ../camlog-patch) and the helper hb-install-patcher.
+# unsigned with both binaries, the root addons (../rlimit-patch, ../camlog-patch, ../contacts-patch) and the helper hb-install-patcher.
 # Each package gets the next build id from build/buildid.txt, so the installer never keeps an older app.
 set -eu
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,7 +22,7 @@ done
 "$ROOT/scripts/fetch-tgs.sh"
 # The docker mount covers only this project, so the root addons' zips have to be real copies.
 mkdir -p "$ROOT/build"
-for addon in rlimit-patch/build/headless-mem.zip camlog-patch/build/camera-log.zip; do
+for addon in rlimit-patch/build/headless-mem.zip camlog-patch/build/camera-log.zip contacts-patch/build/contact-rows.zip; do
 	patch=$ROOT/../${addon%%/*}
 	if [ ! -x "$patch/build.sh" ]; then
 		echo "build-app.sh: ../${addon%%/*} is missing: the package bundles its ${addon##*/}" >&2

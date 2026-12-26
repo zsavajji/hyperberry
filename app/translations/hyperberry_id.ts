@@ -2528,6 +2528,18 @@ Setelah pemasangan, HyperBerry menutup satu kali: buka lagi.</translation>
         <source>Your call starts right after.</source>
         <translation>Panggilan Anda dimulai segera setelahnya.</translation>
     </message>
+    <message>
+        <source>WhatsApp in your Contacts</source>
+        <translation>WhatsApp di Kontak Anda</translation>
+    </message>
+    <message>
+        <source>Call or message someone on WhatsApp straight from your phone&apos;s Contacts: WhatsApp voice call, video call and chat appear on their page, under the number. Someone who isn&apos;t on WhatsApp doesn&apos;t get them.
+
+This patch adds them. It changes one page of the Contacts app, keeps the original, and puts the change back if it is missing when the phone starts. Contacts closes once. Other apps can show their own rows there too. Only the patch runs as root.</source>
+        <translation>Telepon atau kirim pesan ke seseorang di WhatsApp langsung dari Kontak ponsel: panggilan suara, panggilan video, dan chat WhatsApp muncul di halamannya, di bawah nomor. Orang yang tidak ada di WhatsApp tidak mendapatkannya.
+
+Patch ini menambahkannya. Patch mengubah satu halaman aplikasi Kontak, menyimpan aslinya, dan memasang lagi perubahan itu jika tidak ada saat ponsel dinyalakan. Kontak menutup satu kali. Aplikasi lain juga dapat menampilkan barisnya sendiri di sana. Hanya patch yang berjalan sebagai root.</translation>
+    </message>
 </context>
 <context>
     <name>TextCard</name>
@@ -3112,6 +3124,14 @@ Setelah pemasangan, HyperBerry menutup satu kali: buka lagi.</translation>
         <source>Install the camera patch</source>
         <translation>Pasang patch kamera</translation>
     </message>
+    <message>
+        <source>Contacts</source>
+        <translation>Kontak</translation>
+    </message>
+    <message>
+        <source>Show WhatsApp in Contacts</source>
+        <translation>Tampilkan WhatsApp di Kontak</translation>
+    </message>
 </context>
 <context>
     <name>TranslateDialog</name>
@@ -3224,6 +3244,10 @@ Setelah pemasangan, HyperBerry menutup satu kali: buka lagi.</translation>
     <message>
         <source>Installed. The camera patch is on, and comes back on each time the phone starts.</source>
         <translation>Terpasang. Patch kamera aktif dan aktif kembali setiap kali ponsel dinyalakan.</translation>
+    </message>
+    <message>
+        <source>Installed. WhatsApp is now on your contacts&apos; pages in Contacts.</source>
+        <translation>Terpasang. WhatsApp kini ada di halaman kontak Anda di Kontak.</translation>
     </message>
 </context>
 <context>

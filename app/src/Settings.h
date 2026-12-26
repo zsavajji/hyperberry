@@ -45,6 +45,8 @@ class Settings : public QObject
     // Video calls, the camera's aspect ratio: false is the camera's own, true crops it to 9:16 (CallVideo's crop).
     // The camera patch was offered ahead of the first video call: only Settings offers it from then on.
     Q_PROPERTY(bool cameraPatchAsked READ cameraPatchAsked WRITE setCameraPatchAsked NOTIFY cameraPatchAskedChanged)
+    // The same for the rows in the phone's Contacts, offered the first time New chat is opened.
+    Q_PROPERTY(bool rowsPatchAsked READ rowsPatchAsked WRITE setRowsPatchAsked NOTIFY rowsPatchAskedChanged)
     Q_PROPERTY(bool cameraCrop READ cameraCrop WRITE setCameraCrop NOTIFY cameraCropChanged)
     // Translation (the engine's prefs): the service ("google", "deepl", "libre") and what it needs. One signal for the four.
     Q_PROPERTY(QString translateProvider READ translateProvider WRITE setTranslateProvider NOTIFY translateChanged)
@@ -79,6 +81,8 @@ public:
     bool cameraCrop() const;
     bool cameraPatchAsked() const;
     void setCameraPatchAsked(bool on);
+    bool rowsPatchAsked() const;
+    void setRowsPatchAsked(bool on);
     QString translateProvider() const;
     QString googleKey() const;
     QString deeplKey() const;
@@ -144,6 +148,7 @@ signals:
     void videoQualityChanged(int quality);
     void cameraCropChanged(bool on);
     void cameraPatchAskedChanged();
+    void rowsPatchAskedChanged();
     void translateChanged();
 
 private slots:
