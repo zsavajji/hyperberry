@@ -50,9 +50,12 @@ CallAudio::CallAudio(EngineLink *engine, QObject *parent)
     , m_capHandle(0)
     , m_playHandle(0)
     , m_muted(false)
-    , m_speaker(false)
+    , m_out(Earpiece)
+    , m_btThere(false)
     , m_running(false)
 {
+    m_btWatch.setInterval(1000);
+    connect(&m_btWatch, SIGNAL(timeout()), this, SLOT(watchBluetooth()));
 }
 
 CallAudio::~CallAudio()
@@ -85,27 +88,74 @@ void CallAudio::setMuted(bool on)
 
 void CallAudio::setSpeaker(bool on)
 {
-    if (m_speaker == on)
+    if (speaker() != on)
+        setOut(on ? Speaker : Earpiece, m_btThere);
+}
+
+void CallAudio::setBluetooth(bool on)
+{
+    if (bluetooth() != on && (m_btThere || !on))
+        setOut(on ? Bluetooth : Earpiece, m_btThere);
+}
+
+static bool connected(audio_manager_device_t device)
+{
+    bool on = false;
+    return audio_manager_is_device_connected(device, &on) == 0 && on;
+}
+
+void CallAudio::defaultRoute(bool video)
+{
+    const bool there = connected(AUDIO_DEVICE_BT_SCO);
+    setOut(there ? Bluetooth : video ? Speaker : Earpiece, there);
+}
+
+void CallAudio::watchBluetooth()
+{
+    const bool there = connected(AUDIO_DEVICE_BT_SCO);
+    if (there != m_btThere)
+        setOut(there ? Bluetooth : bluetooth() ? Earpiece : m_out, there);
+}
+
+void CallAudio::setOut(Out out, bool btThere)
+{
+    if (out == m_out && btThere == m_btThere)
         return;
-    m_speaker = on;
     {
         QMutexLocker lock(&m_route);
+        m_out = out;
+        m_btThere = btThere;
         applyRoute(m_capHandle);
         applyRoute(m_playHandle);
     }
-    emit speakerChanged();
+    emit routeChanged();
 }
 
-// Call with m_route held. Voice defaults to the handset; the loudspeaker is a preference on top.
+// Call with m_route held. Without Bluetooth, voice defaults to the handset (or a wired headset) and the loudspeaker is a preference on
+// top. With it the system's default would be Bluetooth, so the other routes are named, the microphone too.
+// ponytail: a wired headset plugged in while Bluetooth is connected is taken at the next change of route only.
 void CallAudio::applyRoute(unsigned int handle)
 {
     if (!handle)
         return;
-    const int rc = audio_manager_set_handle_type(handle, CallAudioType,
-                                                 m_speaker ? AUDIO_DEVICE_SPEAKER : AUDIO_DEVICE_DEFAULT,
-                                                 AUDIO_DEVICE_DEFAULT);
+    audio_manager_device_t out = m_out == Speaker ? AUDIO_DEVICE_SPEAKER : AUDIO_DEVICE_DEFAULT;
+    audio_manager_device_t in = AUDIO_DEVICE_DEFAULT;
+    if (m_out == Bluetooth) {
+        out = in = AUDIO_DEVICE_BT_SCO;
+    } else if (m_btThere) {
+        in = connected(AUDIO_DEVICE_HEADSET) ? AUDIO_DEVICE_HEADSET : AUDIO_DEVICE_HANDSET;
+        if (m_out == Earpiece)
+            out = connected(AUDIO_DEVICE_HEADPHONE) ? AUDIO_DEVICE_HEADPHONE : in;
+    }
+    int rc = audio_manager_set_handle_type(handle, CallAudioType, out, in);
+    if (rc != 0 && in != AUDIO_DEVICE_DEFAULT) {
+        qWarning("call audio: microphone route %d refused, rc %d; the system's instead", int(in), rc);
+        rc = audio_manager_set_handle_type(handle, CallAudioType, out, AUDIO_DEVICE_DEFAULT);
+    }
     if (rc != 0)
-        qWarning("call audio: route failed, rc %d", rc);
+        qWarning("call audio: route %d failed, rc %d", int(out), rc);
+    else
+        qDebug("call audio: route out %d, in %d, Bluetooth %s", int(out), int(in), m_btThere ? "connected" : "not connected");
 }
 
 void CallAudio::setRunning(bool on)
@@ -123,10 +173,13 @@ void CallAudio::start(const QString &callId)
     m_callId = callId;
     m_stopping = 0;
     m_play.start();
+    watchBluetooth();
+    m_btWatch.start();
 }
 
 void CallAudio::stop()
 {
+    m_btWatch.stop();
     m_stopping = 1;
     // The socket's shutdown wakes whichever thread waits on it; the PCM calls return within a frame.
     {

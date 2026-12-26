@@ -2,7 +2,7 @@
 app's look (measured from its screen at 720x720, 1 du = 9 px): call_bg (the gradient with
 the default-contact silhouette), call_fade (a photo's fade to black), call_track (the answer bar:
 capsule, green and red arcs, the red handset, the chevrons; 665x148), call_knob, call_btn (the
-round button's disc) and the white glyphs call_message, call_speaker, call_mute,
+round button's disc) and the white glyphs call_message, call_speaker, call_bluetooth, call_mute,
 call_unmute, call_end, call_video, call_video_off, call_switch, call_preview and call_preview_off, which QML tints with
 ImageView.filterColor. Everything is drawn at 8x and scaled down. The people drawer's
 are call_drawer_shadow (the shadow the page casts on the sidebar: 12x8, clear at its
@@ -183,6 +183,12 @@ def speaker(out):
     save(img, out, "call_speaker")
 
 
+def bluetooth(out):
+    img, d = new(50, 50)
+    d.line(sc(13, 15, 36, 34, 25, 44, 25, 6, 36, 16, 13, 35), WHITE, 3 * S, joint="curve")
+    save(img, out, "call_bluetooth")
+
+
 def mic():
     img, d = new(50, 50)
     d.rounded_rectangle(sc(18, 4, 32, 30), 7 * S, WHITE)
@@ -344,6 +350,6 @@ def preview_off(out):
 
 
 if __name__ == "__main__":
-    for f in (background, fade, track, knob, button, message, speaker, mute, unmute, end, video, video_off, switch,
+    for f in (background, fade, track, knob, button, message, speaker, bluetooth, mute, unmute, end, video, video_off, switch,
               drawer_shadow, hint_info, hint_chevrons, preview, preview_off):
         f(sys.argv[1])

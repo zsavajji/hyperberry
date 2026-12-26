@@ -14,8 +14,8 @@ Sheet {
     // The chat's row, read when a call comes in (its name and picture); {} for a chat we don't have.
     property variant who: ({})
     property bool held: false
-    // At the ear: the screen goes black and takes no touch. Never on the loudspeaker, where the phone is held away (a video call starts there).
-    property bool atEar: held && proximity.near && !callAudio.speaker && settings.earSensor
+    // At the ear: the screen goes black and takes no touch. Never on the loudspeaker or Bluetooth, where the phone is held away (a video call starts there).
+    property bool atEar: held && proximity.near && !callAudio.speaker && !callAudio.bluetooth && settings.earSensor
     // Our own preview hidden by the panel's toggle; our video still goes out.
     property bool previewHidden: false
     property string audioFor: ""
@@ -193,7 +193,7 @@ Sheet {
         }
         if (!opened) {
             callAudio.muted = false
-            callAudio.speaker = !!call.video
+            callAudio.defaultRoute(!!call.video)
             ringControls.withVideo = !!call.video
             open()
         }
@@ -202,7 +202,9 @@ Sheet {
         if ((st == "connecting" || st == "active") && (call.video || call.videoOurs || call.videoTheirs || call.videoAsked) && videoFor != call.id) {
             videoFor = call.id
             callVideo.front = true
-            callAudio.speaker = true
+            if (!callAudio.bluetooth) {
+                callAudio.speaker = true
+            }
             callVideo.start(call.id, videoView.remoteIds, videoView.finderId)
         }
         if (call.group) {

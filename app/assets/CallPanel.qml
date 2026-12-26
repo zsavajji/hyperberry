@@ -117,6 +117,22 @@ Container {
             panel.touched()
         }
     }
+    // Only with a Bluetooth headset connected; Speaker and this both off is the earpiece.
+    CallToggle {
+        visible: callAudio.bluetoothThere
+        stacked: panel.tall
+        layoutProperties: AbsoluteLayoutProperties {
+            positionX: panel.px(480)
+            positionY: panel.tall ? panel.px(390) : panel.px(520)
+        }
+        icon: "asset:///images/call_bluetooth.png"
+        text: qsTr("Bluetooth")
+        on: callAudio.bluetooth
+        onTapped: {
+            callAudio.bluetooth = !callAudio.bluetooth
+            panel.touched()
+        }
+    }
     // The Classic's trackpad reaches it: it takes the focus, dark red as while pressed, and a click (Enter) ends the call.
     Container {
         id: endBar
