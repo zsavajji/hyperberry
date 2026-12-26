@@ -221,3 +221,42 @@ func TestBookCandidates(t *testing.T) {
 		}
 	}
 }
+
+func TestBookPhotos(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "book.json")
+	b := &addressBook{}
+	b.load(path)
+	in := map[string]string{"333 1234567": "/p/anna.jpg", "112": "/p/x.jpg", "+44 7700 900123": ""}
+	if !b.setPhotos(in) || b.setPhotos(in) {
+		t.Error("changed: want true, then false")
+	}
+	b = &addressBook{}
+	b.load(path)
+	if got := b.photo("393331234567", "393201112222"); got != "/p/anna.jpg" {
+		t.Errorf("after a restart: %q", got)
+	}
+	if got := b.photo("447700900123", "393201112222"); got != "" {
+		t.Errorf("no picture: %q", got)
+	}
+}
+
+func TestSavedNumbers(t *testing.T) {
+	own := "393201112222"
+	for in, want := range map[string]string{
+		"+45 12 34 56 78": "4512345678", "0045 12345678": "4512345678", "333 1234567": "393331234567", "112": "",
+	} {
+		got := savedNumbers([]string{in}, own)
+		if want == "" {
+			if len(got) != 0 {
+				t.Errorf("%s: %v", in, got)
+			}
+			continue
+		}
+		if len(got) != 1 {
+			t.Fatalf("%s: %v", in, got)
+		}
+		if _, ok := got[0][want]; !ok || len(got[0]) != 1 {
+			t.Errorf("%s: %v, want %s", in, got[0], want)
+		}
+	}
+}

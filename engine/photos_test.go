@@ -419,3 +419,53 @@ func TestContactPhotos(t *testing.T) {
 	}
 	withPhotos(nil, out)
 }
+
+// The address book's picture stands in when WhatsApp has none, and its file, the phone's own, is never removed.
+func TestPhotoFromBook(t *testing.T) {
+	q, st, f, _ := newPhotoTest(t)
+	key := "111@lid"
+	jid, _ := types.ParseJID(key)
+	addChat(st, key, chatUser, 1)
+	mine := filepath.Join(t.TempDir(), "img-anna-small.jpg")
+	if err := os.WriteFile(mine, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	saved := mine
+	q.book = func(types.JID) string { return saved }
+	none := func(int, types.JID, string, func(string) string) (string, error) {
+		return "", whatsmeow.ErrProfilePictureNotSet
+	}
+	f.reply = none
+	q.add(key)
+	waitIdle(t, q)
+	if got := photoOf(st, key); got != mine {
+		t.Fatalf("none on WhatsApp: %q", got)
+	}
+	if got := q.full(jid); got != mine {
+		t.Errorf("full: %q", got)
+	}
+	f.reply = func(_ int, _ types.JID, _ string, dst func(string) string) (string, error) { return newPic(dst, "7"), nil }
+	q.add(key)
+	waitIdle(t, q)
+	if got := photoOf(st, key); got != q.path("", key, "7") {
+		t.Errorf("WhatsApp's picture came: %q", got)
+	}
+	if got := f.got(); got[len(got)-1] != key+"[]" {
+		t.Errorf("the book's picture was taken for WhatsApp's: %q", got)
+	}
+	q.bookChanged() // WhatsApp's stays
+	if got := photoOf(st, key); got != q.path("", key, "7") {
+		t.Errorf("a changed book replaced WhatsApp's: %q", got)
+	}
+	f.reply = none
+	q.add(key)
+	waitIdle(t, q)
+	saved = ""
+	q.bookChanged()
+	if got := photoOf(st, key); got != "" {
+		t.Errorf("gone from the book: %q", got)
+	}
+	if !exists(mine) {
+		t.Error("the address book's file was removed")
+	}
+}

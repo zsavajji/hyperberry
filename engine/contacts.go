@@ -34,6 +34,24 @@ func registerContacts(srv *Server, s *Session) {
 	srv.Handle("contact.lookup", s.handleLookup)
 }
 
+// savedNumbers are numbers as a contact card has them, each with its possible full forms: with its country code when it starts with + or 00,
+// else national, tried as the address book's are (candidates).
+func savedNumbers(phones []string, own string) (cands []map[string]string) {
+	for _, p := range phones {
+		p = strings.TrimSpace(p)
+		d := bookDigits(p)
+		if len(d) < 6 || len(d) > 15 {
+			continue
+		}
+		if strings.HasPrefix(p, "+") || strings.HasPrefix(p, "00") {
+			cands = append(cands, map[string]string{d: ""})
+		} else if c := (&addressBook{byNumber: map[string]string{d: "-"}}).candidates(own); len(c) > 0 {
+			cands = append(cands, c)
+		}
+	}
+	return cands
+}
+
 func lookupPhone(req json.RawMessage) (string, error) {
 	var r struct{ Phone string }
 	json.Unmarshal(req, &r)
@@ -49,41 +67,74 @@ func lookupPhone(req json.RawMessage) (string, error) {
 	return n, nil
 }
 
+// handleLookup finds the chat of phone, a number with its country code, or of phones, a contact card's
+// numbers as they are saved: the first that is on WhatsApp.
 func (s *Session) handleLookup(req json.RawMessage) (any, error) {
+	var r struct{ Phones []string }
+	json.Unmarshal(req, &r)
 	n, err := lookupPhone(req)
-	if err != nil {
+	if err != nil && len(r.Phones) == 0 {
 		return nil, err
 	}
 	cli := s.client()
 	if cli.Store.ID == nil {
 		return nil, &Error{"unlinked", "link this device first"}
 	}
+	tries := []map[string]string{{n: ""}}
+	if len(r.Phones) > 0 {
+		n = strings.TrimPrefix(strings.TrimSpace(r.Phones[0]), "+")
+		if tries = savedNumbers(r.Phones, cli.Store.ID.User); len(tries) == 0 {
+			return nil, &Error{"not_on_whatsapp", "+" + n}
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout)
 	defer cancel()
-	found, err := bookContacts(map[string]string{n: ""}, onWhatsApp, func(phones []string) ([]types.IsOnWhatsAppResponse, error) {
-		return cli.IsOnWhatsApp(ctx, phones)
-	})
-	if err != nil {
-		return nil, err
+	for _, try := range tries {
+		found, err := bookContacts(try, onWhatsApp, func(phones []string) ([]types.IsOnWhatsAppResponse, error) {
+			return cli.IsOnWhatsApp(ctx, phones)
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(found) > 0 {
+			pn := found[0].PN
+			return map[string]string{"jid": contactKey(ctx, cli, pn), "name": displayName(ctx, cli, pn, types.EmptyJID)}, nil
+		}
 	}
-	if len(found) == 0 {
-		return nil, &Error{"not_on_whatsapp", "+" + n}
-	}
-	return map[string]string{"jid": contactKey(ctx, cli, found[0].PN)}, nil
+	return nil, &Error{"not_on_whatsapp", "+" + n}
 }
 
 // handleBook works unlinked (the UI sends it on every connect); once linked, a changed book renames
 // chats and group messages at once. An empty list is taken as the UI's decision. Only counts are
 // logged: the book is names and numbers.
 func (s *Session) handleBook(req json.RawMessage) (any, error) {
-	var r struct{ Entries []bookEntry }
+	var r struct {
+		Entries []struct {
+			bookEntry
+			Photo string
+		}
+	}
 	if err := json.Unmarshal(req, &r); err != nil {
 		return nil, &Error{"bad_request", "contacts.book needs entries"}
 	}
-	changed := phoneBook.set(r.Entries)
-	s.log.Infof("contact book: %d numbers, changed %v", len(r.Entries), changed)
-	if cli := s.client(); changed && cli.Store.ID != nil {
+	entries, photos := make([]bookEntry, len(r.Entries)), map[string]string{}
+	for i, e := range r.Entries {
+		entries[i] = e.bookEntry
+		if photos[e.Number] == "" {
+			photos[e.Number] = e.Photo
+		}
+	}
+	changed, newPhotos := phoneBook.set(entries), phoneBook.setPhotos(photos)
+	s.log.Infof("contact book: %d numbers, changed %v, pictures changed %v", len(r.Entries), changed, newPhotos)
+	cli := s.client()
+	if cli.Store.ID == nil {
+		return nil, nil
+	}
+	if changed {
 		s.store.ops <- func(t *storeTx) { s.store.renameAll(context.Background(), t, cli) }
+	}
+	if newPhotos {
+		s.photos.bookChanged()
 	}
 	return nil, nil
 }

@@ -103,6 +103,9 @@ func pictureID(path string) string {
 type photoQueue struct {
 	st    *Store
 	fetch func() photoFetch // the current client's: a logout replaces it
+	// The address book's picture of a person WhatsApp gives none for, "" for none (nil in tests). The file is the
+	// phone's: never removed or read here, and never taken for a WhatsApp picture (ours).
+	book  func(jid types.JID) string
 	dir   string
 
 	mu      sync.Mutex
@@ -119,6 +122,49 @@ func newPhotoQueue(st *Store, fetch func() photoFetch) *photoQueue {
 		dir = abs // the UI reads the paths from another working directory
 	}
 	return &photoQueue{st: st, fetch: fetch, dir: dir}
+}
+
+// ours: a picture we downloaded, not the address book's.
+func (q *photoQueue) ours(path string) bool {
+	return strings.HasPrefix(path, q.dir+string(filepath.Separator))
+}
+
+func (q *photoQueue) fromBook(jid types.JID) string {
+	if q.book == nil || !isPerson(jid) {
+		return ""
+	}
+	return q.book(jid)
+}
+
+// bookChanged gives the chats without a WhatsApp picture the address book's.
+func (q *photoQueue) bookChanged() {
+	if q == nil {
+		return
+	}
+	q.st.ops <- func(t *storeTx) {
+		rows, err := t.tx.Query("SELECT jid, photo FROM chats WHERE kind = ?", chatUser)
+		if err != nil {
+			t.log.Warnf("photos: %v", err)
+			return
+		}
+		want := map[string]string{}
+		for rows.Next() {
+			var key string
+			var cur sql.NullString
+			if rows.Scan(&key, &cur) != nil || q.ours(cur.String) {
+				continue
+			}
+			if jid, err := types.ParseJID(key); err == nil {
+				if p := q.fromBook(jid); p != cur.String {
+					want[key] = p
+				}
+			}
+		}
+		rows.Close() // before the writes
+		for key, p := range want {
+			t.touch(key, "UPDATE chats SET photo = NULLIF(?1, '') WHERE jid = ?2", p)
+		}
+	}
 }
 
 func (q *photoQueue) path(sub, key, id string) string {
@@ -259,7 +305,7 @@ func (q *photoQueue) refresh(key string) error {
 		return nil
 	}
 	id := ""
-	if _, err := os.Stat(cur); err == nil {
+	if _, err := os.Stat(cur); err == nil && q.ours(cur) {
 		id = pictureID(cur)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), netTimeout)
@@ -267,7 +313,7 @@ func (q *photoQueue) refresh(key string) error {
 	path, err := q.fetch()(ctx, jid, true, id, func(id string) string { return q.path("", key, id) })
 	switch {
 	case noPicture(err):
-		path = ""
+		path = q.fromBook(jid)
 	case err != nil:
 		return err
 	case path == "":
@@ -279,14 +325,14 @@ func (q *photoQueue) refresh(key string) error {
 	return nil
 }
 
-// Makes path the chat's photo ("" for none) and, once that has committed, removes the file it
+// Makes path the chat's photo ("" for none) and, once that has committed, removes the file of ours it
 // replaces. Returns when the op has run.
 func (q *photoQueue) set(key, path string) {
 	done := make(chan struct{})
 	q.st.ops <- func(t *storeTx) {
 		defer close(done)
 		drop := func(p string) {
-			if p != "" {
+			if q.ours(p) {
 				t.after = append(t.after, func() { os.Remove(p) })
 			}
 		}
@@ -322,11 +368,14 @@ func (q *photoQueue) full(jid types.JID) string {
 	path, err := q.fetch()(ctx, jid, false, pictureID(cur), func(id string) string { return q.path("full", jid.String(), id) })
 	switch {
 	case noPicture(err):
-		path = ""
+		path = q.fromBook(jid)
 	case err != nil:
 		q.st.log.Warnf("photos: %s: %v", jid, err)
-		return cur
+		fallthrough
 	case path == "":
+		if cur == "" {
+			return q.fromBook(jid)
+		}
 		return cur
 	}
 	for _, f := range have {
@@ -384,6 +433,8 @@ func (q *photoQueue) members(ps []participant) {
 		jpgs, seen := q.memberCache(p.JID)
 		if len(jpgs) > 0 {
 			p.Photo = jpgs[len(jpgs)-1]
+		} else if jid, err := types.ParseJID(p.JID); err == nil {
+			p.Photo = q.fromBook(jid)
 		}
 		if time.Since(seen) > memberPhotoAge {
 			todo = append(todo, memberPrefix+p.JID)
@@ -429,6 +480,9 @@ func (q *photoQueue) member(key string) error {
 		os.Remove(none)
 	}
 	if path != cur {
+		if path == "" {
+			path = q.fromBook(jid)
+		}
 		q.st.srv.Emit("photo", map[string]any{"jid": key, "photo": path})
 	}
 	return nil

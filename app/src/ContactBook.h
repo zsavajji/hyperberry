@@ -23,7 +23,7 @@ public slots:
     void readIn(int ms);
 
 signals:
-    // The book as [{number, name}], one entry per number of each contact.
+    // The book as [{number, name, photo}], one entry per number of each contact; photo, a path, only when there is one.
     void ready(const QVariantList &entries);
 
 private slots:
@@ -38,7 +38,8 @@ private:
     bool m_first;
 };
 
-// The phone's address book, handed to the engine (contacts.book) so a person saved on the phone shows under that name. The
+// The phone's address book, handed to the engine (contacts.book) so a person saved on the phone shows under that name, and
+// with that picture when WhatsApp has none. The
 // engine can't read it: only the UI has the permission. The book goes only to our own engine, over the loopback link, and is
 // kept in memory only. Sent when read, on every (re)connect of the engine link, and when the address book changes.
 class ContactBook : public QObject

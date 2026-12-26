@@ -17,6 +17,7 @@ type addressBook struct {
 	mu       sync.RWMutex
 	path     string
 	byNumber map[string]string
+	photos   map[string]string // the contact's small picture on the phone; only the UI can read the file
 }
 
 type bookEntry struct{ Number, Name string }
@@ -56,7 +57,18 @@ func callingCode(number string) string {
 func (b *addressBook) name(user, own string) string {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	if n := b.byNumber[user]; n != "" {
+	return bookFind(b.byNumber, user, own)
+}
+
+// photo is the path of the person's picture in the address book, "" for none.
+func (b *addressBook) photo(user, own string) string {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return bookFind(b.photos, user, own)
+}
+
+func bookFind(m map[string]string, user, own string) string {
+	if n := m[user]; n != "" {
 		return n
 	}
 	cc := callingCode(own)
@@ -64,20 +76,56 @@ func (b *addressBook) name(user, own string) string {
 		return ""
 	}
 	tail := user[len(cc):]
-	if n := b.byNumber[tail]; n != "" {
+	if n := m[tail]; n != "" {
 		return n
 	}
-	return b.byNumber["0"+tail]
+	return m["0"+tail]
 }
 
 func (b *addressBook) load(path string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.path, b.byNumber = path, nil
-	var m map[string]string
-	if raw, err := os.ReadFile(path); err == nil && json.Unmarshal(raw, &m) == nil {
-		b.byNumber = m
+	b.path, b.byNumber, b.photos = path, readBook(path), readBook(path+photosSuffix)
+}
+
+// photosSuffix: the pictures' paths are in a file of their own beside the names, book.json.photos.
+const photosSuffix = ".photos"
+
+func readBook(path string) (m map[string]string) {
+	if raw, err := os.ReadFile(path); err != nil || json.Unmarshal(raw, &m) != nil {
+		return nil
 	}
+	return m
+}
+
+// writeBook ignores a failed write: the book stays in memory. There is no log here.
+func writeBook(path string, m map[string]string) {
+	if raw, err := json.Marshal(m); err == nil {
+		tmp := path + ".tmp"
+		if os.WriteFile(tmp, raw, 0o600) == nil && os.Rename(tmp, path) != nil {
+			os.Remove(tmp)
+		}
+	}
+}
+
+// setPhotos takes number -> picture path as the UI sent them; it reports whether anything changed.
+func (b *addressBook) setPhotos(photos map[string]string) (changed bool) {
+	m := map[string]string{}
+	for number, path := range photos {
+		if d := bookDigits(number); len(d) >= 6 && path != "" {
+			m[d] = path
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if maps.Equal(m, b.photos) {
+		return false
+	}
+	b.photos = m
+	if b.path != "" {
+		writeBook(b.path+photosSuffix, m)
+	}
+	return true
 }
 
 // set reports whether anything changed: the UI sends the book on every connect. Numbers under 6
@@ -98,13 +146,7 @@ func (b *addressBook) set(entries []bookEntry) (changed bool) {
 	}
 	b.byNumber = m
 	if b.path != "" {
-		// A failed write is ignored: the names stay in memory. There is no log here.
-		if raw, err := json.Marshal(m); err == nil {
-			tmp := b.path + ".tmp"
-			if os.WriteFile(tmp, raw, 0o600) == nil && os.Rename(tmp, b.path) != nil {
-				os.Remove(tmp)
-			}
-		}
+		writeBook(b.path, m)
 	}
 	return true
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/polymorfa/hypermeow/appstate"
 	"github.com/polymorfa/hypermeow/store"
 	"github.com/polymorfa/hypermeow/store/sqlstore"
+	"github.com/polymorfa/hypermeow/types"
 	"github.com/polymorfa/hypermeow/types/events"
 	waLog "github.com/polymorfa/hypermeow/util/log"
 	"github.com/purpshell/meowcaller"
@@ -66,6 +67,7 @@ func newSession(container *sqlstore.Container, srv *Server, store *Store, log wa
 	s := &Session{container: container, srv: srv, store: store, log: log, link: linkUnlinked, conn: "offline"}
 	s.initCalls()
 	s.photos = newPhotoQueue(store, func() photoFetch { return clientFetch(s.client()) })
+	s.photos.book = func(jid types.JID) string { return bookPhoto(context.Background(), s.client(), jid) }
 	store.historyIn = func() { go s.endSync() } // off the writer: endSync takes s.mu
 	store.nt.onLost = func() { go s.hubLost() } // off the notifier: it takes s.mu
 	s.cli = s.newClient(device)

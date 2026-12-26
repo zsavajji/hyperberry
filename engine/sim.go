@@ -92,7 +92,7 @@ func newSim(srv *Server, st *Store, log waLog.Logger) *Sim {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]string{"jid": n + "@s.whatsapp.net"}, nil
+		return map[string]string{"jid": n + "@s.whatsapp.net", "name": "+" + n}, nil
 	})
 	srv.Handle("chat.close", s.handleLogged)
 	srv.Handle("ui.state", s.handleUIState)

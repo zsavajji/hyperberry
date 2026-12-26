@@ -18,6 +18,8 @@ static const int PageSize = 200;
 // again on the reconnect). An entry is about 110 bytes, 200 with a long non-ASCII name (JsonDataAccess keeps its indentation):
 // 4000 fit, and numbers past them keep WhatsApp's name. Chunk the book if one is ever that large.
 static const int MaxEntries = 4000;
+// A picture's path adds about 90 bytes to an entry: past this many the rest go without.
+static const int MaxPhotos = 2000;
 
 BookReader::BookReader()
     : m_service(0),
@@ -54,7 +56,7 @@ void BookReader::read()
 {
     m_first = false;
     QVariantList entries;
-    int contacts = 0;
+    int contacts = 0, photos = 0;
     ContactListFilters options;
     options.setLimit(PageSize);
     options.setHasAttribute(AttributeKind::Phone);
@@ -74,12 +76,17 @@ void BookReader::read()
                 c = m_service->contactDetails(listed.id());
             ++contacts;
             const QString name = c.displayName();
+            const QString photo = c.smallPhotoFilepath();
             foreach (const ContactAttribute &phone, c.phoneNumbers()) {
                 if (name.isEmpty() || phone.value().isEmpty() || entries.size() >= MaxEntries)
                     break;
                 QVariantMap entry;
                 entry["number"] = phone.value();
                 entry["name"] = name;
+                if (!photo.isEmpty() && photos < MaxPhotos) {
+                    entry["photo"] = photo;
+                    ++photos;
+                }
                 entries << entry;
             }
         }
@@ -88,7 +95,7 @@ void BookReader::read()
         anchor = page.last().id();
         options.setAnchorId(anchor);
     }
-    qDebug() << "contact book:" << contacts << "contacts," << entries.size() << "numbers";
+    qDebug() << "contact book:" << contacts << "contacts," << entries.size() << "numbers," << photos << "with a picture";
     emit ready(entries);
 }
 

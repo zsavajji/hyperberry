@@ -43,6 +43,18 @@ func resolveName(ctx context.Context, cli *whatsmeow.Client, jid, alt types.JID,
 	return ""
 }
 
+// bookPhoto is the path of the picture jid has in the phone's address book, "" for none.
+func bookPhoto(ctx context.Context, cli *whatsmeow.Client, jid types.JID) string {
+	jid = jid.ToNonAD()
+	if jid.Server == types.HiddenUserServer {
+		jid, _ = cli.Store.LIDs.GetPNForLID(ctx, jid)
+	}
+	if jid.Server != types.DefaultUserServer || cli.Store.ID == nil {
+		return ""
+	}
+	return phoneBook.photo(jid.User, cli.Store.ID.User)
+}
+
 // "" for none, never a phone-number placeholder, so it cannot replace a push name.
 func storedName(ctx context.Context, cli *whatsmeow.Client, jid, alt types.JID) string {
 	name, _, _ := lookupName(ctx, cli, jid, alt)
