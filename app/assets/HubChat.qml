@@ -166,7 +166,7 @@ ChatPane {
 
     // The card shows the chat it was forwarded to, as the app does.
     function forwardTo(chat, fwd) {
-        outbox.send("msg.forward", {"chat": fwd.chat, "id": fwd.id, "to": chat.jid})
+        sendForward(chat, fwd)
         open(chat.jid)
     }
 

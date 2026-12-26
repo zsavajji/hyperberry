@@ -416,7 +416,7 @@ TabbedPane {
             }
 
             function forwardTo(chat, fwd) {
-                outbox.send("msg.forward", {"chat": fwd.chat, "id": fwd.id, "to": chat.jid})
+                sendForward(chat, fwd)
                 root.activeTab = chatsTab
                 backToList()
                 at(0).openChat(chat)

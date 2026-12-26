@@ -9,6 +9,7 @@
 #include <bb/cascades/Shortcut>
 #include <bb/cascades/TouchEvent>
 
+#include "AlbumBubble.h"
 #include "CardStyle.h"
 #include "Invites.h"
 #include "VoiceBubble.h"
@@ -40,8 +41,20 @@ void MessageCard::fillMenu()
     m_menu->setSubtitle(state);
 }
 
+// The album member the menu was opened on; the message itself (an album's is its first) when there is none.
+QVariantMap MessageCard::picked() const
+{
+    foreach (const QVariant &member, m_msg.value("album").toList()) {
+        if (member.toMap().value("id").toString() == m_picked)
+            return member.toMap();
+    }
+    return m_msg;
+}
+
 void MessageCard::onPopulating()
 {
+    // A touch that moved (a scroll, m_swipe) pressed no picture.
+    m_picked = m_album && m_swipe == 0 ? m_album->pressedId() : QString();
     if (!m_reply)
         makeActions();
     setKeys(true);
@@ -52,7 +65,8 @@ void MessageCard::onPopulating()
     const bool outbox = flag("outbox");
     m_reply->setEnabled(!deleted && !readOnly && !outbox);
     m_react->setEnabled(!deleted && !readOnly && !outbox);
-    m_forward->setEnabled(flag("forwardable") && !outbox);
+    const QVariantMap one = picked();
+    m_forward->setEnabled(one.value("forwardable").toBool() && !one.value("outbox").toBool());
     if (m_votes)
         m_votes->setEnabled(flag("poll") && !deleted);
     m_copy->setEnabled(!deleted && !str("text").isEmpty());
@@ -91,8 +105,11 @@ void MessageCard::setKeys(bool on)
 
 void MessageCard::onMenuState(ContextMenuVisualState::Type state)
 {
-    if (state == ContextMenuVisualState::Hidden)
-        setKeys(false);
+    if (state != ContextMenuVisualState::Hidden)
+        return;
+    setKeys(false);
+    if (m_album)
+        m_album->release();
 }
 
 ActionItem *MessageCard::action(const char *title, const char *icon, const char *slot, const char *key)
@@ -190,7 +207,7 @@ void MessageCard::onTouch(TouchEvent *event)
         onReply();
 }
 void MessageCard::onReact() { Card::call(m_list, "react", m_msg); }
-void MessageCard::onForward() { Card::call(m_list, "forward", m_msg); }
+void MessageCard::onForward() { Card::call(m_list, "forward", m_msg, m_picked); }
 void MessageCard::onVotes() { Card::call(m_list, "showVoters", str("votesText")); }
 void MessageCard::onCopy() { Card::call(m_list, "copy", str("text")); }
 void MessageCard::onTranslate() { Card::call(m_list, "translate", m_msg); }

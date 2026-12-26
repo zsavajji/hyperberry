@@ -155,6 +155,13 @@ NavigationPane {
         push(picker)
     }
 
+    // In the list's order, an album's oldest first: the outbox and the engine keep it.
+    function sendForward(chat, fwd) {
+        for (var i = 0; i < fwd.ids.length; i++) {
+            outbox.send("msg.forward", {"chat": fwd.chat, "id": fwd.ids[i], "to": chat.jid})
+        }
+    }
+
     function showPhoto(path) {
         var viewer = viewerDef.createObject()
         viewer.path = path

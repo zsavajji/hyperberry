@@ -15,6 +15,7 @@
 #include <bb/cascades/TapHandler>
 #include <bb/cascades/TextFormat>
 #include <bb/cascades/TextStyleDefinition>
+#include <bb/cascades/TouchEvent>
 #include <bb/cascades/UIConfig>
 #include <bb/cascades/UIPalette>
 #include <bb/cascades/VerticalAlignment>
@@ -41,6 +42,8 @@ public:
         tap->setProperty("tile", index);
         m_box->addGestureHandler(tap);
         connect(tap, SIGNAL(tapped(bb::cascades::TapEvent *)), bubble, SLOT(onTap()));
+        m_box->setProperty("tile", index);
+        connect(m_box, SIGNAL(touch(bb::cascades::TouchEvent *)), bubble, SLOT(onTouch(bb::cascades::TouchEvent *)));
 
         m_thumb = new ImageView();
         m_thumb->setHorizontalAlignment(HorizontalAlignment::Fill);
@@ -187,6 +190,15 @@ void AlbumBubble::refresh()
     const QString loading = m_list->property("mediaLoadingId").toString();
     for (int i = 0; i < 4; ++i)
         m_tiles[i]->load(loading);
+}
+
+// A cancel keeps it: the long-press menu may take the touch before it asks. The card releases it once the menu hides.
+void AlbumBubble::onTouch(TouchEvent *event)
+{
+    if (event->isDown())
+        m_pressedId = memberAt(sender()->property("tile").toInt()).value("id").toString();
+    else if (event->isUp())
+        release();
 }
 
 void AlbumBubble::onTap()

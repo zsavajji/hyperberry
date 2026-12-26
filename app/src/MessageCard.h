@@ -87,6 +87,7 @@ private:
     QString str(const char *key) const { return m_msg.value(key).toString(); }
     bool flag(const char *key) const { return m_msg.value(key).toBool(); }
     Invites *joiner() const;
+    QVariantMap picked() const;
 
     void makeSender();
     void makeForwarded();
@@ -116,6 +117,7 @@ private:
     bb::cascades::UIConfig *m_ui;
     bool m_rich;
     QVariantMap m_msg;
+    QString m_picked; // the album member the menu was opened on, "" for none
     bool m_pressed;
     int m_timePlace; // where m_timeBox is: -1 nowhere yet, 0 beside the column, 1 at the text's end, 2 on the picture, 3 under the voice note
     float m_timeTop;

@@ -1,4 +1,5 @@
 import bb.cascades 1.4
+import bb.system 1.2
 import hyperberry 1.0
 
 // The messages of one chat: scrolling, the slide of a new message, the reveal and jumping to a message.
@@ -147,8 +148,35 @@ ListView {
     function fave(msg) {
         engine.request("sticker.fave", {"chat": list.jid, "id": msg.id, "on": !msg.fave})
     }
-    function forward(msg) {
-        nav.forwardPick({"chat": list.jid, "id": msg.id})
+    // An album asks: all of it or one picture, the pressed one (picked, a member's id) or, with none pressed, the first.
+    function forward(msg, picked) {
+        var id = picked || msg.id
+        var one = null
+        var ids = []
+        for (var i = 0; i < msg.album.length; i++) {
+            var member = msg.album[i]
+            if (!member.forwardable || member.outbox) {
+                continue
+            }
+            ids.push(member.id)
+            if (member.id == id) {
+                one = member
+            }
+        }
+        if (!one || ids.length < 2) {
+            list.forwardIds([id])
+            return
+        }
+        // Filled here: a SystemListDialog has no onCreationCompleted.
+        albumDialog.ids = ids
+        albumDialog.one = id
+        albumDialog.clearList()
+        albumDialog.appendItem(qsTr("Whole album (%1)").arg(ids.length))
+        albumDialog.appendItem(!picked ? qsTr("Only the first one") : one.media == "video" ? qsTr("Only this video") : qsTr("Only this photo"))
+        albumDialog.show()
+    }
+    function forwardIds(ids) {
+        nav.forwardPick({"chat": list.jid, "ids": ids})
     }
     function edit(msg) {
         list.editRequested(msg)
@@ -284,6 +312,22 @@ ListView {
     attachedObjects: [
         MapChooser {
             id: maps
+        },
+        // A tap chooses (dismissOnSelection), so there is no confirm button: no label, no button.
+        SystemListDialog {
+            id: albumDialog
+            property variant ids: []
+            property string one
+            title: qsTr("Forward")
+            confirmButton.label: ""
+            cancelButton.label: qsTr("Cancel")
+            dismissOnSelection: true
+            onFinished: {
+                if ((value == SystemUiResult.ItemSelection || value == SystemUiResult.ConfirmButtonSelection)
+                        && selectedIndices.length > 0) {
+                    list.forwardIds(selectedIndices[0] == 0 ? ids : [one])
+                }
+            }
         },
         ComponentDefinition {
             id: infoDef
